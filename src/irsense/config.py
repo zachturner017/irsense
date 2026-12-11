@@ -1,12 +1,19 @@
-"""Typed, validated configuration (YAML in, dataclasses out).
+"""Typed, validated configuration (YAML in, dataclasses out) and the control schema.
 
-Every physical input of the model lives here with units in the field name.
+Every physical input of the model lives here with units in the field name.  Each field also
+carries *control metadata* (unit, hard limits, step, typical range, UI group, one-line help and a
+validity note) attached with :func:`ctl`; that metadata is the single source of truth for
+
+* validation (:meth:`Config.validate`: type, hard limits, choices; used by the CLI and the API), and
+* the JSON control schema the web UI is generated from (:func:`control_schema`).
+
 Unknown keys are rejected so typos fail loudly instead of silently using defaults.
 """
 from __future__ import annotations
 
 import copy
 import dataclasses as dc
+import math
 import typing
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -16,150 +23,285 @@ import yaml
 MODELS = ("tropical", "midlatitude_summer", "midlatitude_winter", "subarctic_summer",
           "subarctic_winter", "us_standard_1976")
 
+SCHEMA_VERSION = 1
+
+GROUPS = [
+    dict(id="sensor", label="Sensor"),
+    dict(id="geometry", label="Platform and geometry"),
+    dict(id="atmosphere", label="Atmosphere and weather"),
+    dict(id="site", label="Site and time"),
+    dict(id="scene", label="Scene"),
+    dict(id="detection", label="Detection"),
+    dict(id="meta", label="Run"),
+]
+
+MATERIAL_CHOICES = "@materials"        # placeholder: resolved to the material names at export / validation
+
+
+def ctl(default=dc.MISSING, *, group: str, help: str, unit: str = "", min=None, max=None,
+        exclusive_min: bool = False, exclusive_max: bool = False, step=None, typical=None,
+        valid: str = "", choices=None, log: bool = False, label: str | None = None,
+        control: bool = True, factory=None, item_schema=None):
+    """A dataclass field with control metadata (see module docstring)."""
+    md = dict(group=group, help=help, unit=unit, min=min, max=max, exclusive_min=exclusive_min,
+              exclusive_max=exclusive_max, step=step, typical=list(typical) if typical else None, valid=valid,
+              choices=choices, log=log, label=label, control=control, item_schema=item_schema)
+    if factory is not None:
+        return field(default_factory=factory, metadata={"ctl": md})
+    return field(default=default, metadata={"ctl": md})
+
+
+BAND_VALID = "Molecular band model fitted to LOWTRAN7 over 2-14 um; SWIR below 2 um is not supported yet."
+
 
 @dataclass
 class BandCfg:
-    name: str = "MWIR"
-    lambda_min_um: float = 3.4          # cold-filter cut-on
-    lambda_max_um: float = 5.0          # cold-filter cut-off
-    edge_width_um: float = 0.05         # 10-90 % filter edge width
+    name: str = ctl("MWIR", group="sensor", label="Band label", help="Name of the band, shown in plots and reports.")
+    lambda_min_um: float = ctl(3.4, group="sensor", label="Filter cut-on", unit="µm", min=1.9, max=14.0, step=0.05,
+                               typical=(3.0, 8.0), help="Cold-filter cut-on wavelength (50 % point).", valid=BAND_VALID)
+    lambda_max_um: float = ctl(5.0, group="sensor", label="Filter cut-off", unit="µm", min=1.9, max=14.0, step=0.05,
+                               typical=(4.2, 14.0), help="Cold-filter cut-off wavelength (50 % point).", valid=BAND_VALID)
+    edge_width_um: float = ctl(0.05, group="sensor", label="Filter edge width", unit="µm", min=0.0, exclusive_min=True,
+                               max=1.0, step=0.01, typical=(0.02, 0.3), help="10-90 % width of each filter edge.")
 
 
 @dataclass
 class RangeCfg:
-    start_km: float = 3.5
-    stop_km: float = 30.0
-    num: int = 28
-    log: bool = True
+    start_km: float = ctl(3.5, group="geometry", label="Range start", unit="km", min=0.0, exclusive_min=True, max=300.0,
+                          step=0.1, typical=(0.5, 10.0), log=True, help="Shortest slant range of the sweep.",
+                          valid="Band model fitted for horizontal paths up to 30 km and ground-intercept slant paths.")
+    stop_km: float = ctl(30.0, group="geometry", label="Range stop", unit="km", min=0.0, exclusive_min=True, max=300.0,
+                         step=0.5, typical=(5.0, 50.0), log=True, help="Longest slant range of the sweep.",
+                         valid="Band model fitted for horizontal paths up to 30 km and ground-intercept slant paths.")
+    num: int = ctl(28, group="geometry", label="Range points", min=2, max=400, step=1, typical=(10, 60),
+                   help="Number of ranges evaluated (capped at 400).")
+    log: bool = ctl(True, group="geometry", label="Log spacing", help="Space ranges logarithmically (else linearly).")
 
 
 @dataclass
 class PlatformCfg:
-    altitude_agl_m: float = 3000.0
-    ground_elevation_m: float = 0.0
-    mode: str = "fixed_altitude"        # fixed_altitude | fixed_depression
-    depression_deg: float = 10.0        # used by fixed_depression
-    los_azimuth_deg: float = 0.0        # line-of-sight azimuth from north (for solar path scatter)
-    ranges: RangeCfg = field(default_factory=RangeCfg)
+    altitude_agl_m: float = ctl(3000.0, group="geometry", label="Sensor altitude", unit="m", min=0.0, exclusive_min=True,
+                                max=20000.0, step=50, typical=(100.0, 10000.0),
+                                help="Sensor height above local ground.",
+                                valid="Band model fitted for sensor altitudes 0-12 km.")
+    ground_elevation_m: float = ctl(0.0, group="geometry", label="Ground elevation", unit="m", min=-500.0, max=5000.0,
+                                    step=50, typical=(0.0, 2000.0),
+                                    help="Terrain height above sea level; sets surface pressure when pressure is not given.",
+                                    valid="Only the surface pressure (ISA) changes; the reference profile is not shifted.")
+    mode: str = ctl("fixed_altitude", group="geometry", label="Geometry mode", choices=["fixed_altitude", "fixed_depression"],
+                    help="fixed_altitude: depression follows range; fixed_depression: constant look angle.")
+    depression_deg: float = ctl(10.0, group="geometry", label="Depression angle", unit="deg", min=0.0, exclusive_min=True,
+                                max=90.0, step=0.5, typical=(2.0, 45.0),
+                                help="Look-down angle below horizontal (fixed_depression mode only).")
+    los_azimuth_deg: float = ctl(0.0, group="geometry", label="Look azimuth", unit="deg", min=0.0, max=360.0, step=1,
+                                 typical=(0.0, 360.0), help="Line-of-sight azimuth from north; sets the solar scattering angle.")
+    ranges: RangeCfg = ctl(group="geometry", help="Range sweep.", factory=RangeCfg)
 
 
 @dataclass
 class AtmosphereCfg:
-    model: str = "midlatitude_summer"
-    air_temp_c: float = 20.0            # daily-mean 2 m air temperature
-    air_temp_swing_k: float = 10.0      # diurnal peak-to-peak
-    rh_pct: float = 50.0                # RH at the mean temperature
-    pressure_hpa: float | None = None   # None -> ISA at ground elevation
-    wind_ms: float = 3.0
-    visibility_km: float = 23.0
-    aerosol_scale_height_m: float = 1200.0
-    rain_rate_mm_hr: float = 0.0
-    rain_top_m: float = 2000.0
-    fog_visibility_km: float | None = None
-    fog_depth_m: float = 100.0
-    cloud_cover: float = 0.0            # 0..1 (sky radiance, solar, SEB)
-    cloud_base_m: float = 2000.0
-    cloud_layers: list = field(default_factory=list)   # [{base_m, top_m, ext_km1}] in the line of sight
-    wet_surface: bool = False
-    bl_height_m: float = 3000.0         # height over which surface overrides taper out
-    cn2_surface: float = 1.0e-14        # Cn^2 at 2 m [m^-2/3]
-    solar_path_scatter: bool = True
+    model: str = ctl("midlatitude_summer", group="atmosphere", label="Reference atmosphere", choices=list(MODELS),
+                     help="AFGL reference profile; surface values below override its lowest layers.")
+    air_temp_c: float = ctl(20.0, group="atmosphere", label="Air temperature", unit="°C", min=-60.0, max=55.0, step=0.5,
+                            typical=(-20.0, 40.0), help="Daily-mean 2 m air temperature.")
+    air_temp_swing_k: float = ctl(10.0, group="atmosphere", label="Diurnal swing", unit="K", min=0.0, max=30.0, step=0.5,
+                                  typical=(4.0, 15.0), help="Peak-to-peak diurnal air-temperature range (max near 15:00).")
+    rh_pct: float = ctl(50.0, group="atmosphere", label="Relative humidity", unit="%", min=0.0, max=100.0, step=1,
+                        typical=(20.0, 95.0), help="Relative humidity at the daily-mean temperature.")
+    pressure_hpa: float | None = ctl(None, group="atmosphere", label="Surface pressure", unit="hPa", min=500.0, max=1100.0,
+                                     step=1, typical=(950.0, 1030.0), help="Surface pressure; empty = ISA at ground elevation.")
+    wind_ms: float = ctl(3.0, group="atmosphere", label="Wind speed", unit="m/s", min=0.0, max=40.0, step=0.5,
+                         typical=(0.5, 10.0), help="2 m wind speed (drives convective cooling of ground and target).")
+    visibility_km: float = ctl(23.0, group="atmosphere", label="Visibility", unit="km", min=0.05, exclusive_min=True,
+                               max=300.0, step=0.5, typical=(2.0, 50.0), log=True,
+                               help="Meteorological range at 0.55 µm (sets haze extinction).")
+    aerosol_scale_height_m: float = ctl(1200.0, group="atmosphere", label="Aerosol scale height", unit="m", min=100.0,
+                                        max=10000.0, step=50, typical=(500.0, 3000.0),
+                                        help="E-folding height of boundary-layer aerosol.")
+    rain_rate_mm_hr: float = ctl(0.0, group="atmosphere", label="Rain rate", unit="mm/h", min=0.0, max=200.0, step=0.5,
+                                 typical=(0.0, 25.0), help="Marshall-Palmer rain extinction; any rain also wets the ground.")
+    rain_top_m: float = ctl(2000.0, group="atmosphere", label="Rain top", unit="m", min=100.0, max=10000.0, step=100,
+                            typical=(1000.0, 4000.0), help="Height of the top of the rain layer.")
+    fog_visibility_km: float | None = ctl(None, group="atmosphere", label="Fog visibility", unit="km", min=0.01,
+                                          exclusive_min=True, max=10.0, step=0.05, typical=(0.1, 2.0), log=True,
+                                          help="Visibility inside a shallow ground fog; empty = no fog.")
+    fog_depth_m: float = ctl(100.0, group="atmosphere", label="Fog depth", unit="m", min=1.0, max=2000.0, step=10,
+                             typical=(20.0, 300.0), help="Depth of the ground fog layer.")
+    cloud_cover: float = ctl(0.0, group="atmosphere", label="Cloud cover", unit="", min=0.0, max=1.0, step=0.05,
+                             typical=(0.0, 1.0), help="Sky fraction covered (sky radiance, sunlight, surface energy balance).")
+    cloud_base_m: float = ctl(2000.0, group="atmosphere", label="Cloud base", unit="m", min=100.0, max=15000.0, step=100,
+                              typical=(300.0, 5000.0), help="Base height of the cloud deck used for sky radiance.")
+    cloud_layers: list = ctl(group="atmosphere", label="Cloud layers in line of sight", factory=list,
+                             help="Gray cloud slabs crossed by the line of sight.",
+                             item_schema=dict(base_m=dict(type="float", unit="m", min=0.0, max=20000.0, required=True),
+                                              top_m=dict(type="float", unit="m", min=0.0, max=20000.0, required=True),
+                                              ext_km1=dict(type="float", unit="1/km", min=0.0, max=500.0, default=45.0)))
+    wet_surface: bool = ctl(False, group="atmosphere", label="Wet surfaces",
+                            help="Rain-wetted ground (raises evaporation in the surface energy balance).")
+    bl_height_m: float = ctl(3000.0, group="atmosphere", label="Boundary-layer height", unit="m", min=100.0, max=10000.0,
+                             step=100, typical=(500.0, 3000.0), help="Height over which surface overrides taper into the profile.")
+    cn2_surface: float = ctl(1.0e-14, group="atmosphere", label="Cn² at 2 m", unit="m^-2/3", min=1e-18, max=1e-11, step=None,
+                             typical=(1e-16, 1e-13), log=True, help="Refractive-index structure constant near the ground.")
+    solar_path_scatter: bool = ctl(True, group="atmosphere", label="Solar path scatter",
+                                   help="Include single-scattered sunlight in path radiance.")
 
 
 @dataclass
 class SiteCfg:
-    lat_deg: float = 33.0
-    day_of_year: int = 180
-    local_hour: float = 14.0
+    lat_deg: float = ctl(33.0, group="site", label="Latitude", unit="deg", min=-90.0, max=90.0, step=0.5,
+                         typical=(-60.0, 70.0), help="Site latitude (north positive).")
+    day_of_year: int = ctl(180, group="site", label="Day of year", min=1, max=366, step=1, typical=(1, 365),
+                           help="Day of year (1 = 1 January).")
+    local_hour: float = ctl(14.0, group="site", label="Local solar time", unit="h", min=0.0, max=24.0, step=0.25,
+                            typical=(0.0, 24.0), help="Local solar time; moves the sun and indexes the diurnal temperatures.")
 
 
 @dataclass
 class TargetCfg:
-    material: str = "vehicle_paint"
-    length_m: float = 6.0
-    width_m: float = 2.5
-    height_m: float = 2.5
-    temperature_mode: str = "thermal"   # thermal | delta_t | absolute
-    delta_t_k: float = 5.0              # delta_t mode: target minus background
-    temperature_c: float = 40.0         # absolute mode
-    skin_heat_capacity_j_m2k: float = 1.2e4
-    internal_heat_w_m2: float = 0.0
+    material: str = ctl("vehicle_paint", group="scene", label="Target material", choices=MATERIAL_CHOICES,
+                        help="Target surface material (emissivity, albedo, roughness).")
+    length_m: float = ctl(6.0, group="scene", label="Target length", unit="m", min=0.0, exclusive_min=True, max=200.0,
+                          step=0.1, typical=(1.0, 20.0), help="Along-track size of the target box.")
+    width_m: float = ctl(2.5, group="scene", label="Target width", unit="m", min=0.0, exclusive_min=True, max=200.0,
+                         step=0.1, typical=(0.5, 10.0), help="Cross-track size of the target box.")
+    height_m: float = ctl(2.5, group="scene", label="Target height", unit="m", min=0.0, exclusive_min=True, max=200.0,
+                          step=0.1, typical=(0.5, 10.0), help="Height of the target box (the aim point is at mid-height).")
+    temperature_mode: str = ctl("thermal", group="scene", label="Target thermal mode", choices=["thermal", "delta_t", "absolute"],
+                                help="thermal: skin energy balance; delta_t: fixed offset from background; absolute: fixed temperature.")
+    delta_t_k: float = ctl(5.0, group="scene", label="Target ΔT", unit="K", min=-50.0, max=50.0, step=0.1,
+                           typical=(-5.0, 10.0), help="Target minus background temperature (delta_t mode).")
+    temperature_c: float = ctl(40.0, group="scene", label="Target temperature", unit="°C", min=-60.0, max=1000.0, step=0.5,
+                               typical=(-20.0, 80.0), help="Target skin temperature (absolute mode).")
+    skin_heat_capacity_j_m2k: float = ctl(1.2e4, group="scene", label="Skin heat capacity", unit="J m⁻² K⁻¹", min=0.0,
+                                          exclusive_min=True, max=1e6, typical=(2e3, 1e5), log=True,
+                                          help="ρ·c·thickness of the target skin (thermal mode).",
+                                          valid="Lumped thin-skin model; not validated against field data.")
+    internal_heat_w_m2: float = ctl(0.0, group="scene", label="Internal heating", unit="W/m²", min=-500.0, max=5000.0,
+                                    step=10, typical=(0.0, 500.0), help="Waste heat conducted into the skin (thermal mode).")
 
 
 @dataclass
 class SceneCfg:
-    background: str = "grass"
-    target: TargetCfg = field(default_factory=TargetCfg)
-    materials: dict = field(default_factory=dict)     # custom: {name: {csv, albedo, k, rho_c, beta, z0, specular}}
+    background: str = ctl("grass", group="scene", label="Background", choices=MATERIAL_CHOICES,
+                          help="Ground material around the target.",
+                          valid="Surface energy balance not validated against field data (±3-5 K is realistic).")
+    target: TargetCfg = ctl(group="scene", help="Target.", factory=TargetCfg)
+    materials: dict = ctl(group="scene", help="Custom spectral materials {name: {csv, albedo, k, rho_c, beta, z0, specular}}.",
+                          factory=dict, control=False)
 
 
 @dataclass
 class OpticsCfg:
-    aperture_diameter_m: float = 0.10
-    focal_length_m: float = 0.30
-    transmission: float = 0.85
-    obscuration_ratio: float = 0.0       # central obscuration diameter / aperture diameter
-    wfe_rms_waves_at_band_center: float = 0.07
-    jitter_urad_rms: float = 5.0         # per axis
-    los_rate_urad_s: float = 0.0         # residual smear rate
-    optics_temp_k: float = 293.0
-    emissivity_total: float = 0.10       # sum of warm-surface emissivities seen by the detector
-    cold_shield_efficiency: float = 1.0
-    housing_temp_k: float = 300.0
+    aperture_diameter_m: float = ctl(0.10, group="sensor", label="Aperture diameter", unit="m", min=0.0, exclusive_min=True,
+                                     max=2.0, step=0.005, typical=(0.02, 0.4), help="Entrance-pupil diameter.")
+    focal_length_m: float = ctl(0.30, group="sensor", label="Focal length", unit="m", min=0.0, exclusive_min=True, max=10.0,
+                                step=0.01, typical=(0.05, 1.5), help="Effective focal length (sets F-number, IFOV, FOV).")
+    transmission: float = ctl(0.85, group="sensor", label="Optics transmission", min=0.0, exclusive_min=True, max=1.0,
+                              step=0.01, typical=(0.5, 0.95), help="In-band transmission of the optical train.")
+    obscuration_ratio: float = ctl(0.0, group="sensor", label="Central obscuration", min=0.0, max=0.8, exclusive_max=True,
+                                   step=0.01, typical=(0.0, 0.4), help="Obscuration diameter / aperture diameter.")
+    wfe_rms_waves_at_band_center: float = ctl(0.07, group="sensor", label="Wavefront error", unit="waves rms", min=0.0,
+                                              max=0.5, step=0.005, typical=(0.02, 0.15),
+                                              help="RMS wavefront error at the band-centre wavelength.",
+                                              valid="Shannon/Hopkins MTF approximation is valid up to about 0.18 waves rms.")
+    jitter_urad_rms: float = ctl(5.0, group="sensor", label="Jitter", unit="µrad rms", min=0.0, max=1000.0, step=0.5,
+                                 typical=(1.0, 30.0), help="Line-of-sight jitter per axis.")
+    los_rate_urad_s: float = ctl(0.0, group="sensor", label="LOS rate", unit="µrad/s", min=0.0, max=1e6, step=10,
+                                 typical=(0.0, 5000.0),
+                                 help="Residual line-of-sight rate (smear during integration or thermal time constant).")
+    optics_temp_k: float = ctl(293.0, group="sensor", label="Optics temperature", unit="K", min=150.0, max=400.0, step=1,
+                               typical=(230.0, 330.0), help="Temperature of the warm optics.")
+    emissivity_total: float = ctl(0.10, group="sensor", label="Optics emissivity", min=0.0, max=1.0, step=0.01,
+                                  typical=(0.0, 0.3), help="Sum of warm-surface emissivities seen by the detector.")
+    cold_shield_efficiency: float = ctl(1.0, group="sensor", label="Cold-shield efficiency", min=0.0, max=1.0, step=0.01,
+                                        typical=(0.8, 1.0), help="Fraction of out-of-cone housing view blocked by the cold shield.")
+    housing_temp_k: float = ctl(300.0, group="sensor", label="Housing temperature", unit="K", min=150.0, max=400.0, step=1,
+                                typical=(230.0, 330.0), help="Temperature of housing seen through an imperfect cold shield.")
 
 
 @dataclass
 class DetectorCfg:
-    kind: str = "photon"                 # photon | thermal
-    pitch_um: float = 15.0
-    format_px: list = field(default_factory=lambda: [640, 512])
-    fill_factor: float = 0.9
-    qe_peak: float = 0.75
-    qe_cut_on_um: float = 1.0
-    qe_cut_off_um: float = 5.3           # detector cut-off (T2SL/InSb/MCT ~5.3)
-    qe_edge_um: float = 0.08
-    dark_current_e_s: float = 2.0e4
-    read_noise_e: float = 40.0
-    full_well_e: float = 1.0e7
-    adc_bits: int = 14
-    integration_time_ms: float | str = 3.0   # number [ms] or "auto"
-    auto_fill_fraction: float = 0.5
-    max_integration_ms: float = 10.0
-    fpn_fraction: float = 2.0e-4         # residual non-uniformity after 2-pt NUC (of scene+optics signal)
-    # thermal (bolometer / microbolometer) detector model
-    netd_mk_f1: float = 50.0             # NETD at F/1, 300 K, tau_opt = 1, [mK]
-    thermal_time_constant_ms: float = 10.0
+    kind: str = ctl("photon", group="sensor", label="Detector type", choices=["photon", "thermal"],
+                    help="photon: cooled quantum detector; thermal: microbolometer.")
+    pitch_um: float = ctl(15.0, group="sensor", label="Pixel pitch", unit="µm", min=0.0, exclusive_min=True, max=100.0,
+                          step=0.5, typical=(5.0, 30.0), help="Detector pixel pitch.")
+    format_px: list = ctl(group="sensor", label="FPA format", unit="px", min=1, max=16384,
+                          factory=lambda: [640, 512], help="Focal-plane array columns × rows (sets FOV and FPA size).")
+    fill_factor: float = ctl(0.9, group="sensor", label="Fill factor", min=0.0, exclusive_min=True, max=1.0, step=0.01,
+                             typical=(0.5, 1.0), help="Photosensitive fraction of the pixel area.")
+    qe_peak: float = ctl(0.75, group="sensor", label="Peak QE", min=0.0, exclusive_min=True, max=1.0, step=0.01,
+                         typical=(0.3, 0.9), help="Peak quantum efficiency (photon detectors).")
+    qe_cut_on_um: float = ctl(1.0, group="sensor", label="QE cut-on", unit="µm", min=0.3, max=14.0, step=0.05,
+                              typical=(0.5, 3.0), help="Short-wave edge of the detector response.")
+    qe_cut_off_um: float = ctl(5.3, group="sensor", label="QE cut-off", unit="µm", min=0.5, max=20.0, step=0.05,
+                               typical=(1.7, 12.5), help="Long-wave cut-off of the detector response.")
+    qe_edge_um: float = ctl(0.08, group="sensor", label="QE edge width", unit="µm", min=0.0, exclusive_min=True, max=2.0,
+                            step=0.01, typical=(0.02, 0.3), help="10-90 % width of the QE edges.")
+    dark_current_e_s: float = ctl(2.0e4, group="sensor", label="Dark current", unit="e⁻/s", min=0.0, max=1e12,
+                                  typical=(1e2, 1e8), log=True, help="Dark-current electron rate per pixel.")
+    read_noise_e: float = ctl(40.0, group="sensor", label="Read noise", unit="e⁻", min=0.0, max=5000.0, step=1,
+                              typical=(5.0, 300.0), help="Read noise per frame.")
+    full_well_e: float = ctl(1.0e7, group="sensor", label="Full well", unit="e⁻", min=0.0, exclusive_min=True, max=1e9,
+                             typical=(1e5, 2e7), log=True, help="Charge capacity of the pixel integration capacitor.")
+    adc_bits: int = ctl(14, group="sensor", label="ADC bits", min=1, max=24, step=1, typical=(12, 16),
+                        help="ADC resolution over the full well.")
+    integration_time_ms: float | str = ctl(3.0, group="sensor", label="Integration time", unit="ms", min=0.0,
+                                           exclusive_min=True, max=1000.0, step=0.1, typical=(0.05, 20.0), choices=["auto"],
+                                           help='Integration time, or "auto" to fill a fraction of the well.')
+    auto_fill_fraction: float = ctl(0.5, group="sensor", label="Auto well fill", min=0.0, exclusive_min=True, max=1.0,
+                                    step=0.05, typical=(0.3, 0.8), help="Target well fill in auto integration mode.")
+    max_integration_ms: float = ctl(10.0, group="sensor", label="Max integration time", unit="ms", min=0.0,
+                                    exclusive_min=True, max=1000.0, step=0.5, typical=(1.0, 33.0),
+                                    help="Upper limit of auto integration time.")
+    fpn_fraction: float = ctl(2.0e-4, group="sensor", label="NUC residual", min=0.0, max=0.1, typical=(1e-5, 1e-3), log=True,
+                              help="Residual fixed-pattern noise after 2-point NUC, as a fraction of signal.")
+    netd_mk_f1: float = ctl(50.0, group="sensor", label="NETD at F/1", unit="mK", min=0.0, exclusive_min=True, max=1000.0,
+                            step=1, typical=(20.0, 100.0), help="Bolometer NETD at F/1, 300 K, τ_opt = 1 (thermal detectors).")
+    thermal_time_constant_ms: float = ctl(10.0, group="sensor", label="Thermal time constant", unit="ms", min=0.0,
+                                          exclusive_min=True, max=100.0, step=0.5, typical=(4.0, 15.0),
+                                          help="Bolometer time constant; with a LOS rate it adds exponential smear (thermal detectors).")
 
 
 @dataclass
 class ProcessingCfg:
-    frames_integrated: int = 1
-    pfa_per_pixel: float = 1.0e-6
-    ttp_enabled: bool = True
-    task_v50: float = 3.0                # TTP V50 [cycles] for the chosen task (set per program!)
-    ttp_snr_threshold: float = 2.5       # SNR needed for the observer to resolve a modulation
-    ttp_xi_max_cyc_mrad: float | None = None
-    phase_mode: str = "mean"             # mean | worst | best : target/pixel sample phase
-    detect_polarity: str = "both"        # both (|contrast|, two-sided threshold) | hot | cold
+    frames_integrated: int = ctl(1, group="detection", label="Frames averaged", min=1, max=10000, step=1, typical=(1, 16),
+                                 help="Frames averaged before detection (temporal noise falls as 1/√N; FPN does not).")
+    pfa_per_pixel: float = ctl(1.0e-6, group="detection", label="Pfa per pixel", min=0.0, exclusive_min=True, max=0.5,
+                               exclusive_max=True, typical=(1e-8, 1e-3), log=True,
+                               help="False-alarm probability per pixel per decision (sets the threshold).")
+    ttp_enabled: bool = ctl(True, group="detection", label="TTP task metric", help="Compute the simplified TTP task probability.")
+    task_v50: float = ctl(3.0, group="detection", label="Task V50", unit="cycles", min=0.0, exclusive_min=True, max=50.0,
+                          step=0.1, typical=(1.0, 10.0), help="TTP cycles for 50 % task probability.",
+                          valid="Placeholder default; calibrate for the task and program.")
+    ttp_snr_threshold: float = ctl(2.5, group="detection", label="TTP SNR threshold", min=0.0, exclusive_min=True, max=20.0,
+                                   step=0.1, typical=(1.0, 5.0), help="SNR needed by the observer to resolve a modulation.")
+    ttp_xi_max_cyc_mrad: float | None = ctl(None, group="detection", label="TTP frequency cap", unit="cycles/mrad", min=0.0,
+                                            exclusive_min=True, max=1000.0, typical=(1.0, 50.0),
+                                            help="Upper integration limit for TTP; empty = detector Nyquist.")
+    phase_mode: str = ctl("mean", group="detection", label="Pixel phase", choices=["mean", "worst", "best"],
+                          help="Target-to-pixel sampling phase used for the peak-pixel fraction.")
+    detect_polarity: str = ctl("both", group="detection", label="Polarity", choices=["both", "hot", "cold"],
+                               help="Detect targets hotter, colder, or either (two-sided threshold).")
 
 
 @dataclass
 class Config:
-    name: str = "unnamed"
-    band: BandCfg = field(default_factory=BandCfg)
-    platform: PlatformCfg = field(default_factory=PlatformCfg)
-    atmosphere: AtmosphereCfg = field(default_factory=AtmosphereCfg)
-    site: SiteCfg = field(default_factory=SiteCfg)
-    scene: SceneCfg = field(default_factory=SceneCfg)
-    optics: OpticsCfg = field(default_factory=OpticsCfg)
-    detector: DetectorCfg = field(default_factory=DetectorCfg)
-    processing: ProcessingCfg = field(default_factory=ProcessingCfg)
-    scenarios: list = field(default_factory=list)      # [{name, <section>: {overrides}}]
+    name: str = ctl("unnamed", group="meta", label="Name", help="Name of the configuration.")
+    band: BandCfg = ctl(group="sensor", help="Spectral band.", factory=BandCfg)
+    platform: PlatformCfg = ctl(group="geometry", help="Platform and geometry.", factory=PlatformCfg)
+    atmosphere: AtmosphereCfg = ctl(group="atmosphere", help="Atmosphere and weather.", factory=AtmosphereCfg)
+    site: SiteCfg = ctl(group="site", help="Site and time.", factory=SiteCfg)
+    scene: SceneCfg = ctl(group="scene", help="Scene.", factory=SceneCfg)
+    optics: OpticsCfg = ctl(group="sensor", help="Optics.", factory=OpticsCfg)
+    detector: DetectorCfg = ctl(group="sensor", help="Detector.", factory=DetectorCfg)
+    processing: ProcessingCfg = ctl(group="detection", help="Processing and detection.", factory=ProcessingCfg)
+    scenarios: list = ctl(group="meta", help="Named override blocks [{name, <section>: {...}}].", factory=list,
+                          control=False)      # [{name, <section>: {overrides}}]
 
     # ------------------------------------------------------------------ construction
     @classmethod
     def from_dict(cls, d: dict) -> "Config":
-        cfg = _build(cls, d or {})
+        cfg = _build(cls, d or {}, "")
         cfg.validate()
         return cfg
 
@@ -179,6 +321,9 @@ class Config:
 
     # ------------------------------------------------------------------ validation
     def validate(self) -> None:
+        """Schema checks (hard limits, choices) for every field, then cross-field rules."""
+        for path, f, value, _cls in _walk(self):
+            _check_field(path, f.metadata.get("ctl"), f.type, value, self)
         b, p, a, o, de, s = self.band, self.platform, self.atmosphere, self.optics, self.detector, self.scene
         _require(0.5 <= b.lambda_min_um < b.lambda_max_um <= 14.0, "band wavelengths must satisfy 0.5 <= min < max <= 14 um")
         _require(1.9 <= b.lambda_min_um, "model supports 2.0-14 um (LOWTRAN-trained band model)")
@@ -197,6 +342,8 @@ class Config:
         _require(de.kind in ("photon", "thermal"), "detector.kind must be photon|thermal")
         _require(0 < de.fill_factor <= 1 and 0 < de.qe_peak <= 1, "fill_factor / qe_peak must be in (0, 1]")
         _require(de.integration_time_ms == "auto" or float(de.integration_time_ms) > 0, "integration_time_ms invalid")
+        _require(de.qe_cut_on_um < de.qe_cut_off_um, "detector.qe_cut_on_um must be below qe_cut_off_um")
+        _require(isinstance(de.format_px, (list, tuple)) and len(de.format_px) == 2, "detector.format_px must be [columns, rows]")
         _require(self.processing.phase_mode in ("mean", "worst", "best"), "processing.phase_mode invalid")
         _require(self.processing.detect_polarity in ("both", "hot", "cold"), "processing.detect_polarity invalid")
         _require(0 < self.processing.pfa_per_pixel < 0.5, "pfa_per_pixel must be in (0, 0.5)")
@@ -204,11 +351,34 @@ class Config:
         _require(self.processing.frames_integrated >= 1, "frames_integrated >= 1")
         if a.fog_visibility_km is not None:
             _require(a.fog_visibility_km > 0.01, "fog_visibility_km must be > 0.01")
+        for i, c in enumerate(a.cloud_layers):
+            _require(isinstance(c, dict), f"atmosphere.cloud_layers[{i}] must be a mapping")
+            _require(not (set(c) - {"base_m", "top_m", "ext_km1"}),
+                     f"atmosphere.cloud_layers[{i}]: unknown key(s) {sorted(set(c) - {'base_m', 'top_m', 'ext_km1'})}")
+            _require("base_m" in c and "top_m" in c, f"atmosphere.cloud_layers[{i}] needs base_m and top_m")
+            _require(all(_is_number(c[k]) for k in c), f"atmosphere.cloud_layers[{i}] values must be numbers")
+            _require(0 <= c["base_m"] < c["top_m"] <= 20000, f"atmosphere.cloud_layers[{i}] needs 0 <= base_m < top_m <= 20000")
+            _require(0 <= c.get("ext_km1", 45.0) <= 500, f"atmosphere.cloud_layers[{i}].ext_km1 must be in [0, 500]")
+        names = material_names(self)
+        _require(s.background in names, f"scene.background {s.background!r} is not a known material ({sorted(names)})")
+        _require(s.target.material in names, f"scene.target.material {s.target.material!r} is not a known material ({sorted(names)})")
+
+
+def material_names(cfg: Config | None = None) -> list[str]:
+    from .scene import MATERIALS            # lazy: scene does not depend on config
+    names = set(MATERIALS)
+    if cfg is not None:
+        names |= set(cfg.scene.materials)
+    return sorted(names)
 
 
 def _require(cond: bool, msg: str) -> None:
     if not cond:
         raise ValueError(f"invalid configuration: {msg}")
+
+
+def _is_number(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
 def _deep_update(base: dict, upd: dict) -> None:
@@ -219,21 +389,137 @@ def _deep_update(base: dict, upd: dict) -> None:
             base[k] = v
 
 
-def _build(cls, data: dict):
+def _coerce(path: str, t, v):
+    """Check ``v`` against the field type ``t`` and coerce numbers (int -> float, numeric strings)."""
+    args = typing.get_args(t)
+    allowed = set(args) if args else {t}
+    if v is None:
+        _require(type(None) in allowed, f"{path} may not be empty")
+        return v
+    if float in allowed:
+        if isinstance(v, str):
+            try:                      # PyYAML parses "1.0e7" (no sign in exponent) as a string
+                return float(v)
+            except ValueError:
+                _require(str in allowed, f"{path} must be a number")
+                return v
+        _require(_is_number(v), f"{path} must be a number")
+        return float(v)
+    if int in allowed:
+        _require(_is_number(v) and float(v).is_integer(), f"{path} must be an integer")
+        return int(v)
+    if bool in allowed:
+        _require(isinstance(v, bool), f"{path} must be true or false")
+        return v
+    if str in allowed:
+        _require(isinstance(v, str), f"{path} must be a string")
+        return v
+    if list in allowed:
+        _require(isinstance(v, (list, tuple)), f"{path} must be a list")
+        return list(v)
+    if dict in allowed:
+        _require(isinstance(v, dict), f"{path} must be a mapping")
+        return v
+    return v
+
+
+def _build(cls, data: dict, prefix: str):
+    if not isinstance(data, dict):
+        raise ValueError(f"invalid configuration: section '{prefix or cls.__name__}' must be a mapping")
     hints = typing.get_type_hints(cls)
     names = {f.name for f in dc.fields(cls)}
     unknown = set(data) - names
     if unknown:
-        raise ValueError(f"unknown key(s) {sorted(unknown)} in section '{cls.__name__}'; valid keys: {sorted(names)}")
+        raise ValueError(f"unknown key(s) {sorted(unknown)} in section '{prefix or cls.__name__}'; valid keys: {sorted(names)}")
     kwargs = {}
     for k, v in data.items():
         t = hints[k]
-        if dc.is_dataclass(t) and isinstance(v, dict):
-            v = _build(t, v)
-        elif isinstance(v, str) and (t is float or float in typing.get_args(t)):
-            try:                      # PyYAML parses "1.0e7" (no sign in exponent) as a string
-                v = float(v)
-            except ValueError:
-                pass
+        path = f"{prefix}.{k}" if prefix else k
+        if dc.is_dataclass(t):
+            v = _build(t, v, path)
+        else:
+            v = _coerce(path, t, v)
         kwargs[k] = v
     return cls(**kwargs)
+
+
+def _walk(obj, prefix: str = ""):
+    """Yield (key path, dataclass field, value, owning class) for every leaf field."""
+    hints = typing.get_type_hints(type(obj))
+    for f in dc.fields(obj):
+        path = f"{prefix}.{f.name}" if prefix else f.name
+        f.type = hints[f.name]
+        v = getattr(obj, f.name)
+        if dc.is_dataclass(hints[f.name]):
+            yield from _walk(v, path)
+        else:
+            yield path, f, v, type(obj)
+
+
+def _check_field(path: str, md: dict | None, t, value, cfg) -> None:
+    if not md or value is None:
+        return
+    choices = md.get("choices")
+    if choices == MATERIAL_CHOICES:
+        choices = material_names(cfg)
+    if isinstance(value, str):
+        if choices is not None:
+            _require(value in choices, f"{path} must be one of {choices}, not {value!r}")
+        return
+    values = value if isinstance(value, (list, tuple)) and path == "detector.format_px" else [value]
+    for v in values:
+        if not _is_number(v):
+            continue
+        _require(math.isfinite(v), f"{path} must be finite")
+        lo, hi = md.get("min"), md.get("max")
+        if lo is not None:
+            _require(v > lo if md.get("exclusive_min") else v >= lo,
+                     f"{path} = {v:g} is below the {'exclusive ' if md.get('exclusive_min') else ''}minimum {lo:g}")
+        if hi is not None:
+            _require(v < hi if md.get("exclusive_max") else v <= hi,
+                     f"{path} = {v:g} is above the {'exclusive ' if md.get('exclusive_max') else ''}maximum {hi:g}")
+    if path == "detector.format_px":
+        _require(all(_is_number(v) and float(v).is_integer() for v in values), "detector.format_px must hold integers")
+
+
+# ---------------------------------------------------------------------- schema export
+def _type_name(t, path: str) -> tuple[str, bool]:
+    args = set(typing.get_args(t)) or {t}
+    nullable = type(None) in args
+    args.discard(type(None))
+    if path == "detector.format_px":
+        return "int_pair", nullable
+    if args == {float, str}:
+        return "float_or_choice", nullable
+    name = {float: "float", int: "int", bool: "bool", str: "string", list: "list", dict: "mapping"}[args.pop()]
+    return name, nullable
+
+
+def control_schema() -> dict:
+    """JSON-able description of every configuration key, generated from the dataclass metadata.
+
+    Each control edits exactly one key path.  ``min``/``max`` are hard limits enforced by
+    :meth:`Config.validate`; ``typical`` is a soft range for slider extents; ``valid`` names the
+    model's validity envelope for that input.
+    """
+    defaults = Config()
+    controls = []
+    for path, f, value, cls in _walk(defaults):
+        md = dict(f.metadata.get("ctl") or {})
+        if not md:
+            continue
+        tname, nullable = _type_name(f.type, path)
+        choices = md.pop("choices")
+        if choices == MATERIAL_CHOICES:
+            choices = material_names()
+        if tname == "string" and choices is not None:
+            tname = "enum"
+        item = md.pop("item_schema")
+        entry = dict(key=path, type=tname, nullable=nullable, default=copy.deepcopy(value),
+                     section=path.split(".")[0], label=md.pop("label") or path.rsplit(".", 1)[-1], **md)
+        if choices is not None:
+            entry["choices"] = list(choices)
+        if item is not None:
+            entry["item_schema"] = item
+        controls.append(entry)
+    return dict(version=SCHEMA_VERSION, groups=GROUPS, controls=controls)

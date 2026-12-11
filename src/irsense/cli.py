@@ -19,6 +19,10 @@ def main(argv=None) -> int:
     c.add_argument("config")
     sub.add_parser("materials", help="list built-in ground/target materials")
     sub.add_parser("init", help="write an example config to stdout")
+    sub.add_parser("schema", help="print the control schema (JSON) the web UI is generated from")
+    sv = sub.add_parser("serve", help="run the web app / API server (needs the 'web' extra)")
+    sv.add_argument("--host", default="127.0.0.1", help="bind address (default 127.0.0.1: this machine only)")
+    sv.add_argument("--port", type=int, default=8000)
     a = ap.parse_args(argv)
 
     from .config import Config
@@ -42,6 +46,20 @@ def main(argv=None) -> int:
         print(f"{'name':14s} {'albedo':>6s} {'eps(8-14)':>9s} {'k':>6s} {'rho*c MJ/m3K':>12s} {'beta':>5s}")
         for m in MATERIALS.values():
             print(f"{m.name:14s} {m.albedo:6.2f} {m.eps_broadband():9.3f} {m.k:6.2f} {m.rho_c/1e6:12.2f} {m.beta:5.2f}")
+    elif a.cmd == "schema":
+        import json
+        from .config import control_schema
+        print(json.dumps(control_schema(), indent=1, ensure_ascii=False))
+    elif a.cmd == "serve":
+        try:
+            import uvicorn
+            from irsense_server import create_app
+        except ImportError as e:
+            print(f"irsense serve needs the web extra: pip install -e '.[web]'  ({e})", file=sys.stderr)
+            return 1
+        if a.host not in ("127.0.0.1", "localhost", "::1"):
+            print(f"warning: binding to {a.host} exposes the API beyond this machine", file=sys.stderr)
+        uvicorn.run(create_app(), host=a.host, port=a.port, ws_max_size=1_000_000, log_level="info")
     elif a.cmd == "init":
         print((Path(__file__).resolve().parents[2] / "configs" / "mwir_uav_baseline.yaml").read_text())
     return 0
