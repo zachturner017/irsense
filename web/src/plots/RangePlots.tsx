@@ -2,8 +2,8 @@
 // synchronised crosshair; clicking picks the range used by the single-range plots.
 import { useMemo, useRef } from "react";
 import uPlot from "uplot";
-import type { Cfg, Payload, Result, Series } from "../api";
-import { DASH, fmt, fmtKm, series, theme, toCsv } from "../format";
+import type { Cfg, Ensemble, Payload, Result, Series } from "../api";
+import { alpha, DASH, fmt, fmtKm, series, theme, toCsv } from "../format";
 import { getPath } from "../schema";
 import { axis, Chart, hline, vline } from "./Chart";
 import { Panel } from "./Panel";
@@ -17,6 +17,13 @@ export interface RangeProps {
   detailRange: number;
   onPickRange: (km: number) => void;
   themeKey: string;
+  ensemble?: Ensemble | null;
+}
+
+/** The ensemble, if it was computed on exactly this result's ranges. */
+function ensembleFor(res: Result, e: Ensemble | null | undefined): Ensemble | null {
+  if (!e || e.range_km.length !== res.range_km.length) return null;
+  return e.range_km.every((r, i) => Math.abs(r - res.range_km[i]) < 1e-9 * r) ? e : null;
 }
 
 function effSnr(res: Result, cfg: Cfg): Series {
@@ -71,8 +78,9 @@ export function logSplits(min: number, max: number): number[] {
 const xAxisExtra = (logX: boolean): Partial<uPlot.Axis> =>
   logX ? { splits: (_u, _i, min, max) => logSplits(min, max), filter: (_u, splits) => splits, values: (_u, vs) => vs.map((v) => fmt(v, 3)) } : {};
 
-export function PdPlot({ payload, pinned, cfg, detailRange, onPickRange, themeKey }: RangeProps) {
+export function PdPlot({ payload, pinned, cfg, detailRange, onPickRange, themeKey, ensemble }: RangeProps) {
   const res = payload.result;
+  const ens = ensembleFor(res, ensemble);
   const pin = pinned?.result ?? null;
   const k = res.meta.threshold_sigma;
   const logX = getPath(cfg, "platform.ranges.log") === true;
@@ -81,9 +89,10 @@ export function PdPlot({ payload, pinned, cfg, detailRange, onPickRange, themeKe
   const pick = useRef(onPickRange);
   pick.current = onPickRange;
 
-  const pdData = useMemo(() => joined(res, [res.data.pd], pin, pin ? [pin.data.pd] : []), [res, pin]);
+  const pdData = useMemo(() => joined(res, ens ? [res.data.pd, ens.pd_max, ens.pd_min] : [res.data.pd], pin, pin ? [pin.data.pd] : []), [res, pin, ens]);
   const snrData = useMemo(() => joined(res, [effSnr(res, cfg)], pin, pin ? [effSnr(pin, cfg)] : []), [res, pin, cfg]);
   const sig = `${themeKey}|${logX}|${!!pin}`;
+  const pdSig = `${sig}|${ens ? ens.n : 0}`;
 
   const markers = (u: uPlot) => {
     const t = theme();
@@ -108,8 +117,15 @@ export function PdPlot({ payload, pinned, cfg, detailRange, onPickRange, themeKe
       series: [
         { label: "Slant range (km)", value: (_u, v) => fmt(v, 4) },
         { label: "Pd", stroke: series(0), width: 2, value: (_u, v) => fmt(v, 3) },
+        ...(ens
+          ? [
+              { label: `ensemble max (${ens.n})`, stroke: alpha(series(0), 0.45), width: 1, value: (_u: uPlot, v: number) => fmt(v, 3) },
+              { label: "ensemble min", stroke: alpha(series(0), 0.45), width: 1, value: (_u: uPlot, v: number) => fmt(v, 3) },
+            ]
+          : []),
         ...(pin ? [{ label: "Pd (pinned)", stroke: series(1), width: 2, dash: DASH[1], value: (_u: uPlot, v: number) => fmt(v, 3) }] : []),
       ],
+      bands: ens ? [{ series: [2, 3], fill: alpha(series(0), 0.16) }] : [],
       hooks: {
         init: [(u) => clickToRange(u, (km) => pick.current(km))],
         draw: [
@@ -151,8 +167,8 @@ export function PdPlot({ payload, pinned, cfg, detailRange, onPickRange, themeKe
   const h = res.headline;
   const csv = () =>
     toCsv(
-      ["range_km", "pd", "snr", "snr_effective", "threshold_sigma"],
-      res.range_km.map((r, i) => [r, res.data.pd[i], res.data.snr[i], effSnr(res, cfg)[i], k]),
+      ["range_km", "pd", "snr", "snr_effective", "threshold_sigma", ...(ens ? ["pd_ensemble_min", "pd_ensemble_median", "pd_ensemble_max"] : [])],
+      res.range_km.map((r, i) => [r, res.data.pd[i], res.data.snr[i], effSnr(res, cfg)[i], k, ...(ens ? [ens.pd_min[i], ens.pd_median[i], ens.pd_max[i]] : [])]),
     );
   return (
     <Panel
@@ -163,10 +179,17 @@ export function PdPlot({ payload, pinned, cfg, detailRange, onPickRange, themeKe
         <>
           Pd = Q(k − SNR) with threshold k = {fmt(k, 3)} σ for the per-pixel false-alarm rate; Pd = 0.5 where SNR crosses the threshold. Pd 0.9:{" "}
           <b data-testid="pd90">{crossingText(h.range_pd90, res)}</b> · Pd 0.5: <b data-testid="pd50">{crossingText(h.range_pd50, res)}</b>. Click a range to inspect it below.
+          {ens && (
+            <span data-testid="ensemble-note">
+              {" "}
+              Shaded: Pd range over {ens.n} members varying surface temperatures (±{fmt(ens.spans.dT_k, 2)} K), emissivity (±{fmt(ens.spans.d_eps, 2)}),
+              visibility (×/÷{fmt(ens.spans.vis_factor, 2)}) and path Cn² (×/÷{fmt(ens.spans.cn2_factor, 2)}); a sensitivity band, not a confidence interval.
+            </span>
+          )}
         </>
       }
     >
-      <Chart signature={`pd|${sig}`} build={buildPd} data={pdData} height={190} ariaLabel="Probability of detection versus slant range" redrawKey={detailRange} />
+      <Chart signature={`pd|${pdSig}`} build={buildPd} data={pdData} height={190} ariaLabel="Probability of detection versus slant range" redrawKey={detailRange} />
       <Chart signature={`snr|${sig}`} build={buildSnr} data={snrData} height={210} ariaLabel="Signal-to-noise ratio versus slant range" redrawKey={detailRange} />
     </Panel>
   );

@@ -337,3 +337,22 @@ test("what changed: an aperture edit is split between collection and blur", asyn
   await expect(table).toContainText("Blur and sampling");
   await expect(table).not.toContainText("Atmospheric transmission");
 });
+
+test("uncertainty toggle shades the Pd envelope and shows the headline spread", async ({ page }) => {
+  await ready(page, "/#c=" + Buffer.from(JSON.stringify({ platform: { ranges: { stop_km: 120 } } })).toString("base64url"));
+  await page.getByTestId("uncertainty").click();
+  await expect(page.getByTestId("spread").first()).toContainText("ensemble", { timeout: 30_000 });
+  await expect(page.getByTestId("ensemble-note")).toContainText("12 members");
+  const ens = await page.evaluate(() => {
+    const s = window.__irsense.state!();
+    return s.payload?.result.headline.range_pd90;
+  });
+  expect(ens?.status).toBe("within");
+  // an edit drops the old envelope until the new one arrives
+  const n = await nRenders(page);
+  const box = numBox(page, "atmosphere.visibility_km");
+  await box.fill("10");
+  await box.press("Enter");
+  await waitFull(page, n);
+  await expect(page.getByTestId("spread").first()).toContainText("ensemble", { timeout: 30_000 });
+});

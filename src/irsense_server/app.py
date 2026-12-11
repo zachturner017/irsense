@@ -8,10 +8,11 @@ Endpoints (all JSON unless noted)::
     POST /api/attribute                 {old, new, detail_km?} -> change in range at Pd 0.9 split by stage
     GET  /api/presets                   illustrative example configurations (and their scenarios)
     POST /api/evaluate                  {config, ranges_km?, fidelity?} -> result + provenance
-    WS   /api/stream                    {id, config, ranges_km?, detail?, attribute_from?} -> preview result,
-                                        then full result, then (if attribute_from is given) the change
-                                        since that config split by stage; a newer request on the same
-                                        socket cancels the older one
+    WS   /api/stream                    {id, config, ranges_km?, detail?, attribute_from?, ensemble?} ->
+                                        preview result, then full result, then (if asked) the change
+                                        since attribute_from split by stage and an uncertainty ensemble
+                                        of the given size; a newer request on the same socket cancels
+                                        the older one
     POST /api/sweep                     {config, parameter, values, metric, range_km?, fidelity?} -> {job_id}
     GET  /api/sweep/{job_id}            progress and, when done, the sweep result
     DELETE /api/sweep/{job_id}          cancel a running sweep
@@ -38,7 +39,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 import irsense
-from irsense import attribution, cache, engine, explain, validity
+from irsense import attribution, cache, engine, explain, uncertainty, validity
 from irsense.config import Config, control_schema
 from irsense.provenance import provenance
 
@@ -48,7 +49,7 @@ MAX_RANGES = 400
 MAX_SWEEP_VALUES = 64
 MAX_BODY_BYTES = 1_000_000
 MAX_CONCURRENT_JOBS = 2
-ATTRIBUTION_IDLE_S = 0.3        # idle time after a full result before the stage split starts
+BACKGROUND_IDLE_S = 0.3         # idle time after a full result before attribution / ensemble start
 
 
 class ApiError(ValueError):
@@ -258,7 +259,7 @@ def create_app(static_dir: str | Path | None = None) -> FastAPI:
                 req = pending.pop("req", None)
                 if req is None:
                     continue
-                rid, cfg, ranges, fidelities, det, attr_from = req
+                rid, cfg, ranges, fidelities, det, attr_from, ens = req
                 done = 0
                 for fid in fidelities:
                     if state["latest"] != rid:
@@ -277,27 +278,35 @@ def create_app(static_dir: str | Path | None = None) -> FastAPI:
                         break
                     await ws.send_json(dict(type="result", id=rid, fidelity=fid, **payload))
                     done += 1
-                # lowest priority: split the change since the client's last shown result by stage;
-                # a newer request cancels it like any other superseded work
-                if attr_from is not None and done == len(fidelities) and state["latest"] == rid:
-                    try:                                # start only after a short idle spell: while the
-                        await asyncio.wait_for(wake.wait(), ATTRIBUTION_IDLE_S)   # user keeps editing,
-                        continue                        # the next request goes first and this is skipped
-                    except asyncio.TimeoutError:
-                        pass
+                # lowest priority, after the full result: the change since the client's last shown
+                # result split by stage, then the uncertainty ensemble.  Each starts only after a short
+                # idle spell (while the user keeps editing, the next request goes first and these are
+                # skipped), and a newer request cancels them like any other superseded work.
+                extras = []
+                if attr_from is not None:
+                    extras.append(("attribution", lambda c, rid=rid, cfg=cfg, a=attr_from, d=det: attribution.attribute(
+                        a, cfg, detail_km=(d or {}).get("range_km"), cancel=c)))
+                if ens is not None:
+                    extras.append(("ensemble", lambda c, cfg=cfg, n=ens: uncertainty.ensemble(cfg, n=n, cancel=c)))
+                if not extras or done != len(fidelities) or state["latest"] != rid:
+                    continue
+                try:
+                    await asyncio.wait_for(wake.wait(), BACKGROUND_IDLE_S)
+                    continue
+                except asyncio.TimeoutError:
+                    pass
+                for kind, fn in extras:
                     if state["latest"] != rid:
-                        continue
+                        break
                     try:
-                        a = await asyncio.to_thread(attribution.attribute, attr_from, cfg,
-                                                    detail_km=(det or {}).get("range_km"),
-                                                    cancel=lambda rid=rid: state["latest"] != rid)
+                        out = await asyncio.to_thread(fn, lambda rid=rid: state["latest"] != rid)
                     except engine.Cancelled:
-                        continue
+                        break
                     except Exception as e:          # report and keep the socket alive
-                        await ws.send_json(dict(type="attribution_error", id=rid, detail=str(e)))
+                        await ws.send_json(dict(type=f"{kind}_error", id=rid, detail=str(e)))
                         continue
                     if state["latest"] == rid:
-                        await ws.send_json(dict(type="attribution", id=rid, attribution=engine._jsonable(a)))
+                        await ws.send_json({"type": kind, "id": rid, kind: engine._jsonable(out)})
 
         task = asyncio.create_task(worker())
         try:
@@ -323,6 +332,12 @@ def create_app(static_dir: str | Path | None = None) -> FastAPI:
                     attr_from = parse_config(af) if af is not None else None
                     if attr_from is not None and (attr_from.detector.kind != "photon" or cfg.detector.kind != "photon"):
                         attr_from = None
+                    ens = data.get("ensemble")
+                    if ens is not None and (not isinstance(ens, int) or isinstance(ens, bool)
+                                            or not 2 <= ens <= uncertainty.MAX_MEMBERS):
+                        raise ApiError(f"ensemble must be an integer member count in 2..{uncertainty.MAX_MEMBERS}")
+                    if cfg.detector.kind != "photon":
+                        ens = None
                 except (ApiError, json.JSONDecodeError) as e:
                     await ws.send_json(dict(type="error", id=data.get("id") if isinstance(data, dict) else None,
                                             detail=str(e)))
@@ -331,7 +346,7 @@ def create_app(static_dir: str | Path | None = None) -> FastAPI:
                 if old is not None:                     # never started: tell the client it was dropped
                     await ws.send_json(dict(type="superseded", id=old[0]))
                 state["latest"] = rid
-                pending["req"] = (rid, cfg, ranges, fids, det, attr_from)
+                pending["req"] = (rid, cfg, ranges, fids, det, attr_from, ens)
                 wake.set()
         except WebSocketDisconnect:
             pass

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { downloadExport, fetchExplain, fetchPresets, fetchSchema, importYaml, Stream } from "./api";
-import type { BandPreset, Cfg, DetailReq, ExplainData, Json, Notice, Payload, Preset, Schema } from "./api";
+import type { BandPreset, Cfg, DetailReq, Ensemble, ExplainData, HeadlineSpread, Json, Notice, Payload, Preset, Schema } from "./api";
 import { Controls } from "./Controls";
 import { Drawer, type DrawerView, ExplainContext } from "./Explain";
 import { type Change, WhatChanged } from "./WhatChanged";
@@ -28,6 +28,9 @@ declare global {
   }
 }
 window.__irsense = window.__irsense ?? { renders: [] };
+
+/** Members of the uncertainty ensemble (the server caps it at 32). */
+const ENSEMBLE_SIZE = 12;
 
 function useThemeKey(): string {
   const mq = useMemo(() => matchMedia("(prefers-color-scheme: dark)"), []);
@@ -86,6 +89,9 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
   const explainCtx = useMemo(() => ({ data: explain, view, open: setView }), [explain, view]);
   const stream = useRef<Stream | null>(null);
   const [change, setChange] = useState<Change | null>(null);
+  const [uncertainty, setUncertainty] = useState(false);
+  const [ensemble, setEnsemble] = useState<{ id: number; e: Ensemble } | null>(null);
+  const [payloadId, setPayloadId] = useState(0);
   const sentCfg = useRef(new Map<number, Cfg>());
   const lastFull = useRef<Cfg | null>(null);
   const attrFrom = useRef(new Map<number, { from: Cfg; to: Cfg }>());
@@ -100,12 +106,14 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
         lastRecv.current = { id, fidelity: fid, recv_ms: ms, at: performance.now() };
         if (fid === "full" && sentCfg.current.has(id)) lastFull.current = sentCfg.current.get(id)!;
         setPayload(p);
+        setPayloadId(id);
         setFidelity(fid);
         setLatency((l) => ({ ...l, [fid]: ms }));
         setError(null);
       },
       onError: (d) => setError(d),
       onStatus: setConn,
+      onEnsemble: (e, id) => setEnsemble({ id, e }),
       onAttribution: (a, id) => {
         const req = attrFrom.current.get(id);
         if (req) setChange({ a, edits: changedLabels(req.from, req.to) });
@@ -133,7 +141,7 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
   useEffect(() => {
     // ask for the change since the result on screen, split by stage, unless only the detail range or seed moved
     const from = lastFull.current && changedLabels(lastFull.current, cfg).length ? lastFull.current : null;
-    const id = stream.current?.request(cfg, detailReq, from);
+    const id = stream.current?.request(cfg, detailReq, from, uncertainty ? ENSEMBLE_SIZE : 0);
     if (id !== undefined) {
       sentCfg.current.set(id, cfg);
       if (from) attrFrom.current.set(id, { from, to: cfg });
@@ -141,7 +149,7 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
     }
     const h = encodeHash({ diff: diff(schema, cfg, defaults), range_km: detailReq.range_km, seed: detailReq.seed });
     history.replaceState(null, "", h || location.pathname + location.search);
-  }, [cfg, detailReq, schema, defaults]);
+  }, [cfg, detailReq, schema, defaults, uncertainty]);
 
   useEffect(() => {
     const f = () => {
@@ -165,6 +173,7 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
     for (const n of notices) for (const k of n.keys) (m[k] ??= []).push(n);
     return m;
   }, [notices]);
+  const ens = uncertainty && ensemble && ensemble.id === payloadId ? ensemble.e : null;
   const res = payload?.result;
   const detail = payload?.detail;
   const detailRange = detail?.range_km ?? detailReq.range_km ?? 0;
@@ -248,6 +257,15 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
         <button type="button" onClick={() => (pinned ? setPinned(null) : payload && setPinned({ payload, label: String(getPath(cfg, "name")) }))} disabled={!payload} aria-pressed={!!pinned}>
           {pinned ? "Unpin reference" : "Pin reference"}
         </button>
+        <button
+          type="button"
+          aria-pressed={uncertainty}
+          data-testid="uncertainty"
+          title="Shade the spread of Pd over a small ensemble varying surface temperatures, emissivity, visibility and turbulence (computed after each full result)."
+          onClick={() => setUncertainty((u) => !u)}
+        >
+          Uncertainty
+        </button>
         <button type="button" onClick={() => void share()}>
           Share link
         </button>
@@ -315,10 +333,10 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
           <p className="empty">Computing…</p>
         ) : (
           <>
-            <Headline payload={payload!} pinned={pinned} />
+            <Headline payload={payload!} pinned={pinned} ensemble={ens} pending={uncertainty && !ens} />
             {change && <WhatChanged change={change} onClose={() => setChange(null)} />}
             <div className="grid">
-              <PdPlot payload={payload!} pinned={pinned?.payload ?? null} cfg={cfg} detailRange={detailRange} onPickRange={(km) => setDetailReq((d) => ({ ...d, range_km: km }))} themeKey={themeKey} />
+              <PdPlot payload={payload!} ensemble={ens} pinned={pinned?.payload ?? null} cfg={cfg} detailRange={detailRange} onPickRange={(km) => setDetailReq((d) => ({ ...d, range_km: km }))} themeKey={themeKey} />
               <NoisePlot payload={payload!} pinned={pinned?.payload ?? null} cfg={cfg} detailRange={detailRange} onPickRange={(km) => setDetailReq((d) => ({ ...d, range_km: km }))} themeKey={themeKey} />
             </div>
             <div className="detail-bar">
@@ -366,7 +384,20 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
   );
 }
 
-function Headline({ payload, pinned }: { payload: Payload; pinned: Pinned | null }) {
+function Spread({ s, pending }: { s?: HeadlineSpread; pending: boolean }) {
+  if (pending) return <span className="delta">uncertainty: computing…</span>;
+  if (!s || s.min_km === null || s.max_km === null) return null;
+  const beyond = s.n_beyond ? ` (${s.n_beyond} beyond the sweep)` : "";
+  const never = s.n_never ? ` (${s.n_never} never reach it)` : "";
+  return (
+    <span className="delta" data-testid="spread">
+      ensemble {fmt(s.min_km, 3)}–{fmt(s.max_km, 3)} km{beyond}
+      {never}
+    </span>
+  );
+}
+
+function Headline({ payload, pinned, ensemble, pending }: { payload: Payload; pinned: Pinned | null; ensemble: Ensemble | null; pending: boolean }) {
   const r = payload.result;
   const f = r.fom;
   const delta = (k: "range_pd90" | "range_pd50") => {
@@ -384,6 +415,7 @@ function Headline({ payload, pinned }: { payload: Payload; pinned: Pinned | null
           {r.headline.range_pd90.status === "within" ? fmtKm(r.headline.range_pd90.value_km) : crossingText(r.headline.range_pd90, r)}
         </span>
         {delta("range_pd90")}
+        <Spread s={ensemble?.headline.range_pd90} pending={pending} />
       </div>
       <div className="tile">
         <span className="k">Range at Pd 0.5</span>
@@ -391,6 +423,7 @@ function Headline({ payload, pinned }: { payload: Payload; pinned: Pinned | null
           {r.headline.range_pd50.status === "within" ? fmtKm(r.headline.range_pd50.value_km) : crossingText(r.headline.range_pd50, r)}
         </span>
         {delta("range_pd50")}
+        <Spread s={ensemble?.headline.range_pd50} pending={pending} />
       </div>
       <dl className="fom">
         <dt>F-number</dt>

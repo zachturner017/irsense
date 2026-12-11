@@ -409,13 +409,40 @@ def target_geometry(cfg: Config, dep_deg, R_km):
     return w, h, w * h * (R_km * 1e3) ** 2
 
 
+@dataclass(frozen=True)
+class Perturbation:
+    """Offsets applied at the sensor stage for an uncertainty ensemble (see :mod:`irsense.uncertainty`).
+
+    Temperatures and emissivities change the surface-leaving radiance only (the thermal state is not
+    re-solved); ``turb_scale`` multiplies the path-integrated Cn^2, so r0 scales as turb_scale^(-3/5).
+    """
+    dT_bg_k: float = 0.0
+    dT_tg_k: float = 0.0
+    d_eps_bg: float = 0.0
+    d_eps_tg: float = 0.0
+    turb_scale: float = 1.0
+
+
+def _with_emissivity_offset(m: sc.Material, d: float) -> sc.Material:
+    if d == 0.0:
+        return m
+    from dataclasses import replace
+    return replace(m, eps_tab=np.clip(m.eps_tab + d, 0.0, 1.0))
+
+
 def sensor_stage(cfg: Config, thermal: ThermalState, atmos: AtmosState, paths: list[PathEntry],
-                 det: Detector | None = None, opt: Optics | None = None, cancel=None):
+                 det: Detector | None = None, opt: Optics | None = None, cancel=None,
+                 perturb: Perturbation | None = None):
     g = atmos.grid
     opt = opt or Optics(cfg.optics, cfg.detector.pitch_um)
     det = det or Detector(g, cfg.band, cfg.detector, cfg.optics, opt)
     lam_s, lam_w = effective_wavelengths(g, det)
     T_bg, T_tg = thermal.temperatures(cfg, atmos.hour)
+    mat_bg, mat_tg = thermal.bg, thermal.tg
+    if perturb is not None:
+        T_bg, T_tg = T_bg + perturb.dT_bg_k, T_tg + perturb.dT_tg_k
+        mat_bg = _with_emissivity_offset(mat_bg, perturb.d_eps_bg)
+        mat_tg = _with_emissivity_offset(mat_tg, perturb.d_eps_tg)
     ranges = np.array([p.range_km for p in paths], float)
     out = {k: np.full(ranges.size, np.nan) for k in RESULT_KEYS}
     kpfa = detection_threshold(cfg)
@@ -431,12 +458,12 @@ def sensor_stage(cfg: Config, thermal: ThermalState, atmos: AtmosState, paths: l
     dep = np.array([paths[i].depression_deg for i in idx])
     tau = np.stack([paths[i].tau for i in idx])
     Lp = np.stack([paths[i].L_path for i in idx])
-    turb = [paths[i].turb_integral for i in idx]
+    turb = [paths[i].turb_integral * (perturb.turb_scale if perturb is not None else 1.0) for i in idx]
 
     # surface-leaving radiance seen at each range's depression angle
     ills = [atmos.illumination(d) for d in dep]
-    Lt = np.stack([sc.surface_leaving_radiance(g, thermal.tg, T_tg, il, d) for il, d in zip(ills, dep)])
-    Lb = np.stack([sc.surface_leaving_radiance(g, thermal.bg, T_bg, il, d) for il, d in zip(ills, dep)])
+    Lt = np.stack([sc.surface_leaving_radiance(g, mat_tg, T_tg, il, d) for il, d in zip(ills, dep)])
+    Lb = np.stack([sc.surface_leaving_radiance(g, mat_bg, T_bg, il, d) for il, d in zip(ills, dep)])
     La_t, La_b = tau * Lt + Lp, tau * Lb + Lp
     band_w = det.S
     dLw = g.integrate(band_w * (La_t - La_b))
@@ -489,8 +516,8 @@ def sensor_stage(cfg: Config, thermal: ThermalState, atmos: AtmosState, paths: l
         snr_full = (Nt - Nb) / det.noise(Nt, t, nfr).total
         # end-to-end responsivity: apparent signal change per K of target temperature
         dT = 0.5
-        Lt2 = np.stack([sc.surface_leaving_radiance(g, thermal.tg, T_tg + dT, il, d) for il, d in zip(ills, dep)])
-        Lt1 = np.stack([sc.surface_leaving_radiance(g, thermal.tg, T_tg - dT, il, d) for il, d in zip(ills, dep)])
+        Lt2 = np.stack([sc.surface_leaving_radiance(g, mat_tg, T_tg + dT, il, d) for il, d in zip(ills, dep)])
+        Lt1 = np.stack([sc.surface_leaving_radiance(g, mat_tg, T_tg - dT, il, d) for il, d in zip(ills, dep)])
         rr = (det.rate_from_radiance(tau * Lt2 + Lp) - det.rate_from_radiance(tau * Lt1 + Lp)) * t
         out["resp_e_K"][idx] = F * rr
         out["resp_dl_K"][idx] = F * rr / det.lsb_e
@@ -513,7 +540,8 @@ def sensor_stage(cfg: Config, thermal: ThermalState, atmos: AtmosState, paths: l
 # ============================================================================ entry point
 def evaluate(cfg: Config, ranges_km=None, *, fidelity: str = "full", cancel: Callable[[], bool] | None = None,
              thermal: ThermalState | None = None, atmos: AtmosState | None = None,
-             det: Detector | None = None, opt: Optics | None = None) -> Results:
+             det: Detector | None = None, opt: Optics | None = None,
+             perturb: Perturbation | None = None) -> Results:
     """Evaluate ``cfg`` at ``ranges_km`` (default: the config's range sweep).
 
     ``fidelity="preview"`` keeps every second range (see :func:`preview_ranges`) and, if the full
@@ -539,7 +567,7 @@ def evaluate(cfg: Config, ranges_km=None, *, fidelity: str = "full", cancel: Cal
     t2 = time.perf_counter()
     paths, path_hits = path_stage(cfg, atmos, ranges, cancel)
     t3 = time.perf_counter()
-    data, fom, meta = sensor_stage(cfg, thermal, atmos, paths, det, opt, cancel)
+    data, fom, meta = sensor_stage(cfg, thermal, atmos, paths, det, opt, cancel, perturb)
     t4 = time.perf_counter()
     timing = dict(thermal_ms=1e3 * (t1 - t0), atmosphere_ms=1e3 * (t2 - t1), paths_ms=1e3 * (t3 - t2),
                   sensor_ms=1e3 * (t4 - t3), total_ms=1e3 * (t4 - t0), thermal_cached=hit_th,

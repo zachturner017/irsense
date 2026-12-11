@@ -250,3 +250,18 @@ def test_stream_attribution_after_full_and_cancelled_by_newer_request(client):
             if m["type"] == "result" and m["id"] == 3:
                 break
         assert ("attribution", 2) not in seen
+
+
+def test_stream_ensemble(client):
+    with client.websocket_connect("/api/stream") as ws:
+        ws.send_json({"id": 1, "config": SMALL, "ensemble": 4})
+        while True:
+            m = ws.receive_json()
+            if m["type"] == "ensemble":
+                break
+            assert m["type"] == "result"
+        e = m["ensemble"]
+        assert e["n"] == 4 and len(e["pd_min"]) == len(e["range_km"]) == 6
+        ws.send_json({"id": 2, "config": SMALL, "ensemble": 99})
+        m = ws.receive_json()
+        assert m["type"] == "error" and "ensemble" in m["detail"]

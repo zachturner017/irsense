@@ -195,6 +195,25 @@ export interface StageEffect {
   effect: number;
   changed: boolean;
 }
+export interface HeadlineSpread {
+  min_km: number | null;
+  median_km: number | null;
+  max_km: number | null;
+  n_within: number;
+  n_beyond: number;
+  n_never: number;
+}
+export interface Ensemble {
+  range_km: number[];
+  pd_min: Series;
+  pd_median: Series;
+  pd_max: Series;
+  pd_nominal: Series;
+  headline: { range_pd50: HeadlineSpread; range_pd90: HeadlineSpread };
+  n: number;
+  spans: { dT_k: number; d_eps: number; vis_factor: number; cn2_factor: number; seed: number };
+}
+
 export interface Attribution {
   separable: boolean;
   reason?: string;
@@ -243,6 +262,7 @@ export interface StreamEvents {
   onError(detail: string, id: number | null): void;
   onStatus(s: "connecting" | "open" | "closed"): void;
   onAttribution?(a: Attribution, id: number): void;
+  onEnsemble?(e: Ensemble, id: number): void;
 }
 
 export interface LatencySample {
@@ -310,10 +330,14 @@ export class Stream {
     this.ws.send(p.msg);
   }
 
-  private handle(msg: { type: string; id: number | null; fidelity?: string; detail?: string; attribution?: Attribution } & Partial<Payload>) {
+  private handle(msg: { type: string; id: number | null; fidelity?: string; detail?: string; attribution?: Attribution; ensemble?: Ensemble } & Partial<Payload>) {
     if (msg.id === this.sentLatest) {
       this.awaitingFirst = false;
       queueMicrotask(() => this.flush());
+    }
+    if (msg.type === "ensemble") {
+      if (msg.id === this.latest && msg.ensemble) this.ev.onEnsemble?.(msg.ensemble, msg.id);
+      return;
     }
     if (msg.type === "attribution") {
       if (msg.id === this.latest && msg.attribution) this.ev.onAttribution?.(msg.attribution, msg.id);
@@ -337,13 +361,14 @@ export class Stream {
 
   /** Queue a request; returns its id.  Older requests are superseded.  With ``attributeFrom`` the
    * server follows the full result with the change since that config, split by stage. */
-  request(config: Cfg, detail: DetailReq, attributeFrom: Cfg | null = null, fidelities: string[] = ["preview", "full"]): number {
+  request(config: Cfg, detail: DetailReq, attributeFrom: Cfg | null = null, ensemble = 0, fidelities: string[] = ["preview", "full"]): number {
     const id = this.nextId++;
     this.latest = id;
     this.sentAt.set(id, performance.now());
     for (const k of this.sentAt.keys()) if (k < id - 200) this.sentAt.delete(k);
     const body: Record<string, Json> = { id, config, detail: detail as unknown as Json, fidelities };
     if (attributeFrom) body.attribute_from = attributeFrom;
+    if (ensemble) body.ensemble = ensemble;
     this.pending = { id, msg: JSON.stringify(body) };
     this.flush();
     if (this.pending) setTimeout(() => this.flush(), 2050);
