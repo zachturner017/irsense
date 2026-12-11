@@ -372,3 +372,25 @@ test("guided scenario: steps apply, the first is pinned, ranges are recorded, th
   await page.getByTestId("guided-reveal").click();
   await expect(page.getByTestId("guided-claim")).toContainText("more than half");
 });
+
+test("sensitivity sparklines appear beside controls after a pause and follow the physics", async ({ page }) => {
+  test.setTimeout(240_000);
+  await ready(page);
+  const aperture = page.locator('.control[data-key="optics.aperture_diameter_m"] [data-testid=spark]');
+  await expect(aperture).toBeVisible({ timeout: 120_000 });
+  // bigger aperture, longer range: the curve ends higher than it starts
+  const label = (await aperture.getAttribute("title")) ?? "";
+  const [a, b] = [...label.matchAll(/([\d.]+) km at/g)].map((m) => parseFloat(m[1]));
+  expect(b).toBeGreaterThan(a);
+  await expect(page.locator('.control[data-key="atmosphere.visibility_km"] [data-testid=spark]')).toBeVisible({ timeout: 120_000 });
+  // an edit dims the old curves (they are recomputed after the next pause)
+  const n = await nRenders(page);
+  const box = numBox(page, "optics.aperture_diameter_m");
+  await box.fill("0.15");
+  await box.press("Enter");
+  await waitFull(page, n);
+  await expect(aperture).toHaveClass(/stale/);
+  // switched off: no sparklines
+  await page.getByTestId("sens-toggle").uncheck();
+  await expect(page.getByTestId("spark")).toHaveCount(0);
+});

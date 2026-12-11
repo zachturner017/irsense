@@ -274,3 +274,13 @@ def test_guided_scenarios_endpoint(client):
     for s in g:                                          # every step is a valid API config
         cfg = merge(s["base"], s["steps"][-1]["overrides"])
         assert client.post("/api/evaluate", json={"config": cfg, "ranges_km": [5.0]}).status_code == 200
+
+
+def test_sensitivity_job(client):
+    keys = ["optics.aperture_diameter_m", "atmosphere.visibility_km"]
+    j = client.post("/api/sensitivity", json={"config": SMALL, "keys": keys}).json()
+    s = _wait(client, j["job_id"], timeout=120)
+    assert s["status"] == "done" and [c["key"] for c in s["result"]["curves"]] == keys
+    assert all(c["points"] for c in s["result"]["curves"])
+    assert client.post("/api/sensitivity", json={"config": SMALL, "keys": ["name"]}).status_code == 422
+    assert client.post("/api/sensitivity", json={"config": SMALL, "keys": []}).status_code == 422

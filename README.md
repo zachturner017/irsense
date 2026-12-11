@@ -46,6 +46,29 @@ values; SWIR is shown disabled until the band model covers it), pin a reference 
 plots 1, 4, 5 and 6), share link, export (results CSV, YAML save and load). Each plot has PNG and
 CSV buttons. The URL holds the config as a diff from the defaults, plus the chosen range and seed.
 
+Teaching layer (Phase 3):
+
+* **How this is computed**: every plot has a button that opens a right-hand drawer with its equations
+  (KaTeX, bundled), the config keys that feed it (click one to jump to the control) and the functions
+  that compute it. Text and equations live in `src/irsense/explain.py`; a test checks that every key and
+  function exists.
+* **Confidence tags** under each plot say what has been checked: transmittance against held-out LOWTRAN7
+  paths (numbers computed from `irsense validate`), everything else as unit-tested only, thermal state
+  *not field-validated*, clutter *not modelled*.
+* **Validity envelope**: inputs outside what the model was fitted or checked for (band grid, sensor
+  altitude, slant angle, wavefront error, low sun) get an amber badge on the control and a summary chip in
+  the top bar; a pixel over-filling its well is flagged too. Bounds come from the shipped data files.
+  Values past hard limits are refused (red) and never sent.
+* **What changed**: after an edit pauses, a chip splits the change in range at Pd 0.9 between surface
+  radiance, transmission, path radiance, blur, collection/detector/noise and threshold
+  (`src/irsense/attribution.py`, `docs/THEORY.md`).
+* **Sensitivity sparklines** beside each numeric control: range at Pd 0.9 as that control sweeps its
+  typical range, with everything else held (background job, preview fidelity, restarted after you pause).
+* **Uncertainty** toggle: a 12-member ensemble over surface temperature, emissivity, visibility and
+  turbulence shades the Pd plot and shows the spread of the headline ranges.
+* **Guided** scenarios (7): each applies a few configurations to step through and states what the model
+  shows; `tests/test_scenarios.py` checks every claim against the model.
+
 Frontend development (Node 20.19+ or 22.12+, as Vite 8 requires):
 
 ```
@@ -65,6 +88,13 @@ npm run e2e          # Playwright suite against irsense serve, network to other 
 | `POST /api/sweep`, `GET`/`DELETE /api/sweep/{id}` | one-parameter sweep as a background job with progress (max 2 at once) |
 | `GET`/`POST /api/export/{csv,yaml}` | results as CSV, config as YAML |
 | `POST /api/import/yaml` | YAML text → validated config (scenarios dropped) |
+| `GET /api/explain` | per-plot equations, keys, functions and confidence tags (with validation numbers) |
+| `GET /api/guided` | the guided scenarios |
+| `POST /api/attribute` | `{old, new}` → change in range at Pd 0.9 by stage |
+| `POST /api/sensitivity` | `{config, keys?}` → background job; poll `GET /api/sweep/{id}` for partial curves (one at a time) |
+
+The WebSocket also takes `attribute_from` (a config) and `ensemble` (member count, 2–32) and then sends
+`attribution` and `ensemble` messages after the full result, once you have paused.
 
 `/api/evaluate` and the WebSocket also accept `detail: {range_km, seed}` and then return the
 single-range data for plots 2, 3, 5 and 7 plus the 24-hour curves for plot 4.

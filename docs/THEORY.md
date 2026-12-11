@@ -63,3 +63,48 @@ Headline detection range at level P (0.5 and 0.9): the first range, going outwar
 below P, interpolated linearly in ln R between the bracketing samples. If Pd ≥ P at the longest
 range evaluated, the value is that range and is flagged `beyond` (a lower bound). If Pd < P at the
 shortest valid range, the value is empty and flagged `never`.
+
+## What changed: attribution by stage (`attribution.py`)
+
+The photon SNR at each range depends on six groups of quantities: surface-leaving radiance of target and
+background (temperature, emissivity, reflected sky and sun), path transmittance, path radiance, the
+brightest-pixel fraction F (optics, jitter, turbulence, target size), the collection and detector chain
+(including integration time and noise), and the detection threshold k. For an edit from configuration
+*old* to *new*, both are evaluated at the same ranges and the effect of stage *i* on a metric m is the
+symmetric one-at-a-time swap
+
+    e_i = ½ [ (m(old, stage i new) − m(old)) + (m(new) − m(new, stage i old)) ]
+
+A stage that did not change contributes exactly zero. Pd is non-linear, so Σ e_i differs from the total
+m(new) − m(old); the difference is shown as "interaction". m is the range at Pd 0.9 when every evaluation
+crosses 0.9 inside the sweep, otherwise 20 log₁₀(SNR_eff / k) at the detail range. A band edit changes the
+spectral grid, so only the total is reported. Hand check (`tests/test_attribution.py`): a change of Pfa moves
+only k, so the total is exactly 20 log₁₀(k_old / k_new). The SNR rebuilt from the stage parts equals
+`engine.sensor_stage` to round-off (1e-12, tested).
+
+Reference for one-at-a-time designs: Saltelli et al., *Global Sensitivity Analysis: The Primer* (Wiley, 2008).
+
+## Uncertainty ensemble (`uncertainty.py`)
+
+A sensitivity band, not a confidence interval: its spans are stated assumptions. Twelve members from a
+fixed-seed Latin hypercube (McKay, Beckman & Conover, *Technometrics* 21, 239, 1979) vary: background and
+target temperature offsets (uniform ±3 K, the README's stated uncertainty of the thermal model), emissivity
+offsets (±0.02), visibility (V/1.5, V, 1.5 V, stratified) and the path-integrated Cn² (log-uniform ×/÷3).
+Temperature and emissivity act on surface-leaving radiance only; the thermal state is not re-solved. With
+Cn² scaled by s the Fried parameter r₀ = (0.423 k² I)^(−3/5) scales by s^(−3/5) (tested to 1e-12). With
+zero spans every member equals the nominal result (tested).
+
+## Sensitivity curves (`sensitivity.py`)
+
+For each numeric control with a typical range, seven points (log-spaced if the control is logarithmic) are
+evaluated at preview fidelity with the range sweep widened to 2–250 km so the Pd 0.9 crossing is found.
+Points that fail validation (for example a band whose edges cross) are skipped. They show direction and
+relative size, not exact values.
+
+## Validity envelope (`validity.py`)
+
+Bounds are read from the shipped data files: the band-model wavenumber grid (fitted range) and the held-out
+LOWTRAN7 paths (sensor altitudes, horizontal path lengths, slant depression angles). Wavefront error above
+0.18 waves is flagged because the Shannon/Hopkins approximation is stated valid to about that value; sun
+below 10° because the single-scatter solar path radiance is least accurate at low sun. A computed well fill
+above 1 is flagged because the model does not clip at full well.

@@ -15,6 +15,8 @@ Endpoints (all JSON unless noted)::
                                         of the given size; a newer request on the same socket cancels
                                         the older one
     POST /api/sweep                     {config, parameter, values, metric, range_km?, fidelity?} -> {job_id}
+    POST /api/sensitivity               {config, keys?} -> {job_id}; curves of range at Pd 0.9 per control
+                                        (poll GET /api/sweep/{job_id}; partial curves while running)
     GET  /api/sweep/{job_id}            progress and, when done, the sweep result
     DELETE /api/sweep/{job_id}          cancel a running sweep
     GET|POST /api/export/{csv|yaml}     config in (query parameter ``config`` as JSON, or JSON body) -> file
@@ -40,7 +42,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 import irsense
-from irsense import attribution, cache, engine, explain, guided, uncertainty, validity
+from irsense import attribution, cache, engine, explain, guided, sensitivity, uncertainty, validity
 from irsense.config import Config, control_schema
 from irsense.provenance import provenance
 
@@ -194,6 +196,10 @@ def create_app(static_dir: str | Path | None = None) -> FastAPI:
                   openapi_url="/api/openapi.json")
     jobs = JobManager(max_running=MAX_CONCURRENT_JOBS)
     app.state.jobs = jobs
+    # sensitivity curves are background decoration: one at a time, a newer request replaces the old one,
+    # and they never use the slots that explicit sweeps need
+    sens_jobs = JobManager(max_running=1)
+    sens_last: list = []
 
     @app.exception_handler(ApiError)
     async def _api_error(_req: Request, exc: ApiError):
@@ -407,16 +413,50 @@ def create_app(static_dir: str | Path | None = None) -> FastAPI:
             raise HTTPException(429, str(e)) from None
         return dict(job_id=job.id, n=len(values))
 
+    @app.post("/api/sensitivity")
+    async def sensitivity_job(request: Request):
+        body = await _json_body(request)
+        cfg = parse_config(body.get("config"))
+        if cfg.detector.kind != "photon":
+            raise ApiError("sensitivity is implemented for photon detectors")
+        ok = sensitivity.sweepable()
+        keys = body.get("keys", list(ok))
+        if not isinstance(keys, list) or not keys or len(keys) > sensitivity.MAX_KEYS \
+                or any(not isinstance(k, str) or k not in ok for k in keys):
+            raise ApiError(f"keys must be 1..{sensitivity.MAX_KEYS} control keys that have a typical range")
+
+        def run(job):
+            job.result = dict(curves=[], n=len(keys))      # partial results are readable while it runs
+            for i, k in enumerate(keys):
+                if job.cancelled:
+                    raise engine.Cancelled()
+                job.result["curves"].append(sensitivity.sweep_key(cfg, k, ok[k], cancel=lambda: job.cancelled))
+                job.progress = (i + 1) / len(keys)
+            return job.result
+        for old in sens_last:
+            old.cancel()
+        job = None
+        for _ in range(40):                     # the cancelled job stops within one evaluation
+            try:
+                job = sens_jobs.submit(run)
+                break
+            except TooManyJobs:
+                await asyncio.sleep(0.05)
+        if job is None:
+            raise HTTPException(429, "a previous sensitivity run is still stopping")
+        sens_last[:] = [job]
+        return dict(job_id=job.id, n=len(keys))
+
     @app.get("/api/sweep/{job_id}")
     def sweep_status(job_id: str):
-        job = jobs.get(job_id)
+        job = jobs.get(job_id) or sens_jobs.get(job_id)
         if job is None:
             raise HTTPException(404, "no such job")
         return job.to_dict()
 
     @app.delete("/api/sweep/{job_id}")
     def sweep_cancel(job_id: str):
-        job = jobs.get(job_id)
+        job = jobs.get(job_id) or sens_jobs.get(job_id)
         if job is None:
             raise HTTPException(404, "no such job")
         job.cancel()

@@ -4,6 +4,7 @@ import type { BandPreset, Cfg, DetailReq, Ensemble, ExplainData, GuidedScenario,
 import { Controls } from "./Controls";
 import { Drawer, type DrawerView, ExplainContext } from "./Explain";
 import { type Change, WhatChanged } from "./WhatChanged";
+import { useSensitivity } from "./Sensitivity";
 import { GuidedMenu, GuidedPanel, type GuidedRun } from "./Guided";
 import { fmt, fmtKm } from "./format";
 import { DiurnalPlot, ImagePlot, MtfPlot, SpectraPlot } from "./plots/DetailPlots";
@@ -99,6 +100,8 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
   const stream = useRef<Stream | null>(null);
   const [change, setChange] = useState<Change | null>(null);
   const [uncertainty, setUncertainty] = useState(false);
+  const [sensOn, setSensOn] = useState(true);
+  const sens = useSensitivity(schema, cfg, sensOn);
   const [ensemble, setEnsemble] = useState<{ id: number; e: Ensemble } | null>(null);
   const [payloadId, setPayloadId] = useState(0);
   const sentCfg = useRef(new Map<number, Cfg>());
@@ -303,6 +306,18 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
         >
           Uncertainty
         </button>
+        <label className="inline" title="Beside each numeric control: range at Pd 0.9 as that control sweeps its typical range, computed in the background after you pause (preview fidelity).">
+          <input type="checkbox" checked={sensOn} data-testid="sens-toggle" onChange={(e) => setSensOn(e.currentTarget.checked)} />
+          <span>
+            Sensitivity
+            {sensOn && sens.running && (
+              <span className="hint" data-testid="sens-progress">
+                {" "}
+                {sens.done}/{sens.total}
+              </span>
+            )}
+          </span>
+        </label>
         <button type="button" onClick={() => void share()}>
           Share link
         </button>
@@ -364,7 +379,7 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
           </button>
         </div>
       )}
-      <Controls schema={schema} cfg={cfg} onChange={onChange} defaults={defaults} notices={noticeByKey} />
+      <Controls schema={schema} cfg={cfg} onChange={onChange} defaults={defaults} notices={noticeByKey} sens={sensOn ? sens : undefined} />
       <main className="plots">
         {!res ? (
           <p className="empty">Computing…</p>

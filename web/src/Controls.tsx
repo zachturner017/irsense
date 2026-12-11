@@ -5,6 +5,7 @@ import { memo, useEffect, useId, useState } from "react";
 import type { Cfg, Control, Json, Notice, Schema } from "./api";
 import { fmt } from "./format";
 import { getPath, isVisible } from "./schema";
+import { type Curve, type Sens, Spark } from "./Sensitivity";
 
 type OnChange = (key: string, value: Json) => void;
 
@@ -93,7 +94,7 @@ function NumberBox({ c, value, onCommit, label, disabled }: { c: Control; value:
   );
 }
 
-function NumericControl({ c, value, onChange, disabled }: { c: Control; value: number | null; onChange: (v: number) => void; disabled?: boolean }) {
+function NumericControl({ c, value, onChange, disabled, curve, fresh }: { c: Control; value: number | null; onChange: (v: number) => void; disabled?: boolean; curve?: Curve; fresh?: boolean }) {
   const v = value ?? (typeof c.default === "number" ? c.default : c.typical?.[0] ?? 0);
   const [lo, hi] = limits(c, v);
   return (
@@ -110,6 +111,7 @@ function NumericControl({ c, value, onChange, disabled }: { c: Control; value: n
         onChange={(e) => onChange(fromPos(c, Number(e.currentTarget.value), lo, hi))}
       />
       <NumberBox c={c} value={value} onCommit={onChange} label={`${c.label} value`} disabled={disabled} />
+      {curve && <Spark c={c} curve={curve} value={value} fresh={!!fresh} />}
     </div>
   );
 }
@@ -152,7 +154,7 @@ function CloudLayers({ c, value, onChange }: { c: Control; value: Json; onChange
   );
 }
 
-const ControlRow = memo(function ControlRow({ c, value, onChange, notices }: { c: Control; value: Json | undefined; onChange: OnChange; notices?: Notice[] }) {
+const ControlRow = memo(function ControlRow({ c, value, onChange, notices, curve, fresh }: { c: Control; value: Json | undefined; onChange: OnChange; notices?: Notice[]; curve?: Curve; fresh?: boolean }) {
   const id = useId();
   const changed = JSON.stringify(value) !== JSON.stringify(c.default);
   const set = (v: Json) => onChange(c.key, v);
@@ -168,10 +170,10 @@ const ControlRow = memo(function ControlRow({ c, value, onChange, notices }: { c
               <input type="checkbox" checked={num !== null} onChange={(e) => set(e.currentTarget.checked ? (typeof c.default === "number" ? c.default : c.typical?.[0] ?? c.min ?? 1) : null)} />
               <span>{num === null ? "not set" : "set"}</span>
             </label>
-            {num !== null && <NumericControl c={c} value={num} onChange={set} />}
+            {num !== null && <NumericControl c={c} value={num} onChange={set} curve={curve} fresh={fresh} />}
           </>
         );
-      } else body = <NumericControl c={c} value={num} onChange={set} />;
+      } else body = <NumericControl c={c} value={num} onChange={set} curve={curve} fresh={fresh} />;
       break;
     }
     case "float_or_choice": {
@@ -280,7 +282,7 @@ const ControlRow = memo(function ControlRow({ c, value, onChange, notices }: { c
   );
 });
 
-export function Controls({ schema, cfg, onChange, defaults, notices }: { schema: Schema; cfg: Cfg; onChange: OnChange; defaults: Cfg; notices?: Record<string, Notice[]> }) {
+export function Controls({ schema, cfg, onChange, defaults, notices, sens }: { schema: Schema; cfg: Cfg; onChange: OnChange; defaults: Cfg; notices?: Record<string, Notice[]>; sens?: Sens }) {
   const [filter, setFilter] = useState("");
   const f = filter.trim().toLowerCase();
   return (
@@ -304,7 +306,7 @@ export function Controls({ schema, cfg, onChange, defaults, notices }: { schema:
               )}
             </summary>
             {cs.map((c) => (
-              <ControlRow key={c.key} c={c} value={getPath(cfg, c.key)} onChange={onChange} notices={notices?.[c.key]} />
+              <ControlRow key={c.key} c={c} value={getPath(cfg, c.key)} onChange={onChange} notices={notices?.[c.key]} curve={sens?.curves[c.key]} fresh={sens?.fresh.has(c.key)} />
             ))}
           </details>
         );

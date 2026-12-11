@@ -219,3 +219,12 @@ svg.bar .neg { fill: var(--series-2); }
 .steps .val { font-variant-numeric: tabular-nums; color: var(--text-secondary); }
 .claim { border-left: 3px solid var(--accent); padding: 4px 10px; margin-top: 10px; }
 .claim h3 { margin-top: 0; }
+
+/* sensitivity sparklines */
+.spark { display: inline-flex; flex-direction: column; align-items: flex-start; font-size: 10.5px; color: var(--text-secondary); line-height: 1.1; }
+.spark svg { display: block; }
+.spark .line { fill: none; stroke: var(--series-1); stroke-width: 1.5; }
+.spark .now { stroke: var(--text-secondary); stroke-width: 1; stroke-dasharray: 2 2; }
+.spark.stale { opacity: 0.4; }
+.numeric { flex-wrap: wrap; }
+.numeric .spark { flex-basis: 100%; flex-direction: row; align-items: center; gap: 8px; }

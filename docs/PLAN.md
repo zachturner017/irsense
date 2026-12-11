@@ -48,6 +48,9 @@ src/irsense/
   engine.py      the four cached stages, Engine.evaluate(cfg, ranges, fidelity, cancel), headline metrics
   performance.py Scenario facade (same attributes and methods as before) built on engine stages
   provenance.py  model version, data-file hashes, config hash
+  explain.py     per-plot equations, keys, functions, confidence tags (pure data)
+  validity.py    amber notices outside the fitted / validated envelope
+  attribution.py what-changed split by stage · uncertainty.py ensemble · sensitivity.py curves · guided.py scenarios
   bands.py       MWIR / LWIR band presets (illustrative detector-family values); SWIR listed, disabled
   (physics modules unchanged in their equations; hot loops made cheaper)
 src/irsense_server/
@@ -150,7 +153,7 @@ scalars. Same equations; agreement with the golden files is the check.
 - [x] Phase 0: read code, golden snapshots, profile, this plan
 - [x] Phase 1: staged caches, vectorised sensor stage, schema export, API, dead fields wired → report (below)
 - [x] Phase 2: web MVP (photon imager) → results below
-- [ ] Phase 3: teaching layer
+- [x] Phase 3: teaching layer → results below
 - [ ] Phase 4: atmosphere refit → report
 - [ ] Phase 5: SWIR
 - [ ] Phase 6: IRST
@@ -256,6 +259,41 @@ Decisions needed:
   100 ms. Options: a cheaper drag-preview grid (every fourth range); caching the ensquared-energy
   and MTF panels on their own inputs; sending detail only with the full pass.
 * Vendor Swagger UI, or keep only `/api/openapi.json`.
+
+## Phase 3 results (2026-12-11)
+
+Built (all photon-imager scope; modules named in `docs/THEORY.md` and the README):
+
+| Item | Where | Check |
+|---|---|---|
+| Explainer drawer for all 7 plots, confidence tags | `explain.py`, `/api/explain`, `web/src/Explain.tsx` | `test_explain.py`: keys exist in the schema, functions import, LOWTRAN7 numbers come from `run_validation` |
+| Validity envelope (amber), saturation notice, red = refused | `validity.py` | `test_validity.py`; bounds read from the data files |
+| What-changed chip | `attribution.py` | rebuilt SNR equals the engine's (1e-12); Pfa case hand-computed |
+| Sensitivity sparklines | `sensitivity.py`, `/api/sensitivity` | direction tests (aperture, visibility); invalid points skipped |
+| Uncertainty envelope | `uncertainty.py`, `engine.Perturbation` | zero perturbation bit-identical; r0 scales as s^(−3/5); zero spans collapse |
+| 7 guided scenarios | `guided.py` | `test_scenarios.py`: every claim, no step saturates |
+
+Gate "scenario assertions pass; every plot has an explainer": met (`test_scenarios.py`, and the e2e
+test opens all seven drawers and checks the equations render).
+
+Decisions made along the way:
+
+* KaTeX 0.19.1 (MIT) is bundled as a lazy chunk with woff2 fonts only (Vite is told never to inline fonts,
+  because the CSP forbids `data:` fonts).
+* Background work (attribution, ensemble) starts only after 0.3 s without an edit and is cancelled by the
+  next one. Sensitivity curves wait 1.5 s, run one job at a time on their own slot and are replaced by a
+  newer request; old curves stay dimmed until replaced. Paired latency runs with attribution on and off were
+  within run-to-run noise (sensor-edit preview about 140–180 ms on this machine, up from the 120 ms of
+  Phase 2 because the machine is busier, as with the Phase 1 recheck).
+* Scenarios were verified in the model before being written; two first drafts were dropped or changed:
+  a turbulence claim at 3 km altitude (no effect: the turbulence integral is weighted to the receiver end,
+  so a high sensor sees almost none) became a near-ground path, flagged amber as outside the validated
+  altitudes; the LWIR steps first over-filled the well, which led to the saturation notice.
+
+Not done: the sensitivity curves use preview fidelity and a 2–250 km sweep, so they show direction and
+relative size only; unit toggles (K/°C, km/nmi, W/photons), the A/B split view and the band shootout from the
+web-app section of the prompt are not built (not in the Phase 3 list); no explicit "explain" for the validity
+chip's red state beyond the existing refusal on the control.
 
 ## Risks
 
