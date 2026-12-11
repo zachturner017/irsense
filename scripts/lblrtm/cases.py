@@ -25,6 +25,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parents[2] / "src"))
 from irsense import atmosphere as atm  # noqa: E402
+from irsense import validation  # noqa: E402
 
 MODEL_NAMES = list(atm.MODEL_IDS)
 MAX_PATH_KM = 200.0
@@ -121,26 +122,12 @@ def make_cases(split: str) -> list[dict]:
 
 
 def profile_for(c) -> atm.Profile:
-    prof = atm.Profile.from_afgl(MODEL_NAMES[c["model"]])
-    if c["dT0"] is None and c["rh0"] is None:
-        return prof
-    ref = prof
-    return atm.Profile.from_afgl(MODEL_NAMES[c["model"]],
-                                 T0_k=None if c["dT0"] is None else float(ref.T_k[0]) + c["dT0"],
-                                 rh0=c["rh0"])
+    return validation.case_profile(MODEL_NAMES[c["model"]], c["dT0"], c["rh0"])
 
 
 def geometry_for(c) -> atm.PathGeometry:
     """The engine's path for this case (what the fit's absorber amounts are computed from)."""
-    k = c["kind"]
-    if k == "horizontal":
-        return atm.make_path(c["h1"], 0.0, c["rng"], constant_altitude=True)
-    if k == "down":
-        return atm.make_path(c["h1"], c["dep"], atm.range_to_height(c["h1"], c["dep"], 0.0))
-    if k == "up":
-        return atm.make_path(c["h1"], -c["dep"], atm.range_to_height(c["h1"], -c["dep"], 50.0), max_ds_km=1.0)
-    dep = float(atm.depression_for_range(c["h1"], c["h2"], c["rng"]))
-    return atm.make_path(c["h1"], dep, c["rng"])
+    return validation.case_geometry(c["kind"], c["h1"], c["h2"], c["dep"], c["rng"])
 
 
 def lblrtm_args(c) -> dict:

@@ -14,7 +14,8 @@ def main(argv=None) -> int:
     r = sub.add_parser("run", help="evaluate a config and write plots/CSV/HTML report")
     r.add_argument("config"); r.add_argument("-o", "--out", default="out")
     r.add_argument("--no-sweeps", action="store_true"); r.add_argument("--no-validate", action="store_true")
-    v = sub.add_parser("validate", help="band-model vs held-out LOWTRAN7 references")
+    v = sub.add_parser("validate", help="band-model vs held-out LBLRTM (default) or LOWTRAN7 references")
+    v.add_argument("--reference", choices=["lblrtm", "lowtran7"], default="lblrtm")
     c = sub.add_parser("check", help="validate a config file and print the resolved values")
     c.add_argument("config")
     sub.add_parser("materials", help="list built-in ground/target materials")
@@ -32,7 +33,19 @@ def main(argv=None) -> int:
         res = run(cfg, a.out, sweeps_enabled=not a.no_sweeps, validate=not a.no_validate)
         print(f"\nwrote {len(res['figures'])} figures, CSVs, summary.json and report.html to {res['outdir']}")
     elif a.cmd == "validate":
-        from .validation import run_validation
+        from .validation import evaluate_lblrtm, load_lblrtm_reference, run_validation
+        if a.reference == "lblrtm":
+            ref = load_lblrtm_reference()
+            if ref is None:
+                print("no LBLRTM reference file in this install; nothing is validated against LBLRTM "
+                      "(use --reference lowtran7 for the Phase 0 regression)", file=sys.stderr)
+                return 1
+            out = evaluate_lblrtm(ref)
+            print(f"{out['n_cases']} held-out LBLRTM paths; rms per-bin error {out['rms_per_bin']:.4f}")
+            for k, b in out["bands"].items():
+                print(f"  {k:26s} rms {b['rms']:.4f}  max {b['max_abs']:.4f}  bias {b['bias']:+.4f}  "
+                      f"target {b['target']:.2f}  {'met' if b['meets_target'] else 'NOT MET'}")
+            return 0
         out = run_validation()
         print(f"{out['n_cases']} held-out LOWTRAN7 paths; rms per-bin error {out['rms_per_bin']:.4f}")
         for k, b in out["bands"].items():

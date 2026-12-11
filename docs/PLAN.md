@@ -295,7 +295,7 @@ relative size only; unit toggles (K/°C, km/nmi, W/photons), the A/B split view 
 web-app section of the prompt are not built (not in the Phase 3 list); no explicit "explain" for the validity
 chip's red state beyond the existing refusal on the control.
 
-## Phase 4 plan: atmosphere refit against LBLRTM (written 2026-12-11; steps 0-2 done)
+## Phase 4 plan: atmosphere refit against LBLRTM (written 2026-12-11; steps 0-2 done, step 4 machinery done)
 
 **Deviation from the prompt (decided with the user).** The prompt trains and validates against LOWTRAN7.
 LOWTRAN7 is itself a 20 cm⁻¹ band model, so fitting to it caps accuracy at its own. Phase 4 uses
@@ -367,6 +367,18 @@ up to space. That gives about 58 CPU-ks for train and 44 for the held-out sets, 
 about 7 h wall on 4 cores. Up-to-space cases were cut from 96 to 54 (train) and 54 to 36 (val) for that
 reason; they matter for sky radiance and solar attenuation, not for the target path. The generator is
 resumable and writes under `out/` (not committed).
+
+**Step 4 result (machinery; numbers wait for steps 2-3 data).** `irsense.validation.evaluate_lblrtm` compares
+any band model with the held-out file `lblrtm_validation.npz` (written by `scripts/pack_validation.py`, which
+refuses the training split) and reports, per band (SWIR 0.9-1.7 and 1.0-2.5, MWIR 3-5 and 3.7-4.2, LWIR 8-12
+and 8-14): rms, worst case, bias, the target and whether it is met, plus rms by path kind, atmosphere and
+split. `irsense validate` uses it by default (`--reference lowtran7` keeps the Phase 0 check) and says so
+when no LBLRTM file is installed. `scripts/make_validation_doc.py` writes `docs/VALIDATION.md` from the data
+files; today it states "Not run" for LBLRTM and shows the LOWTRAN7 regression (rms 0.0100 MWIR, 0.0155 LWIR,
+unchanged). Tests build references by hand (the shipped model plus a known offset) and check the statistics
+to 1e-12. Decision recorded: the held-out reference file is intended to ship with the package, with the AER
+notice in `THIRD_PARTY.md`; it is derived band-mean transmittance, not line data. Confirm against the licence
+text before the first commit of that file.
 
 **Steps, each with its own check.**
 
