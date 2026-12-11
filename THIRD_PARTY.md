@@ -67,6 +67,31 @@ binary output is committed; only fitted coefficients and summary numbers are.
 | AER line file | v3.9 (Zenodo record 18881607; HITRAN parameters with AER modifications) | same AER licence; HITRAN is the upstream source |
 | aer_rt_utils (AER, Fortran utility sources used for the build) | cloned at build time; hash recorded per run in `docs/VALIDATION.md` | AER licence |
 
-Redistribution consequence: the repository ships fitted band-model coefficients, not line data. Whether the
-held-out transmittance table may be committed is a question for the licence reading recorded in
-`docs/VALIDATION.md` before it is done; until then `irsense validate` against LBLRTM needs a local run.
+### Shipped LBLRTM-derived reference file (decision: ship inside the package)
+
+`src/irsense/data/lblrtm_validation.npz` (added in Phase 4) holds band-mean transmittances computed with the
+tools above, for held-out paths only, plus the geometry of each path. It contains no line parameters. The
+notice below is reproduced verbatim, as the AER licence requires of copies, and is also stored inside the
+file under the key `notice`.
+
+> Copyright (c) Atmospheric and Environmental Research, Inc., 2020. All rights reserved. Atmospheric and
+> Environmental Research, Inc. (AER) grants USER the right to download, install, use and copy this database
+> for scientific and research purposes only. This database may be redistributed as long as this copyright
+> notice is reproduced on any copy made and appropriate acknowledgment is given to AER. This database or any
+> modified version of this database may not be incorporated into any proprietary product or commercial
+> product offered for sale without express written consent of AER. This database is provided as is without
+> any express or implied warranties.
+
+Acknowledgement: reference transmittances were computed with LBLRTM (Clough et al., 2005, JQSRT 91, 233)
+using the AER line file v3.9 and the MT_CKD water-vapour continuum, developed at AER.
+
+Consequences to keep in view:
+
+* The AER terms are for scientific and research use and forbid incorporating the data into a proprietary or
+  commercial product offered for sale without AER's written consent. This project is a teaching tool; anyone
+  who packages it commercially must obtain that consent or remove the file (the model works without it,
+  and `irsense validate --reference lblrtm` then reports that no reference is installed).
+* The AER line file starts from HITRAN parameters. HITRAN's own terms were not read (its site was not
+  reachable from the build environment), so this entry rests on the AER licence text only.
+* Fitted band-model coefficients (`molecular_band_model.npz`) are this project's fit to the reference
+  spectra, not AER data; they carry no AER line parameters.

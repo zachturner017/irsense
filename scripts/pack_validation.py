@@ -18,6 +18,16 @@ sys.path.insert(0, str(Path(__file__).parent / "lblrtm"))
 import cases as C  # noqa: E402
 from build_lblrtm_data import case_id  # noqa: E402
 
+NOTICE = (
+    "Copyright (c) Atmospheric and Environmental Research, Inc., 2020. All rights reserved. Atmospheric and "
+    "Environmental Research, Inc. (AER) grants USER the right to download, install, use and copy this database "
+    "for scientific and research purposes only. This database may be redistributed as long as this copyright "
+    "notice is reproduced on any copy made and appropriate acknowledgment is given to AER. This database or any "
+    "modified version of this database may not be incorporated into any proprietary product or commercial "
+    "product offered for sale without express written consent of AER. This database is provided as is without "
+    "any express or implied warranties. Reference transmittances computed with LBLRTM (Clough et al., 2005, "
+    "JQSRT 91, 233), AER line file v3.9 and MT_CKD, developed at AER.")
+
 ap = argparse.ArgumentParser()
 ap.add_argument("--data", default="out/lblrtm")
 ap.add_argument("--splits", nargs="+", default=["val", "val_perturbed", "val_long"])
@@ -39,5 +49,6 @@ np.savez_compressed(
     h1=np.array([r[0]["h1"] for r in rows]), h2=np.array([r[0]["h2"] for r in rows]),
     dep=np.array([r[0]["dep"] for r in rows]), rng=np.array([r[0]["rng"] for r in rows]),
     dT0=np.array([nan(r[0]["dT0"]) for r in rows]), rh0=np.array([nan(r[0]["rh0"]) for r in rows]),
-    split=np.array([r[0]["split"] for r in rows]), model_names=np.array(C.MODEL_NAMES))
+    split=np.array([r[0]["split"] for r in rows]), model_names=np.array(C.MODEL_NAMES),
+    notice=np.array(NOTICE))
 print(f"packed {len(rows)} cases -> {a.out}")

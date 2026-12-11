@@ -74,3 +74,12 @@ def test_reference_bins_must_lie_on_the_model_grid():
 
 def test_missing_reference_file_is_reported(tmp_path):
     assert V.load_lblrtm_reference(tmp_path / "nope.npz") is None
+
+
+def test_shipped_reference_file_carries_the_aer_notice():
+    ref = V.load_lblrtm_reference()
+    if ref is None:
+        pytest.skip("reference file not generated yet")
+    text = str(ref["notice"])
+    assert "Atmospheric and Environmental Research" in text and "redistributed" in text
+    assert not set(np.unique(ref["split"])) & {"train"}
