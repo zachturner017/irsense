@@ -217,3 +217,36 @@ def test_explain_and_validity(client):
     wfe = {**SMALL, "optics": {"wfe_rms_waves_at_band_center": 0.3}}
     notes = client.post("/api/evaluate", json={"config": wfe, "ranges_km": [5.0]}).json()["validity"]
     assert notes and notes[0]["keys"] == ["optics.wfe_rms_waves_at_band_center"] and notes[0]["level"] == "amber"
+
+
+def test_attribute_endpoint(client):
+    new = {**SMALL, "processing": {"pfa_per_pixel": 1e-8}}
+    a = client.post("/api/attribute", json={"old": SMALL, "new": new}).json()
+    assert a["separable"] and [s["stage"] for s in a["stages"] if s["changed"]] == ["threshold"]
+    assert client.post("/api/attribute", json={"old": SMALL, "new": new, "detail_km": -1}).status_code == 422
+    assert client.post("/api/attribute", json={"old": SMALL, "new": {"detector": {"kind": "thermal"}}}).status_code == 422
+
+
+def test_stream_attribution_after_full_and_cancelled_by_newer_request(client):
+    new = {**SMALL, "processing": {"pfa_per_pixel": 1e-8}}
+    with client.websocket_connect("/api/stream") as ws:
+        ws.send_json({"id": 1, "config": new, "attribute_from": SMALL})
+        types = []
+        while True:
+            m = ws.receive_json()
+            types.append((m["type"], m.get("fidelity")))
+            if m["type"] == "attribution":
+                break
+        assert types[-3:] == [("result", "preview"), ("result", "full"), ("attribution", None)]
+        a = m["attribution"]
+        assert [s["stage"] for s in a["stages"] if s["changed"]] == ["threshold"]
+        # a newer request right after the full result: no attribution for the old one ever arrives
+        ws.send_json({"id": 2, "config": SMALL, "attribute_from": new})
+        ws.send_json({"id": 3, "config": SMALL, "fidelities": ["preview"]})
+        seen = []
+        while True:
+            m = ws.receive_json()
+            seen.append((m["type"], m["id"]))
+            if m["type"] == "result" and m["id"] == 3:
+                break
+        assert ("attribution", 2) not in seen

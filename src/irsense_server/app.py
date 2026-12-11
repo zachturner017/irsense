@@ -5,10 +5,13 @@ Endpoints (all JSON unless noted)::
     GET  /api/health
     GET  /api/schema                    control schema generated from irsense.config
     GET  /api/explain                   per-plot equations, config keys, functions, confidence tags
+    POST /api/attribute                 {old, new, detail_km?} -> change in range at Pd 0.9 split by stage
     GET  /api/presets                   illustrative example configurations (and their scenarios)
     POST /api/evaluate                  {config, ranges_km?, fidelity?} -> result + provenance
-    WS   /api/stream                    {id, config, ranges_km?} -> preview result, then full result;
-                                        a newer request on the same socket cancels the older one
+    WS   /api/stream                    {id, config, ranges_km?, detail?, attribute_from?} -> preview result,
+                                        then full result, then (if attribute_from is given) the change
+                                        since that config split by stage; a newer request on the same
+                                        socket cancels the older one
     POST /api/sweep                     {config, parameter, values, metric, range_km?, fidelity?} -> {job_id}
     GET  /api/sweep/{job_id}            progress and, when done, the sweep result
     DELETE /api/sweep/{job_id}          cancel a running sweep
@@ -35,7 +38,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 import irsense
-from irsense import cache, engine, explain, validity
+from irsense import attribution, cache, engine, explain, validity
 from irsense.config import Config, control_schema
 from irsense.provenance import provenance
 
@@ -45,6 +48,7 @@ MAX_RANGES = 400
 MAX_SWEEP_VALUES = 64
 MAX_BODY_BYTES = 1_000_000
 MAX_CONCURRENT_JOBS = 2
+ATTRIBUTION_IDLE_S = 0.3        # idle time after a full result before the stage split starts
 
 
 class ApiError(ValueError):
@@ -254,7 +258,8 @@ def create_app(static_dir: str | Path | None = None) -> FastAPI:
                 req = pending.pop("req", None)
                 if req is None:
                     continue
-                rid, cfg, ranges, fidelities, det = req
+                rid, cfg, ranges, fidelities, det, attr_from = req
+                done = 0
                 for fid in fidelities:
                     if state["latest"] != rid:
                         break
@@ -271,6 +276,28 @@ def create_app(static_dir: str | Path | None = None) -> FastAPI:
                         await ws.send_json(dict(type="superseded", id=rid))
                         break
                     await ws.send_json(dict(type="result", id=rid, fidelity=fid, **payload))
+                    done += 1
+                # lowest priority: split the change since the client's last shown result by stage;
+                # a newer request cancels it like any other superseded work
+                if attr_from is not None and done == len(fidelities) and state["latest"] == rid:
+                    try:                                # start only after a short idle spell: while the
+                        await asyncio.wait_for(wake.wait(), ATTRIBUTION_IDLE_S)   # user keeps editing,
+                        continue                        # the next request goes first and this is skipped
+                    except asyncio.TimeoutError:
+                        pass
+                    if state["latest"] != rid:
+                        continue
+                    try:
+                        a = await asyncio.to_thread(attribution.attribute, attr_from, cfg,
+                                                    detail_km=(det or {}).get("range_km"),
+                                                    cancel=lambda rid=rid: state["latest"] != rid)
+                    except engine.Cancelled:
+                        continue
+                    except Exception as e:          # report and keep the socket alive
+                        await ws.send_json(dict(type="attribution_error", id=rid, detail=str(e)))
+                        continue
+                    if state["latest"] == rid:
+                        await ws.send_json(dict(type="attribution", id=rid, attribution=engine._jsonable(a)))
 
         task = asyncio.create_task(worker())
         try:
@@ -292,6 +319,10 @@ def create_app(static_dir: str | Path | None = None) -> FastAPI:
                     if not isinstance(fids, list) or not fids or any(f not in engine.FIDELITIES for f in fids):
                         raise ApiError(f"fidelities must be a non-empty list from {list(engine.FIDELITIES)}")
                     det = parse_detail(data.get("detail"))
+                    af = data.get("attribute_from")
+                    attr_from = parse_config(af) if af is not None else None
+                    if attr_from is not None and (attr_from.detector.kind != "photon" or cfg.detector.kind != "photon"):
+                        attr_from = None
                 except (ApiError, json.JSONDecodeError) as e:
                     await ws.send_json(dict(type="error", id=data.get("id") if isinstance(data, dict) else None,
                                             detail=str(e)))
@@ -300,13 +331,27 @@ def create_app(static_dir: str | Path | None = None) -> FastAPI:
                 if old is not None:                     # never started: tell the client it was dropped
                     await ws.send_json(dict(type="superseded", id=old[0]))
                 state["latest"] = rid
-                pending["req"] = (rid, cfg, ranges, fids, det)
+                pending["req"] = (rid, cfg, ranges, fids, det, attr_from)
                 wake.set()
         except WebSocketDisconnect:
             pass
         finally:
             state["latest"] = object()                  # cancels whatever is running
             task.cancel()
+
+    attr_lock = asyncio.Semaphore(1)
+
+    @app.post("/api/attribute")
+    async def attribute(request: Request):
+        body = await _json_body(request)
+        old, new = parse_config(body.get("old")), parse_config(body.get("new"))
+        det = body.get("detail_km")
+        if det is not None and (not isinstance(det, (int, float)) or isinstance(det, bool) or not 0 < det <= 300):
+            raise ApiError("detail_km must be in (0, 300] km")
+        if old.detector.kind != "photon" or new.detector.kind != "photon":
+            raise ApiError("attribution is implemented for photon detectors")
+        async with attr_lock:                   # one at a time: it is background work for the UI
+            return await asyncio.to_thread(attribution.attribute, old, new, detail_km=det)
 
     # ------------------------------------------------------------------ sweeps
     @app.post("/api/sweep")

@@ -3,6 +3,7 @@ import { downloadExport, fetchExplain, fetchPresets, fetchSchema, importYaml, St
 import type { BandPreset, Cfg, DetailReq, ExplainData, Json, Notice, Payload, Preset, Schema } from "./api";
 import { Controls } from "./Controls";
 import { Drawer, type DrawerView, ExplainContext } from "./Explain";
+import { type Change, WhatChanged } from "./WhatChanged";
 import { fmt, fmtKm } from "./format";
 import { DiurnalPlot, ImagePlot, MtfPlot, SpectraPlot } from "./plots/DetailPlots";
 import { crossingText, NoisePlot, PdPlot } from "./plots/RangePlots";
@@ -84,12 +85,20 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
   }, []);
   const explainCtx = useMemo(() => ({ data: explain, view, open: setView }), [explain, view]);
   const stream = useRef<Stream | null>(null);
+  const [change, setChange] = useState<Change | null>(null);
+  const sentCfg = useRef(new Map<number, Cfg>());
+  const lastFull = useRef<Cfg | null>(null);
+  const attrFrom = useRef(new Map<number, { from: Cfg; to: Cfg }>());
+  const schemaRef = useRef(schema);
+  const changedLabels = (a: Cfg, b: Cfg) =>
+    schemaRef.current.controls.filter((c) => c.key !== "name" && JSON.stringify(getPath(a, c.key)) !== JSON.stringify(getPath(b, c.key))).map((c) => c.label);
   const lastRecv = useRef<{ id: number; fidelity: string; recv_ms: number; at: number } | null>(null);
 
   useEffect(() => {
     const s = new Stream({
       onResult: (p, fid, ms, id) => {
         lastRecv.current = { id, fidelity: fid, recv_ms: ms, at: performance.now() };
+        if (fid === "full" && sentCfg.current.has(id)) lastFull.current = sentCfg.current.get(id)!;
         setPayload(p);
         setFidelity(fid);
         setLatency((l) => ({ ...l, [fid]: ms }));
@@ -97,6 +106,10 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
       },
       onError: (d) => setError(d),
       onStatus: setConn,
+      onAttribution: (a, id) => {
+        const req = attrFrom.current.get(id);
+        if (req) setChange({ a, edits: changedLabels(req.from, req.to) });
+      },
     });
     stream.current = s;
     window.__irsense.stream = s;
@@ -118,7 +131,14 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
 
   // every change: request preview then full (the server cancels superseded work) and update the URL
   useEffect(() => {
-    stream.current?.request(cfg, detailReq);
+    // ask for the change since the result on screen, split by stage, unless only the detail range or seed moved
+    const from = lastFull.current && changedLabels(lastFull.current, cfg).length ? lastFull.current : null;
+    const id = stream.current?.request(cfg, detailReq, from);
+    if (id !== undefined) {
+      sentCfg.current.set(id, cfg);
+      if (from) attrFrom.current.set(id, { from, to: cfg });
+      for (const m of [sentCfg.current, attrFrom.current]) for (const k of m.keys()) if (k < id - 50) m.delete(k);
+    }
     const h = encodeHash({ diff: diff(schema, cfg, defaults), range_km: detailReq.range_km, seed: detailReq.seed });
     history.replaceState(null, "", h || location.pathname + location.search);
   }, [cfg, detailReq, schema, defaults]);
@@ -296,6 +316,7 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
         ) : (
           <>
             <Headline payload={payload!} pinned={pinned} />
+            {change && <WhatChanged change={change} onClose={() => setChange(null)} />}
             <div className="grid">
               <PdPlot payload={payload!} pinned={pinned?.payload ?? null} cfg={cfg} detailRange={detailRange} onPickRange={(km) => setDetailReq((d) => ({ ...d, range_km: km }))} themeKey={themeKey} />
               <NoisePlot payload={payload!} pinned={pinned?.payload ?? null} cfg={cfg} detailRange={detailRange} onPickRange={(km) => setDetailReq((d) => ({ ...d, range_km: km }))} themeKey={themeKey} />

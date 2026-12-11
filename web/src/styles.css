@@ -196,3 +196,18 @@ button.link { border: none; background: none; padding: 0; color: var(--accent); 
 @media (max-width: 900px) {
   .app.with-drawer { grid-template-columns: 1fr; grid-template-areas: "top" "banner" "rail" "drawer" "main"; }
 }
+
+/* what changed */
+.what-changed { margin-bottom: 12px; max-width: 760px; }
+.what-changed .k { display: flex; gap: 6px; align-items: center; }
+.what-changed .close { margin-left: auto; border: none; }
+.what-changed .summary { text-align: left; font-size: 13px; color: var(--text-primary); text-decoration-color: var(--text-secondary); }
+.stage-table { border-collapse: collapse; margin-top: 6px; width: 100%; }
+.stage-table th { text-align: left; font-weight: 400; padding: 2px 8px 2px 0; }
+.stage-table .num-cell { text-align: right; font-variant-numeric: tabular-nums; padding: 2px 8px; white-space: nowrap; }
+.stage-table .bar-cell { width: 180px; }
+.stage-table tr.interaction th { color: var(--text-secondary); font-style: italic; }
+svg.bar { width: 180px; height: 12px; display: block; }
+svg.bar .axis { stroke: var(--axis); stroke-width: 1; vector-effect: non-scaling-stroke; }
+svg.bar .pos { fill: var(--series-1); }
+svg.bar .neg { fill: var(--series-2); }

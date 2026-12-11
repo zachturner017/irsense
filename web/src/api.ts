@@ -189,6 +189,25 @@ export interface ExplainData {
 }
 export const fetchExplain = () => getJson<ExplainData>("api/explain");
 
+export interface StageEffect {
+  stage: string;
+  label: string;
+  effect: number;
+  changed: boolean;
+}
+export interface Attribution {
+  separable: boolean;
+  reason?: string;
+  metric: "range_pd90" | "snr_db";
+  unit: string;
+  old: number;
+  new: number;
+  total: number;
+  stages: StageEffect[];
+  interaction?: number;
+  range_km: number;
+}
+
 /** POST a config and download the reply as a file. */
 export async function downloadExport(kind: "csv" | "yaml", config: Cfg): Promise<void> {
   const r = await fetch(`api/export/${kind}`, {
@@ -223,6 +242,7 @@ export interface StreamEvents {
   onResult(p: Payload, fidelity: string, latencyMs: number, id: number): void;
   onError(detail: string, id: number | null): void;
   onStatus(s: "connecting" | "open" | "closed"): void;
+  onAttribution?(a: Attribution, id: number): void;
 }
 
 export interface LatencySample {
@@ -290,10 +310,14 @@ export class Stream {
     this.ws.send(p.msg);
   }
 
-  private handle(msg: { type: string; id: number | null; fidelity?: string; detail?: string } & Partial<Payload>) {
+  private handle(msg: { type: string; id: number | null; fidelity?: string; detail?: string; attribution?: Attribution } & Partial<Payload>) {
     if (msg.id === this.sentLatest) {
       this.awaitingFirst = false;
       queueMicrotask(() => this.flush());
+    }
+    if (msg.type === "attribution") {
+      if (msg.id === this.latest && msg.attribution) this.ev.onAttribution?.(msg.attribution, msg.id);
+      return;
     }
     if (msg.type === "error") {
       if (msg.id === null || msg.id === this.latest) this.ev.onError(msg.detail ?? "error", msg.id);
@@ -311,13 +335,16 @@ export class Stream {
     this.ev.onResult(msg as Payload, fid, ms, msg.id);
   }
 
-  /** Queue a request; returns its id.  Older requests are superseded. */
-  request(config: Cfg, detail: DetailReq, fidelities: string[] = ["preview", "full"]): number {
+  /** Queue a request; returns its id.  Older requests are superseded.  With ``attributeFrom`` the
+   * server follows the full result with the change since that config, split by stage. */
+  request(config: Cfg, detail: DetailReq, attributeFrom: Cfg | null = null, fidelities: string[] = ["preview", "full"]): number {
     const id = this.nextId++;
     this.latest = id;
     this.sentAt.set(id, performance.now());
     for (const k of this.sentAt.keys()) if (k < id - 200) this.sentAt.delete(k);
-    this.pending = { id, msg: JSON.stringify({ id, config, detail, fidelities }) };
+    const body: Record<string, Json> = { id, config, detail: detail as unknown as Json, fidelities };
+    if (attributeFrom) body.attribute_from = attributeFrom;
+    this.pending = { id, msg: JSON.stringify(body) };
     this.flush();
     if (this.pending) setTimeout(() => this.flush(), 2050);
     return id;

@@ -321,3 +321,19 @@ test("validity: amber badge outside the validated envelope, red blocks out-of-li
   await page.waitForTimeout(600);
   expect(await nRenders(page)).toBe(m);
 });
+
+test("what changed: an aperture edit is split between collection and blur", async ({ page }) => {
+  await ready(page);
+  const n = await nRenders(page);
+  const box = numBox(page, "optics.aperture_diameter_m");
+  await box.fill("0.15");
+  await box.press("Enter");
+  await waitFull(page, n);
+  const chip = page.getByTestId("what-changed");
+  await expect(chip).toContainText("Aperture diameter", { timeout: 15_000 });
+  await chip.locator("button.summary").click();
+  const table = page.getByTestId("stage-table");
+  await expect(table).toContainText("Collection, detector and noise");
+  await expect(table).toContainText("Blur and sampling");
+  await expect(table).not.toContainText("Atmospheric transmission");
+});
