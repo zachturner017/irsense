@@ -182,6 +182,11 @@ class TargetCfg:
                                           valid="Lumped thin-skin model; not validated against field data.", when={"scene.target.temperature_mode": "thermal"})
     internal_heat_w_m2: float = ctl(0.0, group="scene", label="Internal heating", unit="W/m²", min=-500.0, max=5000.0,
                                     step=10, typical=(0.0, 500.0), help="Waste heat conducted into the skin (thermal mode).", when={"scene.target.temperature_mode": "thermal"})
+    temperature_sigma_k: float = ctl(3.0, group="scene", label="Target temperature uncertainty (±)", unit="K", min=0.0, max=30.0,
+                                     step=0.5,
+                                     help=("Half-width of the uniform error on the target's single skin temperature, used only "
+                                           "by the uncertainty band (the whole box moves together). Does not change the nominal result."),
+                                     valid="An assumed span, not a measured one; ±3-5 K is the README's estimate for the thermal model.")
 
 
 @dataclass

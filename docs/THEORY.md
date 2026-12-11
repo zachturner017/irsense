@@ -87,12 +87,15 @@ Reference for one-at-a-time designs: Saltelli et al., *Global Sensitivity Analys
 ## Uncertainty ensemble (`uncertainty.py`)
 
 A sensitivity band, not a confidence interval: its spans are stated assumptions. Twelve members from a
-fixed-seed Latin hypercube (McKay, Beckman & Conover, *Technometrics* 21, 239, 1979) vary: background and
-target temperature offsets (uniform ±3 K, the README's stated uncertainty of the thermal model), emissivity
+fixed-seed Latin hypercube (McKay, Beckman & Conover, *Technometrics* 21, 239, 1979) vary: the background
+temperature offset (uniform ±3 K, the README's stated uncertainty of the thermal model), one offset for the
+target (uniform ±`scene.target.temperature_sigma_k`, default 3 K; the whole box is a single temperature, so
+it moves as one), emissivity
 offsets (±0.02), visibility (V/1.5, V, 1.5 V, stratified) and the path-integrated Cn² (log-uniform ×/÷3).
 Temperature and emissivity act on surface-leaving radiance only; the thermal state is not re-solved. With
 Cn² scaled by s the Fried parameter r₀ = (0.423 k² I)^(−3/5) scales by s^(−3/5) (tested to 1e-12). With
-zero spans every member equals the nominal result (tested).
+zero spans every member equals the nominal result (tested). The target span is a control, but it only sets the
+width of the band: the nominal result and the thermal-stage caches do not depend on it (both tested).
 
 ## Sensitivity curves (`sensitivity.py`)
 

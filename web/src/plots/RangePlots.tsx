@@ -182,7 +182,7 @@ export function PdPlot({ payload, pinned, cfg, detailRange, onPickRange, themeKe
           {ens && (
             <span data-testid="ensemble-note">
               {" "}
-              Shaded: Pd range over {ens.n} members varying surface temperatures (±{fmt(ens.spans.dT_k, 2)} K), emissivity (±{fmt(ens.spans.d_eps, 2)}),
+              Shaded: Pd range over {ens.n} members varying the background (±{fmt(ens.spans.dT_k, 2)} K) and target (±{fmt(ens.spans.dT_tg_k ?? ens.spans.dT_k, 2)} K, one offset for the whole box) temperatures, emissivity (±{fmt(ens.spans.d_eps, 2)}),
               visibility (×/÷{fmt(ens.spans.vis_factor, 2)}) and path Cn² (×/÷{fmt(ens.spans.cn2_factor, 2)}); a sensitivity band, not a confidence interval.
             </span>
           )}

@@ -657,6 +657,7 @@ def diurnal(cfg: Config, thermal: ThermalState | None = None, n: int = 97) -> di
     """
     thermal = thermal or thermal_stage(cfg)[0]
     d = cfg.to_dict()
+    d["scene"]["target"].pop("temperature_sigma_k", None)      # only the uncertainty band uses it
     key = stable_hash({"scene": d["scene"], "atmosphere": d["atmosphere"], "lat": cfg.site.lat_deg,
                        "doy": cfg.site.day_of_year, "p0": ground_pressure_hpa(cfg), "relaxed": thermal.relaxed, "n": n})
 

@@ -223,7 +223,7 @@ export interface Ensemble {
   pd_nominal: Series;
   headline: { range_pd50: HeadlineSpread; range_pd90: HeadlineSpread };
   n: number;
-  spans: { dT_k: number; d_eps: number; vis_factor: number; cn2_factor: number; seed: number };
+  spans: { dT_k: number; dT_tg_k: number; d_eps: number; vis_factor: number; cn2_factor: number; seed: number };
 }
 
 export interface Attribution {

@@ -54,7 +54,7 @@ def test_design_is_a_latin_hypercube_with_stratified_visibility():
 
 
 def test_ensemble_with_zero_spans_collapses_to_nominal():
-    e = uncertainty.ensemble(LONG, n=4, dT_k=0.0, d_eps=0.0, vis_factor=1.0, cn2_factor=1.0)
+    e = uncertainty.ensemble(LONG, n=4, dT_k=0.0, dT_tg_k=0.0, d_eps=0.0, vis_factor=1.0, cn2_factor=1.0)
     np.testing.assert_allclose(e["pd_min"], e["pd_max"], rtol=0, atol=0)
     np.testing.assert_allclose(e["pd_median"], engine.evaluate(LONG)["pd"], rtol=1e-12)
 
@@ -69,3 +69,43 @@ def test_ensemble_spread_and_nominal():
     assert h["n_within"] + h["n_beyond"] + h["n_never"] == 8
     with pytest.raises(ValueError):
         uncertainty.ensemble(LONG, n=uncertainty.MAX_MEMBERS + 1)
+
+
+# ---- target temperature uncertainty control ---------------------------------------------------
+def _members(cfg_sigma, **kw):
+    cfg = LONG.with_overrides({"scene": {"target": {"temperature_sigma_k": cfg_sigma}}})
+    return cfg, uncertainty.ensemble(cfg, n=8, vis_factor=1.0, cn2_factor=1.0, d_eps=0.0, **kw)
+
+
+def test_target_offset_is_one_value_per_member_within_the_configured_half_width():
+    cfg, e = _members(5.0)
+    tg = np.array([m["dT_tg_k"] for m in e["members"]])
+    assert e["spans"]["dT_tg_k"] == 5.0 and np.all(np.abs(tg) <= 5.0)
+    assert np.max(np.abs(tg)) > 3.5                      # actually uses the wider span (8 stratified draws)
+    bg = np.array([m["dT_bg_k"] for m in e["members"]])
+    assert np.all(np.abs(bg) <= uncertainty.DEFAULTS["dT_k"])      # background keeps its own span
+
+
+def test_default_sigma_reproduces_the_previous_design_exactly():
+    cfg = LONG
+    assert cfg.scene.target.temperature_sigma_k == uncertainty.DEFAULTS["dT_k"] == 3.0
+    old = uncertainty.members(8, dT_k=3.0, d_eps=0.02, vis_factor=1.5, cn2_factor=3.0, seed=uncertainty.DEFAULTS["seed"])
+    new = uncertainty.members(8, dT_k=3.0, dT_tg_k=3.0, d_eps=0.02, vis_factor=1.5, cn2_factor=3.0, seed=uncertainty.DEFAULTS["seed"])
+    assert [m["perturb"] for m in old] == [m["perturb"] for m in new]
+
+
+def test_sigma_zero_pins_the_target_and_a_wider_sigma_widens_the_band_but_not_the_nominal():
+    cfg0, e0 = _members(0.0)
+    assert all(m["dT_tg_k"] == 0.0 for m in e0["members"])
+    cfg9, e9 = _members(9.0)
+    w0 = np.nanmax(e0["pd_max"] - e0["pd_min"]); w9 = np.nanmax(e9["pd_max"] - e9["pd_min"])
+    assert w9 > w0
+    np.testing.assert_array_equal(e0["pd_nominal"], e9["pd_nominal"])           # sigma never moves the nominal
+    np.testing.assert_array_equal(engine.evaluate(cfg0)["pd"], engine.evaluate(cfg9)["pd"])
+
+
+def test_sigma_does_not_invalidate_the_thermal_cache(fresh_caches):
+    engine.thermal_stage(LONG, "full")
+    hits = engine.THERMAL_TG_CACHE.hits
+    engine.thermal_stage(LONG.with_overrides({"scene": {"target": {"temperature_sigma_k": 8.0}}}), "full")
+    assert engine.THERMAL_TG_CACHE.hits == hits + 1
