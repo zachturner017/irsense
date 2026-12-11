@@ -1,0 +1,283 @@
+import { expect, test, type Page } from "@playwright/test";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// Every test: block and record any request that is not to the local server, and fail on page errors.
+const external: string[] = [];
+const errors: string[] = [];
+
+test.beforeEach(async ({ page }) => {
+  external.length = 0;
+  errors.length = 0;
+  await page.context().route("**/*", (route) => {
+    const u = new URL(route.request().url());
+    if (u.hostname === "127.0.0.1" || u.hostname === "localhost" || u.protocol === "data:" || u.protocol === "blob:") return route.continue();
+    external.push(route.request().url());
+    return route.abort();
+  });
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text());
+  });
+});
+
+test.afterEach(() => {
+  expect(external, "requests to non-local hosts").toEqual([]);
+  expect(errors, "page errors").toEqual([]);
+});
+
+type Render = { id: number; fidelity: string; t: number; recv_ms: number; work_ms: number };
+
+async function ready(page: Page, url = "/") {
+  await page.goto(url);
+  await expect(page.getByTestId("status")).toHaveAttribute("data-fidelity", "full", { timeout: 30_000 });
+}
+
+const renders = (page: Page) => page.evaluate(() => window.__irsense.renders as Render[]);
+const nRenders = async (page: Page) => (await renders(page)).length;
+
+/** Wait for the full-fidelity render of the newest request after ``n`` renders. */
+async function waitFull(page: Page, n: number) {
+  await page.waitForFunction(
+    (n) => {
+      const r = window.__irsense.renders;
+      const latest = window.__irsense.stream!.latestId;
+      return r.length > n && r.slice(n).some((x) => x.id === latest && x.fidelity === "full");
+    },
+    n,
+    { timeout: 30_000 },
+  );
+}
+
+const slider = (page: Page, key: string) => page.locator(`.control[data-key="${key}"] input[type=range]`);
+const numBox = (page: Page, key: string) => page.locator(`.control[data-key="${key}"] input.num`);
+
+test("loads offline: all seven plots, no external requests", async ({ page }) => {
+  await ready(page);
+  for (const id of ["pd", "budget", "spectra", "diurnal", "mtf", "noise", "image"]) await expect(page.locator(`#panel-${id}`)).toBeVisible();
+  await expect(page.locator("#panel-pd canvas")).toHaveCount(2);
+  await expect(page.locator("canvas.image")).toBeVisible();
+  // photon imager only: no detector-kind or bolometer controls
+  await expect(page.locator('.control[data-key="detector.kind"]')).toHaveCount(0);
+  await expect(page.locator('.control[data-key="detector.netd_mk_f1"]')).toHaveCount(0);
+  await expect(page.locator('.control[data-key="detector.read_noise_e"]')).toHaveCount(1);
+  // the page asked for nothing but itself
+  const hosts = await page.evaluate(() => [...new Set(performance.getEntriesByType("resource").map((e) => new URL(e.name).host))]);
+  expect(hosts.every((h) => h.startsWith("127.0.0.1"))).toBe(true);
+});
+
+test("controls follow the schema: conditional controls, invalid typed values", async ({ page }) => {
+  await ready(page);
+  await expect(page.locator('.control[data-key="platform.depression_deg"]')).toHaveCount(0);
+  await page.locator('.control[data-key="platform.mode"] select').selectOption("fixed_depression");
+  await expect(page.locator('.control[data-key="platform.depression_deg"]')).toHaveCount(1);
+  const box = numBox(page, "optics.aperture_diameter_m");
+  await box.fill("-1");
+  await expect(box).toHaveAttribute("aria-invalid", "true");
+  await box.fill("0.12");
+  await expect(box).toHaveAttribute("aria-invalid", "false");
+  const n = await nRenders(page);
+  await waitFull(page, n - 1);
+  expect(page.url()).toContain("#c=");
+});
+
+test("latency: edit to plots on screen, preview and full", async ({ page }) => {
+  test.setTimeout(240_000);
+  await ready(page);
+  await page.evaluate(() => {
+    (window as unknown as { __inputs: number[] }).__inputs = [];
+    document.addEventListener("input", () => (window as unknown as { __inputs: number[] }).__inputs.push(performance.now()), true);
+  });
+  const edits: [string, string][] = [
+    ["sensor", "optics.aperture_diameter_m"],
+    ["detection", "processing.pfa_per_pixel"],
+    ["weather", "atmosphere.rh_pct"],
+    ["geometry", "platform.altitude_agl_m"],
+    ["time of day", "site.local_hour"],
+    ["target size", "scene.target.length_m"],
+    ["target material", "scene.target.material"],
+  ];
+  const rows: Record<string, unknown>[] = [];
+  for (const [cls, key] of edits) {
+    const s = page.locator(`.control[data-key="${key}"] input[type=range], .control[data-key="${key}"] select`).first();
+    await s.scrollIntoViewIfNeeded();
+    const prev: number[] = [], full: number[] = [], work: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      const n = await nRenders(page);
+      await s.focus();
+      await page.keyboard.press(i % 2 ? "ArrowUp" : "ArrowDown"); // steps a slider or a closed select
+      await waitFull(page, n);
+      const r = (await renders(page)).slice(n);
+      const tin = await page.evaluate(() => (window as unknown as { __inputs: number[] }).__inputs.at(-1)!);
+      const latest = await page.evaluate(() => window.__irsense.stream!.latestId);
+      const p = r.find((x) => x.id === latest && x.fidelity === "preview");
+      const f = r.find((x) => x.id === latest && x.fidelity === "full")!;
+      if (p) prev.push(p.t - tin);
+      full.push(f.t - tin);
+      work.push(...r.map((x) => x.work_ms));
+    }
+    const med = (a: number[]) => (a.length ? [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)] : NaN);
+    rows.push({ class: cls, key, preview_ms_median: +med(prev).toFixed(1), full_ms_median: +med(full).toFixed(1), full_ms_max: +Math.max(...full).toFixed(1), chart_update_ms_max: +Math.max(...work).toFixed(1) });
+  }
+  // a drag: 40 slider steps at ~60 Hz, then measure how long until the final full result is on screen
+  const s = slider(page, "atmosphere.rh_pct");
+  await s.focus();
+  const n0 = await nRenders(page);
+  const t0 = Date.now();
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press("ArrowRight");
+    await page.waitForTimeout(16);
+  }
+  const dragMs = Date.now() - t0;
+  const tEnd = await page.evaluate(() => (window as unknown as { __inputs: number[] }).__inputs.at(-1)!);
+  await waitFull(page, n0);
+  const r = (await renders(page)).slice(n0);
+  const latest = await page.evaluate(() => window.__irsense.stream!.latestId);
+  const settle = r.find((x) => x.id === latest && x.fidelity === "full")!.t - tEnd;
+  const drag = {
+    steps: 40,
+    drag_ms: dragMs,
+    previews_shown_during_drag: r.filter((x) => x.fidelity === "preview" && x.t <= tEnd).length,
+    full_on_screen_after_release_ms: +settle.toFixed(1),
+    chart_update_ms_max: +Math.max(...r.map((x) => x.work_ms)).toFixed(1),
+  };
+  const out = { measured: new Date().toISOString(), edits: rows, drag };
+  console.log(JSON.stringify(out, null, 1));
+  const here = dirname(fileURLToPath(import.meta.url));
+  mkdirSync(join(here, "..", "..", "out"), { recursive: true });
+  writeFileSync(join(here, "..", "..", "out", "e2e_latency.json"), JSON.stringify(out, null, 1));
+  for (const row of rows) expect(row.full_ms_median as number).toBeLessThan(2000);
+});
+
+test("URL holds the config diff and round-trips", async ({ page, browser }) => {
+  await ready(page);
+  const n = await nRenders(page);
+  await numBox(page, "atmosphere.rh_pct").fill("80");
+  await waitFull(page, n);
+  await page.locator('.control[data-key="site.local_hour"] input.num').fill("5.5");
+  await page.getByLabel("Noise seed").fill("7");
+  await waitFull(page, n + 1);
+  const url = page.url();
+  const pd90 = await page.getByTestId("headline-pd90").textContent();
+  const hash = new URLSearchParams(new URL(url).hash.slice(1));
+  const diff = JSON.parse(Buffer.from(hash.get("c")!, "base64url").toString());
+  expect(diff).toEqual({ atmosphere: { rh_pct: 80 }, site: { local_hour: 5.5 } });
+  expect(hash.get("s")).toBe("7");
+  const p2 = await browser.newPage();
+  await p2.context().route("**/*", (route) => (new URL(route.request().url()).hostname === "127.0.0.1" ? route.continue() : route.abort()));
+  await ready(p2, url);
+  await expect(p2.locator('.control[data-key="atmosphere.rh_pct"] input.num')).toHaveValue("80");
+  await expect(p2.getByLabel("Noise seed")).toHaveValue("7");
+  await expect(p2.getByTestId("headline-pd90")).toHaveText(pd90!);
+  await p2.close();
+});
+
+test("pin a reference and overlay it", async ({ page }) => {
+  await ready(page);
+  await page.getByRole("button", { name: "Pin reference" }).click();
+  await expect(page.getByText(/Dashed lines: pinned reference/)).toBeVisible();
+  const n = await nRenders(page);
+  await numBox(page, "optics.aperture_diameter_m").fill("0.05");
+  await waitFull(page, n);
+  await expect(page.locator("#panel-pd .u-legend")).toContainText(["Pd (pinned)"]);
+  await expect(page.locator("#panel-noise .u-legend")).toContainText("total σ (pinned)");
+  await page.getByRole("button", { name: "Unpin reference" }).click();
+  await expect(page.locator("#panel-pd .u-legend").first()).not.toContainText("pinned");
+});
+
+test("band switch: LWIR applies, SWIR disabled with a reason", async ({ page }) => {
+  await ready(page);
+  const swir = page.getByRole("button", { name: "SWIR" });
+  await expect(swir).toBeDisabled();
+  expect(await swir.getAttribute("title")).toContain("not available");
+  const n = await nRenders(page);
+  await page.getByRole("button", { name: "LWIR" }).click();
+  await waitFull(page, n);
+  await expect(page.getByRole("button", { name: "LWIR" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("band")).toHaveText("8–12 µm");
+  await expect(numBox(page, "detector.read_noise_e")).toHaveValue("300");
+});
+
+test("dragging a band edge on the spectra plot edits the band", async ({ page }) => {
+  await ready(page);
+  const chart = page.locator("#panel-spectra .chart").first();
+  await chart.scrollIntoViewIfNeeded();
+  const over = chart.locator(".u-over");
+  const box = (await over.boundingBox())!;
+  // find the pixel of the 3.4 µm edge from uPlot itself
+  const x = await chart.evaluate((el) => (el as unknown as { __uplot: { valToPos(v: number, s: string): number } }).__uplot.valToPos(3.4, "x"));
+  const n = await nRenders(page);
+  await page.mouse.move(box.x + x, box.y + box.height / 2);
+  await page.mouse.down();
+  for (let i = 1; i <= 10; i++) await page.mouse.move(box.x + x + i * 3, box.y + box.height / 2);
+  await page.mouse.up();
+  await waitFull(page, n);
+  const v = Number(await numBox(page, "band.lambda_min_um").inputValue());
+  expect(v).toBeGreaterThan(3.42);
+  await expect(page.getByTestId("band")).toContainText(String(v));
+});
+
+test("clicking the Pd plot picks the detail range", async ({ page }) => {
+  await ready(page);
+  const over = page.locator("#panel-pd .u-over").first();
+  const box = (await over.boundingBox())!;
+  const n = await nRenders(page);
+  await page.mouse.click(box.x + box.width * 0.8, box.y + box.height / 2);
+  await waitFull(page, n);
+  const r = Number(await page.getByLabel("Detail range (km)").inputValue());
+  expect(r).toBeGreaterThan(10.3);
+  await expect(page.locator("#h-budget")).toContainText(`${+r.toPrecision(3)} km`);
+  expect(page.url()).toContain("r=");
+});
+
+test("exports: results CSV, YAML save and load, panel PNG and CSV", async ({ page }, info) => {
+  await ready(page);
+  await page.getByText("Export").click();
+  let dl = page.waitForEvent("download");
+  await page.getByRole("button", { name: /Results CSV/ }).click();
+  let f = await (await dl).path();
+  expect(readFileSync(f, "utf8")).toMatch(/^# irsense .* config_hash/);
+
+  await numBox(page, "atmosphere.visibility_km").fill("12");
+  await page.getByText("Export").click();
+  dl = page.waitForEvent("download");
+  await page.getByRole("button", { name: /Save config/ }).click();
+  f = await (await dl).path();
+  const yaml = readFileSync(f, "utf8");
+  expect(yaml).toContain("visibility_km: 12");
+
+  // load it back after changing the value
+  await numBox(page, "atmosphere.visibility_km").fill("30");
+  const p = info.outputPath("cfg.yaml");
+  writeFileSync(p, yaml);
+  await page.getByTestId("yaml-input").setInputFiles(p);
+  await expect(numBox(page, "atmosphere.visibility_km")).toHaveValue("12");
+
+  dl = page.waitForEvent("download");
+  await page.locator("#panel-mtf").getByRole("button", { name: "PNG" }).click();
+  f = await (await dl).path();
+  const png = readFileSync(f);
+  expect(png.subarray(1, 4).toString()).toBe("PNG");
+  expect(png.length).toBeGreaterThan(5000);
+
+  dl = page.waitForEvent("download");
+  await page.locator("#panel-budget").getByRole("button", { name: "PNG" }).click();
+  expect(readFileSync(await (await dl).path()).subarray(1, 4).toString()).toBe("PNG");
+
+  dl = page.waitForEvent("download");
+  await page.locator("#panel-noise").getByRole("button", { name: "CSV" }).click();
+  expect(readFileSync(await (await dl).path(), "utf8").split("\n")[0]).toContain("sigma_total_e");
+});
+
+test("presets: photon presets only, labelled illustrative", async ({ page }) => {
+  await ready(page);
+  const opts = await page.getByLabel("Preset").locator("option").allTextContents();
+  expect(opts.some((o) => /microbolometer/i.test(o))).toBe(false);
+  expect(opts.filter((o) => o.includes("(illustrative)")).length).toBeGreaterThan(0);
+  const n = await nRenders(page);
+  const choice = opts.find((o) => /dusk/i.test(o))!;
+  await page.getByLabel("Preset").selectOption({ label: choice });
+  await waitFull(page, n);
+  expect(page.url()).toContain("#c=");
+});

@@ -1,0 +1,358 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { downloadExport, fetchPresets, fetchSchema, importYaml, Stream } from "./api";
+import type { BandPreset, Cfg, DetailReq, Json, Payload, Preset, Schema } from "./api";
+import { Controls } from "./Controls";
+import { fmt, fmtKm } from "./format";
+import { DiurnalPlot, ImagePlot, MtfPlot, SpectraPlot } from "./plots/DetailPlots";
+import { crossingText, NoisePlot, PdPlot } from "./plots/RangePlots";
+import { WaterfallPlot } from "./plots/Waterfall";
+import { decodeHash, defaultsFrom, diff, encodeHash, getPath, merge, sanitize, setPath } from "./schema";
+
+interface Pinned {
+  payload: Payload;
+  label: string;
+}
+
+interface Hook {
+  stream?: Stream;
+  /** One entry per result shown: request→receipt (recv_ms), receipt→all charts updated (work_ms), paint time t. */
+  renders: { id: number; fidelity: string; t: number; recv_ms: number; work_ms: number }[];
+  state?: () => { cfg: Cfg; payload: Payload | null; detail: DetailReq };
+}
+
+declare global {
+  interface Window {
+    __irsense: Hook;
+  }
+}
+window.__irsense = window.__irsense ?? { renders: [] };
+
+function useThemeKey(): string {
+  const mq = useMemo(() => matchMedia("(prefers-color-scheme: dark)"), []);
+  const [dark, setDark] = useState(mq.matches);
+  useEffect(() => {
+    const f = () => setDark(mq.matches);
+    mq.addEventListener("change", f);
+    return () => mq.removeEventListener("change", f);
+  }, [mq]);
+  return dark ? "dark" : "light";
+}
+
+export function App() {
+  const [schema, setSchema] = useState<Schema | null>(null);
+  const [presets, setPresets] = useState<Preset[]>([]);
+  const [bands, setBands] = useState<Record<string, BandPreset>>({});
+  const [loadError, setLoadError] = useState<string | null>(null);
+  useEffect(() => {
+    Promise.all([fetchSchema(), fetchPresets()])
+      .then(([s, p]) => {
+        setSchema(s);
+        setPresets(p.presets.filter((x) => (x.config.detector as Cfg | undefined)?.kind === "photon"));
+        setBands(p.band_presets);
+      })
+      .catch((e: Error) => setLoadError(e.message));
+  }, []);
+  if (loadError) return <div className="fatal">Could not reach the irsense server: {loadError}</div>;
+  if (!schema) return <div className="fatal">Loading…</div>;
+  return <Explorer schema={schema} presets={presets} bands={bands} />;
+}
+
+function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[]; bands: Record<string, BandPreset> }) {
+  const defaults = useMemo(() => setPath(defaultsFrom(schema), "detector.kind", "photon"), [schema]);
+  const initial = useMemo(() => {
+    const h = decodeHash(location.hash);
+    if ("error" in h) return { cfg: defaults, detail: { range_km: null, seed: 1 } as DetailReq, error: h.error };
+    return { cfg: sanitize(schema, merge(defaults, h.diff), defaults), detail: { range_km: h.range_km, seed: h.seed }, error: null };
+  }, [schema, defaults]);
+  const [cfg, setCfg] = useState<Cfg>(initial.cfg);
+  const [detailReq, setDetailReq] = useState<DetailReq>(initial.detail);
+  const [payload, setPayload] = useState<Payload | null>(null);
+  const [fidelity, setFidelity] = useState("");
+  const [latency, setLatency] = useState<{ preview?: number; full?: number }>({});
+  const [error, setError] = useState<string | null>(initial.error);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [conn, setConn] = useState("connecting");
+  const [pinned, setPinned] = useState<Pinned | null>(null);
+  const [presetId, setPresetId] = useState("");
+  const themeKey = useThemeKey();
+  const stream = useRef<Stream | null>(null);
+  const lastRecv = useRef<{ id: number; fidelity: string; recv_ms: number; at: number } | null>(null);
+
+  useEffect(() => {
+    const s = new Stream({
+      onResult: (p, fid, ms, id) => {
+        lastRecv.current = { id, fidelity: fid, recv_ms: ms, at: performance.now() };
+        setPayload(p);
+        setFidelity(fid);
+        setLatency((l) => ({ ...l, [fid]: ms }));
+        setError(null);
+      },
+      onError: (d) => setError(d),
+      onStatus: setConn,
+    });
+    stream.current = s;
+    window.__irsense.stream = s;
+    return () => s.close();
+  }, []);
+
+  // after each result is committed, note when the frame that shows it is painted
+  useEffect(() => {
+    const r = lastRecv.current;
+    if (!r) return;
+    // child effects (chart setData + redraw) have run by now
+    const work = performance.now() - r.at;
+    requestAnimationFrame(() => window.__irsense.renders.push({ id: r.id, fidelity: r.fidelity, recv_ms: r.recv_ms, work_ms: work, t: performance.now() }));
+  }, [payload]);
+
+  useEffect(() => {
+    window.__irsense.state = () => ({ cfg, payload, detail: detailReq });
+  });
+
+  // every change: request preview then full (the server cancels superseded work) and update the URL
+  useEffect(() => {
+    stream.current?.request(cfg, detailReq);
+    const h = encodeHash({ diff: diff(schema, cfg, defaults), range_km: detailReq.range_km, seed: detailReq.seed });
+    history.replaceState(null, "", h || location.pathname + location.search);
+  }, [cfg, detailReq, schema, defaults]);
+
+  useEffect(() => {
+    const f = () => {
+      const h = decodeHash(location.hash);
+      if ("error" in h) return setError(h.error);
+      setCfg(sanitize(schema, merge(defaults, h.diff), defaults));
+      setDetailReq({ range_km: h.range_km, seed: h.seed });
+    };
+    window.addEventListener("hashchange", f);
+    return () => window.removeEventListener("hashchange", f);
+  }, [schema, defaults]);
+
+  const onChange = useCallback((key: string, value: Json) => {
+    setCfg((c) => setPath(c, key, value));
+    setPresetId("");
+  }, []);
+
+  const res = payload?.result;
+  const detail = payload?.detail;
+  const detailRange = detail?.range_km ?? detailReq.range_km ?? 0;
+  const band: [number, number] = [Number(getPath(cfg, "band.lambda_min_um")), Number(getPath(cfg, "band.lambda_max_um"))];
+  const bandCtl = schema.controls.find((c) => c.key === "band.lambda_min_um");
+  const bandLimits: [number, number] = [bandCtl?.min ?? 1.9, schema.controls.find((c) => c.key === "band.lambda_max_um")?.max ?? 14];
+
+  const applyBand = (name: string) => {
+    const b = bands[name];
+    if (!b?.enabled) return;
+    setCfg((c) => sanitize(schema, merge(c, b.overrides), defaults));
+    setPresetId("");
+  };
+  const applyPreset = (id: string) => {
+    setPresetId(id);
+    if (id === "") return;
+    if (id === "__defaults") setCfg(defaults);
+    else {
+      const p = presets.find((x) => x.id === id);
+      if (p) setCfg(sanitize(schema, p.config, defaults));
+    }
+    setDetailReq((d) => ({ ...d, range_km: null }));
+  };
+  const share = async () => {
+    try {
+      await navigator.clipboard.writeText(location.href);
+      setNotice("Link copied to the clipboard.");
+    } catch {
+      setNotice(`Copy this link: ${location.href}`);
+    }
+  };
+  const fileRef = useRef<HTMLInputElement>(null);
+  const menuRef = useRef<HTMLDetailsElement>(null);
+  const loadYaml = async (f: File) => {
+    if (f.size > 1_000_000) return setError("YAML file is over 1 MB");
+    try {
+      const c = await importYaml(await f.text());
+      setCfg(sanitize(schema, c, defaults));
+      setPresetId("");
+      const thermal = (c.detector as Cfg | undefined)?.kind === "thermal";
+      setNotice(`Loaded ${f.name}.${thermal ? " This app models photon detectors only, so detector kind was set to photon." : ""}`);
+    } catch (e) {
+      setError(`Could not load ${f.name}: ${(e as Error).message}`);
+    }
+  };
+  const run = (p: Promise<void>) => p.catch((e: Error) => setError(e.message));
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <h1>irsense</h1>
+        <label className="preset">
+          <span>Preset</span>
+          <select value={presetId} onChange={(e) => applyPreset(e.currentTarget.value)} aria-label="Preset">
+            <option value="">(custom)</option>
+            <option value="__defaults">Defaults</option>
+            {presets.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+                {p.illustrative ? " (illustrative)" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="segmented" role="group" aria-label="Band">
+          {Object.entries(bands).map(([name, b]) => (
+            <button
+              key={name}
+              type="button"
+              aria-pressed={getPath(cfg, "band.name") === name}
+              aria-disabled={!b.enabled}
+              disabled={!b.enabled}
+              title={b.enabled ? `${b.label}: ${b.families}. Sets band and detector to illustrative ${name} values.` : `${b.label}: not available. ${b.reason ?? ""}`}
+              onClick={() => applyBand(name)}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+        <button type="button" onClick={() => (pinned ? setPinned(null) : payload && setPinned({ payload, label: String(getPath(cfg, "name")) }))} disabled={!payload} aria-pressed={!!pinned}>
+          {pinned ? "Unpin reference" : "Pin reference"}
+        </button>
+        <button type="button" onClick={() => void share()}>
+          Share link
+        </button>
+        <details className="menu" ref={menuRef}>
+          <summary>Export</summary>
+          <div className="menu-items" onClick={() => menuRef.current?.removeAttribute("open")}>
+            <button type="button" onClick={() => void run(downloadExport("csv", cfg))}>
+              Results CSV (full fidelity)
+            </button>
+            <button type="button" onClick={() => void run(downloadExport("yaml", cfg))}>
+              Save config (YAML)
+            </button>
+            <button type="button" onClick={() => fileRef.current?.click()}>
+              Load config (YAML)…
+            </button>
+            <p className="hint">Each plot has its own PNG and CSV buttons.</p>
+          </div>
+        </details>
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".yaml,.yml,text/yaml"
+          hidden
+          data-testid="yaml-input"
+          onChange={(e) => {
+            const f = e.currentTarget.files?.[0];
+            if (f) void loadYaml(f);
+            e.currentTarget.value = "";
+          }}
+        />
+        <span className={`status ${conn}`} data-testid="status" data-fidelity={fidelity} role="status">
+          <span className="dot" aria-hidden />
+          {conn !== "open" ? conn : fidelity ? `${fidelity} · ${fmt(latency[fidelity as "preview" | "full"] ?? null, 3)} ms` : "waiting"}
+        </span>
+      </header>
+      {(error || notice) && (
+        <div className={error ? "banner error" : "banner"} role={error ? "alert" : "status"}>
+          {error ?? notice}
+          <button type="button" className="small" aria-label="Dismiss" onClick={() => (error ? setError(null) : setNotice(null))}>
+            ✕
+          </button>
+        </div>
+      )}
+      <Controls schema={schema} cfg={cfg} onChange={onChange} defaults={defaults} />
+      <main className="plots">
+        {!res ? (
+          <p className="empty">Computing…</p>
+        ) : (
+          <>
+            <Headline payload={payload!} pinned={pinned} />
+            <div className="grid">
+              <PdPlot payload={payload!} pinned={pinned?.payload ?? null} cfg={cfg} detailRange={detailRange} onPickRange={(km) => setDetailReq((d) => ({ ...d, range_km: km }))} themeKey={themeKey} />
+              <NoisePlot payload={payload!} pinned={pinned?.payload ?? null} cfg={cfg} detailRange={detailRange} onPickRange={(km) => setDetailReq((d) => ({ ...d, range_km: km }))} themeKey={themeKey} />
+            </div>
+            <div className="detail-bar">
+              <h2>At one range</h2>
+              <label>
+                Range{" "}
+                <input
+                  type="number"
+                  min={0.1}
+                  max={300}
+                  step={0.1}
+                  aria-label="Detail range (km)"
+                  value={detailReq.range_km ?? +(detail?.range_km ?? 0).toPrecision(4)}
+                  disabled={detailReq.range_km === null}
+                  onChange={(e) => {
+                    const v = Number(e.currentTarget.value);
+                    if (v > 0 && v <= 300) setDetailReq((d) => ({ ...d, range_km: v }));
+                  }}
+                />{" "}
+                km
+              </label>
+              <label className="inline">
+                <input type="checkbox" checked={detailReq.range_km === null} onChange={(e) => setDetailReq((d) => ({ ...d, range_km: e.currentTarget.checked ? null : +(detail?.range_km ?? 10).toPrecision(4) }))} />
+                <span>auto (geometric middle of the sweep)</span>
+              </label>
+              {detail?.depression_deg !== undefined && <span className="hint">depression {fmt(detail.depression_deg, 3)}°</span>}
+            </div>
+            <div className="grid">
+              <WaterfallPlot detail={detail} threshold={res.meta.threshold_sigma} />
+              <SpectraPlot detail={detail} band={band} limits={bandLimits} onBand={(edge, um) => onChange(edge === 0 ? "band.lambda_min_um" : "band.lambda_max_um", um)} themeKey={themeKey} />
+              <DiurnalPlot diurnal={payload!.diurnal} pinned={pinned?.payload ?? null} onHour={(h) => onChange("site.local_hour", h)} themeKey={themeKey} />
+              <MtfPlot detail={detail} pinned={pinned?.payload ?? null} themeKey={themeKey} />
+              <ImagePlot detail={detail} seed={detailReq.seed} onSeed={(s) => setDetailReq((d) => ({ ...d, seed: s }))} />
+            </div>
+            <footer className="prov">
+              irsense {payload!.provenance.model_version} · config {payload!.provenance.config_hash.slice(0, 12)} · {fidelity} fidelity. Presets and band defaults are generic,
+              illustrative values, not any specific system.
+            </footer>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
+
+function Headline({ payload, pinned }: { payload: Payload; pinned: Pinned | null }) {
+  const r = payload.result;
+  const f = r.fom;
+  const delta = (k: "range_pd90" | "range_pd50") => {
+    const a = r.headline[k],
+      b = pinned?.payload.result.headline[k];
+    if (!b || a.value_km === null || b.value_km === null || a.status !== "within" || b.status !== "within") return null;
+    const d = a.value_km - b.value_km;
+    return <span className="delta">{`${d >= 0 ? "+" : "−"}${fmt(Math.abs(d), 3)} km vs pinned`}</span>;
+  };
+  return (
+    <div className="headline" aria-label="Headline results">
+      <div className="tile">
+        <span className="k">Range at Pd 0.9</span>
+        <span className="v" data-testid="headline-pd90">
+          {r.headline.range_pd90.status === "within" ? fmtKm(r.headline.range_pd90.value_km) : crossingText(r.headline.range_pd90, r)}
+        </span>
+        {delta("range_pd90")}
+      </div>
+      <div className="tile">
+        <span className="k">Range at Pd 0.5</span>
+        <span className="v" data-testid="headline-pd50">
+          {r.headline.range_pd50.status === "within" ? fmtKm(r.headline.range_pd50.value_km) : crossingText(r.headline.range_pd50, r)}
+        </span>
+        {delta("range_pd50")}
+      </div>
+      <dl className="fom">
+        <dt>F-number</dt>
+        <dd>{fmt(f.F_number, 3)}</dd>
+        <dt>IFOV</dt>
+        <dd>{fmt(f.ifov_urad, 3)} µrad</dd>
+        <dt>FOV</dt>
+        <dd>
+          {fmt(f.fov_h_deg, 3)}° × {fmt(f.fov_v_deg, 3)}°
+        </dd>
+        <dt>Integration</dt>
+        <dd>{fmt(f.t_int_ms, 3)} ms</dd>
+        <dt>Well fill</dt>
+        <dd>{fmt(f.well_fill !== null ? 100 * f.well_fill : null, 3)} %</dd>
+        <dt>NETD (lab)</dt>
+        <dd>{fmt(f.NETD_mK, 3)} mK</dd>
+      </dl>
+      {pinned && <span className="pin-label">Dashed lines: pinned reference “{pinned.label}”.</span>}
+    </div>
+  );
+}
