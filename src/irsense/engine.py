@@ -71,8 +71,9 @@ def preview_ranges(ranges_km) -> np.ndarray:
 def grid_bounds(cfg: Config) -> tuple[float, float]:
     """Wavenumber grid bounds [cm^-1] for the band: the band plus margins, snapped to 5 cm^-1."""
     b = cfg.band
-    lo = max(710.0, 1e4 / (b.lambda_max_um + 0.4))
-    hi = min(5010.0, 1e4 / (b.lambda_min_um - 0.3))
+    nu_lo, nu_hi = atm.band_model_range()          # the fitted range of the shipped band model
+    lo = max(nu_lo, 1e4 / (b.lambda_max_um + 0.4))
+    hi = min(nu_hi, 1e4 / (b.lambda_min_um - 0.3))
     return float(np.floor(lo / 5) * 5), float(np.ceil(hi / 5) * 5)
 
 

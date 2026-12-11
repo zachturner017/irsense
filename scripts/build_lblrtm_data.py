@@ -53,9 +53,14 @@ def main():
     cs = C.make_cases(a.split)[: a.limit or None]
     for i, c in enumerate(cs):
         f = out / f"{case_id(c)}.npz"
-        if f.exists():
+        if f.exists() or f.with_suffix(".skip").exists():
             continue
-        T_tot, T_mix, cpu, wall = run_case(c, a.workers)
+        try:
+            T_tot, T_mix, cpu, wall = run_case(c, a.workers)
+        except RuntimeError as e:       # LBLRTM refused the geometry: record it, do not stop the run
+            f.with_suffix(".skip").write_text(f"{json.dumps(c, default=str)}\n{str(e)[-300:]}\n")
+            print(f"{a.split} {i + 1}/{len(cs)} SKIPPED {c['kind']} {C.key(c)}", flush=True)
+            continue
         np.savez_compressed(f, T_tot=T_tot.astype("f4"), T_mix=T_mix.astype("f4"), nu=CENTERS,
                             case=json.dumps(c, default=str), cpu_s=cpu, wall_s=wall)
         print(f"{a.split} {i + 1}/{len(cs)} {c['kind']} cpu {cpu:.0f}s wall {wall:.0f}s", flush=True)

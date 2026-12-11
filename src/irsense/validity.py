@@ -20,25 +20,50 @@ from . import scene as sc
 from .atmosphere import DATA_DIR
 from .config import Config
 
+from .validation import BANDS as _BANDS  # noqa: E402
+
+_BAND_LIMITS = dict(_BANDS)
 WFE_LIMIT_WAVES = 0.18          # Shannon / Hopkins MTF approximation (optics.mtf_wfe docstring)
 LOW_SUN_DEG = 10.0
 
 
 @lru_cache(maxsize=1)
 def envelope() -> dict:
-    """Fitted and validated bounds of the atmosphere model, from the data files."""
+    """Fitted and validated bounds of the atmosphere model, from the data files.
+
+    Uses the LBLRTM reference file when it is installed (it also supplies the longest validated path and
+    which bands met their targets), otherwise the Phase 0 LOWTRAN7 file.
+    """
     bm = np.load(DATA_DIR / "molecular_band_model.npz")
     nu = bm["nu"].astype(float)
+    out = dict(band_um=(float(1e4 / nu.max()), float(1e4 / nu.min())), missed_bands={})
+    ref = lblrtm_reference()
+    if ref is not None:
+        kind = np.asarray(ref["kind"]).astype(str)
+        h = np.concatenate([ref["h1"], ref["h2"][kind == "air"]]).astype(float)
+        path = (kind == "horizontal") | (kind == "air")
+        down = kind == "down"
+        from .validation import evaluate_lblrtm
+        res = evaluate_lblrtm(ref)
+        out.update(
+            reference="LBLRTM", altitude_km=(float(h.min()), float(h.max())),
+            horizontal_km=(float(ref["rng"][path].min()), float(ref["rng"][path].max())),
+            depression_deg=(float(ref["dep"][down].min()), float(ref["dep"][down].max())),
+            n_paths=int(len(kind)), missed_bands={k: (b["rms"], b["target"]) for k, b in res["bands"].items()
+                                                  if not b["meets_target"]})
+        return out
     v = np.load(DATA_DIR / "lowtran_validation.npz")
     it, h1, dep, rng = v["itype"], v["h1"].astype(float), v["dep"].astype(float), v["rng"].astype(float)
     slant = it != 1
-    return dict(
-        band_um=(float(1e4 / nu.max()), float(1e4 / nu.min())),
-        altitude_km=(float(h1.min()), float(h1.max())),
-        horizontal_km=(float(rng[~slant].min()), float(rng[~slant].max())),
-        depression_deg=(float(dep[slant].min()), float(dep[slant].max())),
-        n_paths=int(it.size),
-    )
+    out.update(reference="LOWTRAN7", altitude_km=(float(h1.min()), float(h1.max())),
+               horizontal_km=(float(rng[~slant].min()), float(rng[~slant].max())),
+               depression_deg=(float(dep[slant].min()), float(dep[slant].max())), n_paths=int(it.size))
+    return out
+
+
+def lblrtm_reference():
+    from .validation import load_lblrtm_reference
+    return load_lblrtm_reference()
 
 
 def _depressions(cfg: Config) -> tuple[float, float]:
@@ -80,7 +105,7 @@ def check(cfg: Config) -> list[dict]:
     h = cfg.platform.altitude_agl_m / 1000.0
     if not a_lo <= h <= a_hi:
         amber(["platform.altitude_agl_m"], "atmosphere.py (path amounts)",
-              f"Held-out LOWTRAN7 validation covers sensor altitudes {a_lo:g}–{a_hi:g} km "
+              f"Held-out {env['reference']} validation covers sensor altitudes {a_lo:g}–{a_hi:g} km "
               f"({env['n_paths']} paths); {h:g} km is outside it.")
 
     d_lo, d_hi = env["depression_deg"]
@@ -95,6 +120,22 @@ def check(cfg: Config) -> list[dict]:
         amber(keys, "atmosphere.py (path amounts)",
               f"Slant paths are validated for depression angles {d_lo:g}–{d_hi:g}°; the shortest range looks down "
               f"at {dep_near:.1f}°.")
+
+    r_lo, r_hi = env["horizontal_km"]
+    from .engine import default_ranges
+    r_max = float(np.max(default_ranges(cfg)))
+    if env["reference"] == "LBLRTM" and r_max > r_hi:   # the LOWTRAN7 set stopped at 20 km; not flagged against it
+        amber(["platform.ranges.stop_km"], "atmosphere.py (path amounts)",
+              f"Held-out {env['reference']} paths reach {r_hi:g} km; the range sweep goes to {r_max:g} km, "
+              "so the longest ranges are extrapolated.")
+
+    for band, (rms, target) in env["missed_bands"].items():
+        lam_lo, lam_hi = _BAND_LIMITS[band]
+        if b.lambda_min_um < lam_hi and b.lambda_max_um > lam_lo:
+            amber(["band.lambda_min_um", "band.lambda_max_um"], "atmosphere.py (MolecularBandModel)",
+                  f"Against {env['reference']} the band model misses its target in {band}: rms {rms:.3f} "
+                  f"(target {target:.2f}); transmittance there is less trustworthy than elsewhere.")
+            break
 
     if cfg.optics.wfe_rms_waves_at_band_center > WFE_LIMIT_WAVES:
         amber(["optics.wfe_rms_waves_at_band_center"], "optics.py (mtf_wfe)",

@@ -295,7 +295,7 @@ relative size only; unit toggles (K/°C, km/nmi, W/photons), the A/B split view 
 web-app section of the prompt are not built (not in the Phase 3 list); no explicit "explain" for the validity
 chip's red state beyond the existing refusal on the control.
 
-## Phase 4 plan: atmosphere refit against LBLRTM (written 2026-12-11; steps 0-2 done, step 4 machinery done)
+## Phase 4 plan: atmosphere refit against LBLRTM (written 2026-12-11; steps 0-2 done, step 4 machinery and step 5 wiring done; refit pending)
 
 **Deviation from the prompt (decided with the user).** The prompt trains and validates against LOWTRAN7.
 LOWTRAN7 is itself a 20 cm⁻¹ band model, so fitting to it caps accuracy at its own. Phase 4 uses
@@ -379,6 +379,22 @@ unchanged). Tests build references by hand (the shipped model plus a known offse
 to 1e-12. Decision recorded: the held-out reference file is intended to ship with the package, with the AER
 notice in `THIRD_PARTY.md`; it is derived band-mean transmittance, not line data. Confirm against the licence
 text before the first commit of that file.
+
+**Step 5 result (wiring, data-driven; nothing flips until the refit and reference file exist).**
+`validity.envelope()` takes altitude, path-length and depression bounds from `lblrtm_validation.npz` when
+installed (LOWTRAN7 file otherwise), adds a notice when the range sweep passes the longest validated path
+(only against LBLRTM; the LOWTRAN7 set stopped at 20 km), and a notice naming any band that missed its
+Phase 4 target when the configured band overlaps it. The confidence tag in `explain.py` names the reference,
+fills its numbers from `evaluate_lblrtm`, and lists missed bands. `engine.grid_bounds` now clamps to the
+band model's own range (`atmosphere.band_model_range`), not literals, so a model fitted to 0.9 um extends the
+spectral grid by itself; with the shipped model the grid and all golden results are unchanged. Provenance
+already hashes every `data/*.npz`, so the new file is covered. SWIR stays disabled in `bands.py` and the
+config still refuses lambda_min below 1.9 um: that gate belongs to Phase 5 (it needs the SWIR validation in
+`docs/VALIDATION.md` plus solar and reflectance work). Strings that still say "LOWTRAN7" (config.BAND_VALID,
+module docstrings, the report heading) change with the refit commit, not before, because today they are true.
+Found while generating data: an air-to-air chord from the ground to 2 km at 200 km dips below the surface
+and LBLRTM stops (FSCGEO); the engine's own geometry does not check that. Such cases are removed from the
+sets (chord must clear the ground by 50 m) and the generator records any case LBLRTM refuses as skipped.
 
 **Steps, each with its own check.**
 

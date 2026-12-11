@@ -16,10 +16,10 @@ from functools import lru_cache
 # --------------------------------------------------------------------------- confidence tags
 CONFIDENCE = {
     "transmittance": dict(
-        label="Transmittance: compared with LOWTRAN7",
+        label="Transmittance: compared with {reference}",
         level="checked",
-        text=("Molecular transmittance is a band model fitted to LOWTRAN7 and compared with {n_cases} held-out "
-              "LOWTRAN7 paths (geometries not used in the fit): band-mean rms error {mwir_rms:.3f} in 3–5 µm and "
+        text=("Molecular transmittance is a band model fitted to {fit_reference} and compared with {n_cases} "
+              "held-out {reference} paths (geometries not used in the fit): band-mean rms error {mwir_rms:.3f} in 3–5 µm and "
               "{lwir_rms:.3f} in 8–12 µm, worst path {worst:.3f}. Aerosol, fog, rain and cloud extinction, path "
               "radiance and solar scattering are not part of that comparison."),
     ),
@@ -61,14 +61,26 @@ CONFIDENCE = {
 
 @lru_cache(maxsize=1)
 def validation_summary() -> dict:
-    """Numbers from :func:`irsense.validation.run_validation` (about a second; cached)."""
-    from .validation import run_validation
+    """Numbers from the held-out comparison (about a second; cached).
+
+    LBLRTM when its reference file is installed (the model is then fitted to LBLRTM), else the Phase 0
+    LOWTRAN7 comparison. ``missed`` lists bands whose rms is above the Phase 4 target (LBLRTM only).
+    """
+    from .validation import evaluate_lblrtm, load_lblrtm_reference, run_validation
+    ref = load_lblrtm_reference()
+    if ref is not None:
+        v = evaluate_lblrtm(ref)
+        b = v["bands"]
+        return dict(reference="LBLRTM", fit_reference="LBLRTM", n_cases=v["n_cases"], rms_per_bin=v["rms_per_bin"],
+                    bands=b, mwir_rms=b["MWIR 3-5 um"]["rms"], lwir_rms=b["LWIR 8-12 um"]["rms"],
+                    worst=max(x["max_abs"] for x in b.values()),
+                    missed=[k for k, x in b.items() if not x["meets_target"]])
     v = run_validation()
     b = v["bands"]
-    return dict(n_cases=v["n_cases"], rms_per_bin=v["rms_per_bin"],
+    return dict(reference="LOWTRAN7", fit_reference="LOWTRAN7", n_cases=v["n_cases"], rms_per_bin=v["rms_per_bin"],
                 bands={k: dict(rms=x["rms"], max_abs=x["max_abs"], bias=x["bias"]) for k, x in b.items()},
                 mwir_rms=b["MWIR 3-5 um"]["rms"], lwir_rms=b["LWIR 8-12 um"]["rms"],
-                worst=max(x["max_abs"] for x in b.values()))
+                worst=max(x["max_abs"] for x in b.values()), missed=[])
 
 
 def confidence() -> dict:
@@ -76,7 +88,9 @@ def confidence() -> dict:
     v = validation_summary()
     out = {}
     for k, t in CONFIDENCE.items():
-        out[k] = dict(t, text=t["text"].format(**v))
+        out[k] = dict(t, label=t["label"].format(**v), text=t["text"].format(**v))
+        if k == "transmittance" and v["missed"]:
+            out[k]["text"] += " Bands that miss their target: " + ", ".join(v["missed"]) + "."
     return out
 
 

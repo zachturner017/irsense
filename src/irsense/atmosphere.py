@@ -250,6 +250,12 @@ def _band_params():
     return {k: d[k] for k in d.files}
 
 
+def band_model_range() -> tuple[float, float]:
+    """Wavenumber range [cm^-1] covered by the shipped band model (bin centres)."""
+    nu = _band_params()["nu"]
+    return float(nu.min()), float(nu.max())
+
+
 class MolecularBandModel:
     """LOWTRAN7-trained molecular transmittance on the 20 cm^-1 LOWTRAN grid."""
 

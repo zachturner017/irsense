@@ -29,6 +29,7 @@ from irsense import validation  # noqa: E402
 
 MODEL_NAMES = list(atm.MODEL_IDS)
 MAX_PATH_KM = 200.0
+MIN_CLEARANCE_KM = 0.05    # an air-to-air chord must stay this far above the ground
 SEED_PERTURBED = 20261211
 SEED_LONG = 20261212
 
@@ -62,8 +63,9 @@ def feasible(c) -> bool:
         if c["kind"] == "air":
             if c["h1"] == c["h2"] or c["rng"] < abs(c["h1"] - c["h2"]) * 1.0001:
                 return False
-            atm.depression_for_range(c["h1"], c["h2"], c["rng"])
-            return True
+            g = validation.case_geometry("air", c["h1"], c["h2"], c["dep"], c["rng"])
+            # the chord must clear the ground (LBLRTM stops with FSCGEO otherwise)
+            return bool(g.z_km.min() >= MIN_CLEARANCE_KM)
     except (ValueError, FloatingPointError):
         return False
     return False

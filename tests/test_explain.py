@@ -66,3 +66,23 @@ def test_confidence_numbers_come_from_the_validation_run():
     assert f"{v['bands']['LWIR 8-12 um']['rms']:.3f}" in c
     assert str(v["n_cases"]) in c
     assert "{" not in c
+
+
+def test_confidence_tag_names_the_lblrtm_reference_and_missed_bands_when_installed(monkeypatch, fake_ref):
+    from irsense import explain, validation
+    monkeypatch.setattr(validation, "load_lblrtm_reference", lambda *a, **k: fake_ref(rms_offset_swir=0.05))
+    explain.validation_summary.cache_clear()
+    try:
+        t = explain.confidence()["transmittance"]
+        assert "LBLRTM" in t["label"] and "LBLRTM" in t["text"] and "LOWTRAN7" not in t["text"]
+        assert "MWIR window 3.7-4.2 um" in t["text"] and "miss their target" in t["text"]
+    finally:
+        monkeypatch.undo()
+        explain.validation_summary.cache_clear()
+
+
+def test_confidence_tag_falls_back_to_lowtran7_without_the_file():
+    from irsense import explain
+    explain.validation_summary.cache_clear()
+    t = explain.confidence()["transmittance"]
+    assert "LOWTRAN7" in t["label"] and "miss their target" not in t["text"]
