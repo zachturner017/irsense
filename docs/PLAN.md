@@ -36,7 +36,7 @@ Things the code does that the plan must respect:
 |---|---|---|
 | Physics | `irsense` (numpy, scipy) | stays the only implementation; no server imports (Pyodide-friendly) |
 | Server | FastAPI + uvicorn, package `irsense_server` | separate top-level package so `irsense` never imports it; `irsense serve` imports it lazily |
-| Frontend (Phase 2) | TypeScript, React, Vite → `dist/` | uPlot + canvas heatmap, KaTeX bundled; no CDN |
+| Frontend (Phase 2) | TypeScript, React, Vite → `web/dist/` (committed) | uPlot charts, SVG budget bars, canvas image; system fonts; KaTeX arrives with the Phase 3 explanations; no CDN |
 | Tests | pytest; Playwright (Phase 2) | Chromium is pre-installed in the dev container |
 
 ## Module map
@@ -48,10 +48,16 @@ src/irsense/
   engine.py      the four cached stages, Engine.evaluate(cfg, ranges, fidelity, cancel), headline metrics
   performance.py Scenario facade (same attributes and methods as before) built on engine stages
   provenance.py  model version, data-file hashes, config hash
+  bands.py       MWIR / LWIR band presets (illustrative detector-family values); SWIR listed, disabled
   (physics modules unchanged in their equations; hot loops made cheaper)
 src/irsense_server/
   app.py         FastAPI app: /api/schema, /api/presets, /api/evaluate, WS /api/stream, /api/sweep, /api/export
   jobs.py        background sweep jobs with progress and a concurrency cap
+web/
+  src/           api.ts (types, latest-wins WebSocket client with flow control), schema.ts (key paths,
+                 defaults, URL diff), Controls.tsx (rail generated from the schema), plots/*, App.tsx
+  e2e/           Playwright suite (network to other hosts blocked)
+  dist/          built frontend, served by irsense serve
 tests/
   test_physics.py (19 original) · test_golden.py · test_cache.py · test_latency.py · test_schema.py · test_api.py
 ```
@@ -102,6 +108,12 @@ scalars. Same equations; agreement with the golden files is the check.
   supersede/cancel and validation errors (`test_api.py`).
 * Hand-computable limits for new physics (thermal-detector time-constant MTF = 1/√2 at
   ν = 1/(2π v τ); FOV = 2 atan(N p / 2f)).
+* Single-range detail: budget SNR equals the sweep's SNR at a grid range; charge, contrast and noise
+  budgets close; per-µm spectra conserve the band integral; diurnal crossovers bracket a sign change.
+* Browser (`web/e2e`, Playwright, Chromium): every request to a non-local host is aborted and fails
+  the test; page errors fail the test. Covers load, conditional controls, invalid entry, URL round
+  trip, pin overlay, band switch, band-edge drag, click-to-pick range, exports and YAML load, presets,
+  and measures edit → plots-on-screen latency.
 
 ## Deviations from the prompt (with reasons)
 
@@ -121,12 +133,23 @@ scalars. Same equations; agreement with the golden files is the check.
 5. **`thermal_time_constant_ms`** is wired, not deleted: for thermal detectors with a non-zero
    line-of-sight rate it adds the single-pole exponential-smear MTF (Holst). For photon detectors and
    for zero LOS rate it has no effect, which keeps the golden results unchanged.
+6. **Scope: cooled photon imagers only (owner, 2026-12-11).** The web app models photon detectors:
+   `detector.kind` is not a control and is forced to `photon`, thermal-detector controls are hidden,
+   and the microbolometer preset is not offered. The engine keeps the thermal-detector code so the
+   CLI and golden tests are unchanged. The Imaging|IRST switch is not shown; IRST stays Phase 6.
+7. **Plot 1 is two stacked charts, not one dual-axis chart.** Pd and SNR share the range axis and a
+   synchronised crosshair; two y-scales on one chart are easy to misread.
+8. **Plot 4 shows temperatures and ΔT (target − background) over the day**, the driver of thermal
+   contrast, rather than band radiance contrast per hour, which would re-run the atmosphere stage at
+   every hour. The panel says so.
+9. **The explanation drawer is Phase 3.** Each panel carries one or two sentences on how to read it.
+10. **Swagger UI stays disabled** (it loads from a CDN); `/api/openapi.json` remains. Not vendored.
 
 ## Task list
 
 - [x] Phase 0: read code, golden snapshots, profile, this plan
 - [x] Phase 1: staged caches, vectorised sensor stage, schema export, API, dead fields wired → report (below)
-- [ ] Phase 2: web MVP
+- [x] Phase 2: web MVP (photon imager) → results below
 - [ ] Phase 3: teaching layer
 - [ ] Phase 4: atmosphere refit → report
 - [ ] Phase 5: SWIR
@@ -179,11 +202,67 @@ Found while doing this, not yet acted on:
   install has no `configs/`; packaging the presets is deferred to Phase 7 (owner agreed).
 * `irsense init` also reads `configs/` relative to the source tree (pre-existing).
 
+## Phase 2 results (2026-12-11)
+
+Delivered: the browser app in `web/` (controls generated from the schema, plots 1–7, preview then
+full fidelity over one WebSocket, URL state, pin and overlay, MWIR/LWIR switch, CSV/YAML/PNG export,
+YAML load, offline build in `web/dist/`), `POST /api/import/yaml`, `detail` and diurnal data in
+`/api/evaluate` and the stream, and `THIRD_PARTY.md`.
+
+Gate: the Playwright suite is green with every non-local request blocked (10 tests);
+211 Python tests pass.
+
+Measured latency, edit → updated plots painted in Chromium, default config (24 ranges full,
+13 preview), median of 6 edits per row, caches warm from earlier edits, server and browser on the
+same 4-vCPU container (2026-12-11):
+
+| Edit (budget) | Key | Preview on screen | Full on screen (max) |
+|---|---|---|---|
+| Sensor (100 ms) | aperture | 120 ms | 252 ms (398) |
+| Detection (100 ms) | Pfa | 120 ms | 256 ms (284) |
+| Weather (400 ms) | relative humidity | 145 ms | 333 ms (414) |
+| Geometry (400 ms) | sensor altitude | 229 ms | 429 ms (510) |
+| Time of day (400 ms) | local hour | 162 ms | 376 ms (401) |
+| Target (100 ms) | target length | 180 ms | 319 ms (477) |
+| Material (2 s) | target material | 144 ms | 328 ms (413) |
+
+Drag: 40 slider steps in 1.4 s showed 9 preview updates during the drag; the full result was on
+screen 0.52 s after the last step. Updating all nine charts, the budget bars and the image after a
+result arrives took at most 11–26 ms per run (React render plus uPlot `setData`): at or just over one
+60 Hz frame. Runs on this
+container vary by about ±30 %.
+
+Against the budgets: sensor and detection edits miss 100 ms end to end. They reach the screen in
+about 120 ms, of which about 50–80 ms is stage 4 and 25–40 ms is the single-range detail (spectra,
+budget, MTF, ensquared energy, image). The Phase 1 table was measured when this container was
+faster: the Phase 1 commit and the current code, run side by side now with `tests/test_latency.py`,
+both take 53–99 ms for sensor previews and 100–170 ms for full runs. So the engine did not regress;
+the machine is slower. The weather, geometry and thermal budgets are met.
+
+Found and fixed while measuring:
+
+* A preview's detail and diurnal plots ran the full-fidelity thermal spin-up. `compute()` now
+  resolves stages 1–2 once at the requested fidelity and shares them (test added).
+* With latest-wins alone, a continuous drag showed no previews: each edit cancelled the one before.
+  The client now keeps one request awaiting its first reply and holds the newest edit until then.
+* The diurnal curves are cached on their inputs (changing the hour only moves the marker).
+
+Not done in Phase 2: the explanation drawer (Phase 3); a heatmap plot (not needed by plots 1–7);
+CSV upload of material spectra (the API still refuses server file paths); SWIR (Phase 5).
+
+Decisions needed:
+
+* Sensor-edit budget: accept about 120 ms end to end on this hardware, or spend effort to get under
+  100 ms. Options: a cheaper drag-preview grid (every fourth range); caching the ensquared-energy
+  and MTF panels on their own inputs; sending detail only with the full pass.
+* Vendor Swagger UI, or keep only `/api/openapi.json`.
+
 ## Risks
 
 | Risk | Mitigation |
 |---|---|
-| A transitive dependency adds runtime network access | `requirements-lock.txt` pins the full set; telemetry-exporter guard test; Phase 2 Playwright run with the network blocked |
+| A transitive dependency adds runtime network access | `requirements-lock.txt` pins the full set; telemetry-exporter guard test; Playwright suite blocks and fails on any non-local request; CSP `default-src 'self'` |
+| Committed `web/dist/` drifts from `web/src/` | rebuild with `npm run build` in the same commit as any frontend change; the e2e suite runs against `dist/` |
 | Faster SEB solver drifts from golden values | Same equations; golden test at 1e-6; keep the old solver reachable for a direct comparison test |
 | Latency tests flaky on shared CI | best-of-3 timing, 2× margin, warm-up run first |
 | Unbounded memory in caches | fixed LRU sizes per stage (stage 3 entries ~14 KB each) |

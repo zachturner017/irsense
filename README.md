@@ -13,14 +13,47 @@ irsense schema                                                   # control schem
 pytest                                                           # physics, golden-result, cache, latency, schema and API tests
 ```
 
-## Web app (in development)
+## Web app (MVP: cooled photon imagers)
 
-The engine evaluates in cached stages (`engine.py`) so a control change recomputes only what it
-affects, and a FastAPI server exposes it. The browser UI arrives in Phase 2; see `docs/PLAN.md`.
+An interactive explorer for cooled MWIR/LWIR photon-detector imagers. Every simulation input is a
+control in the left rail, generated from the config schema; the seven plots update as you drag. The
+Python engine is the only physics implementation: the browser only draws what the server returns.
+The engine evaluates in cached stages (`engine.py`), so a control change recomputes only what it
+affects. Each edit is answered first at preview fidelity (every second range, shortened thermal
+spin-up if needed) and then at full fidelity.
 
 ```
 pip install -e '.[web,dev]'          # or, pinned: pip install -r requirements-lock.txt && pip install --no-deps -e .
 irsense serve                        # http://127.0.0.1:8000  (binds to this machine only)
+```
+
+The built frontend is committed in `web/dist/`, so no Node.js is needed to run it. It works fully
+offline: no CDN, web fonts, analytics or remote assets, and a Content-Security-Policy that allows
+only the serving host.
+
+| Plot | What it shows |
+|---|---|
+| 1 Pd and SNR vs range | Pd and peak-pixel SNR (two stacked charts, shared range axis); the threshold; detection ranges at Pd 0.5 and 0.9 |
+| 2 Radiometric budget | at the chosen range: charge in the well by source, target contrast with and without the atmosphere, noise terms (electrons) |
+| 3 Spectra | target, background and path radiance, transmittance and system response; drag the shaded band's edges to change the filter |
+| 4 Contrast vs local time | target and background temperatures over a day and their difference; thermal crossovers marked; click to set the hour |
+| 5 MTF and ensquared energy | MTF components and the band-weighted system MTF; ensquared energy vs square size |
+| 6 Noise budget vs range | each noise term and the total; the dominant term labelled per range interval |
+| 7 Synthetic image | one noisy frame of the target at the chosen range, with a noise-seed control |
+
+Top bar: preset (illustrative examples), band switch (MWIR and LWIR set illustrative detector-family
+values; SWIR is shown disabled until the band model covers it), pin a reference (dashed overlay on
+plots 1, 4, 5 and 6), share link, export (results CSV, YAML save and load). Each plot has PNG and
+CSV buttons. The URL holds the config as a diff from the defaults, plus the chosen range and seed.
+
+Frontend development (Node 20.19+ or 22.12+, as Vite 8 requires):
+
+```
+cd web
+npm ci
+npm run dev          # Vite dev server on :5173, proxies /api to irsense serve on :8000
+npm run build        # type-check and rebuild web/dist (commit the result)
+npm run e2e          # Playwright suite against irsense serve, network to other hosts blocked
 ```
 
 | Endpoint | Purpose |
@@ -31,6 +64,10 @@ irsense serve                        # http://127.0.0.1:8000  (binds to this mac
 | `WS /api/stream` | send `{id, config}`; receive a preview result then the full one; a newer request cancels an older one |
 | `POST /api/sweep`, `GET`/`DELETE /api/sweep/{id}` | one-parameter sweep as a background job with progress (max 2 at once) |
 | `GET`/`POST /api/export/{csv,yaml}` | results as CSV, config as YAML |
+| `POST /api/import/yaml` | YAML text → validated config (scenarios dropped) |
+
+`/api/evaluate` and the WebSocket also accept `detail: {range_km, seed}` and then return the
+single-range data for plots 2, 3, 5 and 7 plus the 24-hour curves for plot 4.
 
 `config` may be partial: keys left out take their defaults. The API applies the same validation as
 the CLI and refuses `scene.materials` (server file paths) and `scenarios`. The OpenAPI description
