@@ -281,3 +281,43 @@ test("presets: photon presets only, labelled illustrative", async ({ page }) => 
   await waitFull(page, n);
   expect(page.url()).toContain("#c=");
 });
+
+test("every plot has an explainer drawer with equations, inputs and confidence tags", async ({ page }) => {
+  await ready(page);
+  for (const id of ["pd", "budget", "spectra", "diurnal", "mtf", "noise", "image"]) {
+    await expect(page.getByTestId(`confidence-${id}`).locator(".conf-chip").first()).toBeVisible();
+    await page.getByTestId(`explain-${id}`).click();
+    const d = page.getByTestId("drawer");
+    await expect(d.locator(".katex-display").first()).toBeVisible();
+    await expect(d.locator(".katex-error")).toHaveCount(0);
+    await expect(d.locator(".keys li").first()).toBeVisible();
+  }
+  // the transmittance tag carries the LOWTRAN7 comparison numbers from the server, not typed in the page
+  await expect(page.getByTestId("confidence-pd")).toContainText("compared with LOWTRAN7");
+  // an input link jumps to its control in the rail
+  await page.getByTestId("explain-mtf").click();
+  await page.getByTestId("drawer").getByRole("button", { name: "Jitter" }).click();
+  await expect(page.locator('.control[data-key="optics.jitter_urad_rms"]')).toHaveClass(/flash/);
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("drawer")).toHaveCount(0);
+});
+
+test("validity: amber badge outside the validated envelope, red blocks out-of-limit input", async ({ page }) => {
+  await ready(page);
+  await expect(page.getByTestId("validity")).toContainText("In validated range");
+  const n = await nRenders(page);
+  const box = numBox(page, "optics.wfe_rms_waves_at_band_center");
+  await box.fill("0.25");
+  await box.press("Enter");
+  await waitFull(page, n);
+  await expect(page.getByTestId("validity")).toContainText("1 outside validated range");
+  await expect(page.locator('.control[data-key="optics.wfe_rms_waves_at_band_center"] [data-testid=amber-badge]')).toBeVisible();
+  await page.getByTestId("validity").click();
+  await expect(page.getByTestId("drawer")).toContainText("mtf_wfe");
+  // a value past the schema limit is refused in the control (red) and never sent
+  const m = await nRenders(page);
+  await box.fill("5");
+  await expect(box).toHaveAttribute("aria-invalid", "true");
+  await page.waitForTimeout(600);
+  expect(await nRenders(page)).toBe(m);
+});

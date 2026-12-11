@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { downloadExport, fetchPresets, fetchSchema, importYaml, Stream } from "./api";
-import type { BandPreset, Cfg, DetailReq, Json, Payload, Preset, Schema } from "./api";
+import { downloadExport, fetchExplain, fetchPresets, fetchSchema, importYaml, Stream } from "./api";
+import type { BandPreset, Cfg, DetailReq, ExplainData, Json, Notice, Payload, Preset, Schema } from "./api";
 import { Controls } from "./Controls";
+import { Drawer, type DrawerView, ExplainContext } from "./Explain";
 import { fmt, fmtKm } from "./format";
 import { DiurnalPlot, ImagePlot, MtfPlot, SpectraPlot } from "./plots/DetailPlots";
 import { crossingText, NoisePlot, PdPlot } from "./plots/RangePlots";
@@ -75,6 +76,13 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
   const [pinned, setPinned] = useState<Pinned | null>(null);
   const [presetId, setPresetId] = useState("");
   const themeKey = useThemeKey();
+  const [explain, setExplain] = useState<ExplainData | null>(null);
+  const [view, setView] = useState<DrawerView>(null);
+  useEffect(() => {
+    // the confidence tags need the LOWTRAN7 comparison (about a second, once per server); never blocks the plots
+    fetchExplain().then(setExplain).catch(() => setExplain(null));
+  }, []);
+  const explainCtx = useMemo(() => ({ data: explain, view, open: setView }), [explain, view]);
   const stream = useRef<Stream | null>(null);
   const lastRecv = useRef<{ id: number; fidelity: string; recv_ms: number; at: number } | null>(null);
 
@@ -131,6 +139,12 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
     setPresetId("");
   }, []);
 
+  const notices: Notice[] = useMemo(() => payload?.validity ?? [], [payload]);
+  const noticeByKey = useMemo(() => {
+    const m: Record<string, Notice[]> = {};
+    for (const n of notices) for (const k of n.keys) (m[k] ??= []).push(n);
+    return m;
+  }, [notices]);
   const res = payload?.result;
   const detail = payload?.detail;
   const detailRange = detail?.range_km ?? detailReq.range_km ?? 0;
@@ -179,7 +193,8 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
   const run = (p: Promise<void>) => p.catch((e: Error) => setError(e.message));
 
   return (
-    <div className="app">
+    <ExplainContext.Provider value={explainCtx}>
+    <div className={view ? "app with-drawer" : "app"}>
       <header className="topbar">
         <h1>irsense</h1>
         <label className="preset">
@@ -243,6 +258,24 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
             e.currentTarget.value = "";
           }}
         />
+        <button
+          type="button"
+          className={notices.length ? "validity amber" : "validity ok"}
+          data-testid="validity"
+          aria-pressed={view?.kind === "validity"}
+          title={notices.length ? notices.map((n) => n.reason).join("\n") : "All inputs are inside the fitted and checked envelope"}
+          onClick={() => setView(view?.kind === "validity" ? null : { kind: "validity" })}
+        >
+          {notices.length ? (
+            <>
+              <span aria-hidden>⚠</span> {notices.length} outside validated range
+            </>
+          ) : (
+            <>
+              <span aria-hidden>✓</span> In validated range
+            </>
+          )}
+        </button>
         <span className={`status ${conn}`} data-testid="status" data-fidelity={fidelity} role="status">
           <span className="dot" aria-hidden />
           {conn !== "open" ? conn : fidelity ? `${fidelity} · ${fmt(latency[fidelity as "preview" | "full"] ?? null, 3)} ms` : "waiting"}
@@ -256,7 +289,7 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
           </button>
         </div>
       )}
-      <Controls schema={schema} cfg={cfg} onChange={onChange} defaults={defaults} />
+      <Controls schema={schema} cfg={cfg} onChange={onChange} defaults={defaults} notices={noticeByKey} />
       <main className="plots">
         {!res ? (
           <p className="empty">Computing…</p>
@@ -306,7 +339,9 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
           </>
         )}
       </main>
+      <Drawer schema={schema} cfg={cfg} notices={notices} />
     </div>
+    </ExplainContext.Provider>
   );
 }
 

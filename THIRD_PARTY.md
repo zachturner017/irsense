@@ -11,8 +11,13 @@ loaded from a CDN; the page makes no request to any host but the server it came 
 | react-dom | 19.3.1 | MIT, © Meta Platforms, Inc. and affiliates | https://github.com/facebook/react |
 | scheduler (dependency of react-dom) | 0.28.0 | MIT, © Meta Platforms, Inc. and affiliates | https://github.com/facebook/react |
 | uPlot (JS and `uPlot.min.css`) | 1.6.32 | MIT, © 2022 Leon Sorokin | https://github.com/leeoniya/uPlot |
+| KaTeX (JS, `katex.min.css` and its woff2 math fonts) | 0.19.1 | MIT, © 2013-2020 Khan Academy and other contributors | https://github.com/KaTeX/KaTeX |
 
-No fonts, icons or images are bundled: the UI uses the operating system's fonts.
+KaTeX renders the equations in the "How this is computed" drawer. It is a separate chunk
+(`tex-*.js`, `tex-*.css`) loaded the first time a drawer opens. Its 20 math fonts (`KaTeX_*.woff2`)
+are served from `web/dist/assets/` and covered by the KaTeX licence (the package's `LICENSE` file
+names no separate font licence). The build keeps only the woff2 copies (`web/vite.config.ts`). The
+UI text uses the operating system's fonts; no other fonts, icons or images are bundled.
 
 ## Frontend build and test tools (not shipped)
 

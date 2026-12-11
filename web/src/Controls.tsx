@@ -2,7 +2,7 @@
 // one key.  Sliders span the typical range (widened to include the current value); the number box
 // accepts any value inside the hard limits.
 import { memo, useEffect, useId, useState } from "react";
-import type { Cfg, Control, Json, Schema } from "./api";
+import type { Cfg, Control, Json, Notice, Schema } from "./api";
 import { fmt } from "./format";
 import { getPath, isVisible } from "./schema";
 
@@ -152,7 +152,7 @@ function CloudLayers({ c, value, onChange }: { c: Control; value: Json; onChange
   );
 }
 
-const ControlRow = memo(function ControlRow({ c, value, onChange }: { c: Control; value: Json | undefined; onChange: OnChange }) {
+const ControlRow = memo(function ControlRow({ c, value, onChange, notices }: { c: Control; value: Json | undefined; onChange: OnChange; notices?: Notice[] }) {
   const id = useId();
   const changed = JSON.stringify(value) !== JSON.stringify(c.default);
   const set = (v: Json) => onChange(c.key, v);
@@ -248,6 +248,11 @@ const ControlRow = memo(function ControlRow({ c, value, onChange }: { c: Control
           {c.label}
         </label>
         {c.unit && <span className="unit">{c.unit}</span>}
+        {notices && (
+          <span className="amber-badge" title={notices.map((n) => `${n.module}: ${n.reason}`).join("\n")} data-testid="amber-badge">
+            <span aria-hidden>⚠</span> outside validated range
+          </span>
+        )}
         {changed && (
           <button type="button" className="reset" title={`Reset to default (${JSON.stringify(c.default)})`} aria-label={`Reset ${c.label}`} onClick={() => set(c.default)}>
             ↺
@@ -266,11 +271,16 @@ const ControlRow = memo(function ControlRow({ c, value, onChange }: { c: Control
         )}
         {c.valid && <span className="valid"> {c.valid}</span>}
       </div>
+      {notices?.map((n, i) => (
+        <div className="amber-note" key={i}>
+          {n.reason} <span className="hint">({n.module})</span>
+        </div>
+      ))}
     </div>
   );
 });
 
-export function Controls({ schema, cfg, onChange, defaults }: { schema: Schema; cfg: Cfg; onChange: OnChange; defaults: Cfg }) {
+export function Controls({ schema, cfg, onChange, defaults, notices }: { schema: Schema; cfg: Cfg; onChange: OnChange; defaults: Cfg; notices?: Record<string, Notice[]> }) {
   const [filter, setFilter] = useState("");
   const f = filter.trim().toLowerCase();
   return (
@@ -287,9 +297,14 @@ export function Controls({ schema, cfg, onChange, defaults }: { schema: Schema; 
             <summary>
               {g.label}
               {nChanged > 0 && <span className="badge" title="changed from default">{nChanged}</span>}
+              {cs.some((c) => notices?.[c.key]) && (
+                <span className="amber-dot" title="An input in this group is outside the validated range" aria-label="outside validated range">
+                  ⚠
+                </span>
+              )}
             </summary>
             {cs.map((c) => (
-              <ControlRow key={c.key} c={c} value={getPath(cfg, c.key)} onChange={onChange} />
+              <ControlRow key={c.key} c={c} value={getPath(cfg, c.key)} onChange={onChange} notices={notices?.[c.key]} />
             ))}
           </details>
         );

@@ -1,6 +1,7 @@
 // A plot panel: title, short reading note, PNG and CSV export of what it shows.
 import { useRef, type ReactNode } from "react";
 import { saveBlob } from "../api";
+import { ConfidenceChips, ExplainButton } from "../Explain";
 import { cssVar } from "../format";
 
 export interface PanelProps {
@@ -19,6 +20,7 @@ export function Panel({ id, title, note, csv, children, footer }: PanelProps) {
       <header>
         <h2 id={`h-${id}`}>{title}</h2>
         <span className="actions">
+          <ExplainButton id={id} />
           <button type="button" className="small" onClick={() => void panelPng(ref.current, title).then((b) => b && saveBlob(b, `irsense_${id}.png`))}>
             PNG
           </button>
@@ -32,6 +34,7 @@ export function Panel({ id, title, note, csv, children, footer }: PanelProps) {
       {note && <p className="note">{note}</p>}
       <div className="panel-body">{children}</div>
       {footer && <div className="panel-footer">{footer}</div>}
+      <ConfidenceChips id={id} />
     </section>
   );
 }

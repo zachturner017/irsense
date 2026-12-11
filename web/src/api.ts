@@ -137,9 +137,17 @@ export interface Provenance {
   [k: string]: Json;
 }
 
+export interface Notice {
+  level: "amber" | "red";
+  keys: string[];
+  module: string;
+  reason: string;
+}
+
 export interface Payload {
   result: Result;
   provenance: Provenance;
+  validity: Notice[];
   detail?: Detail;
   diurnal?: Diurnal;
 }
@@ -157,6 +165,29 @@ async function getJson<T>(url: string): Promise<T> {
 
 export const fetchSchema = () => getJson<Schema>("api/schema");
 export const fetchPresets = () => getJson<{ presets: Preset[]; band_presets: Record<string, BandPreset> }>("api/presets");
+
+export interface Equation {
+  tex: string;
+  note: string;
+}
+export interface Explainer {
+  title: string;
+  summary: string;
+  equations: Equation[];
+  keys: string[];
+  functions: string[];
+  confidence: string[];
+}
+export interface ConfidenceTag {
+  label: string;
+  level: "checked" | "unchecked";
+  text: string;
+}
+export interface ExplainData {
+  plots: Record<string, Explainer>;
+  confidence: Record<string, ConfidenceTag>;
+}
+export const fetchExplain = () => getJson<ExplainData>("api/explain");
 
 /** POST a config and download the reply as a file. */
 export async function downloadExport(kind: "csv" | "yaml", config: Cfg): Promise<void> {

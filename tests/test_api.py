@@ -206,3 +206,14 @@ def test_import_yaml(client):
     assert client.post("/api/import/yaml", content=b"- just\n- a list\n").status_code == 422
     assert client.post("/api/import/yaml", content=b"site: {local_hour: 99}\n").status_code == 422
     assert client.post("/api/import/yaml", content=b"a: [unclosed\n").status_code == 422
+
+
+def test_explain_and_validity(client):
+    e = client.get("/api/explain").json()
+    assert set(e["plots"]) == {"pd", "budget", "spectra", "diurnal", "mtf", "noise", "image"}
+    assert e["validation"]["n_cases"] > 100 and "{" not in e["confidence"]["transmittance"]["text"]
+    ok = client.post("/api/evaluate", json={"config": SMALL, "ranges_km": [5.0]}).json()
+    assert ok["validity"] == []
+    wfe = {**SMALL, "optics": {"wfe_rms_waves_at_band_center": 0.3}}
+    notes = client.post("/api/evaluate", json={"config": wfe, "ranges_km": [5.0]}).json()["validity"]
+    assert notes and notes[0]["keys"] == ["optics.wfe_rms_waves_at_band_center"] and notes[0]["level"] == "amber"
