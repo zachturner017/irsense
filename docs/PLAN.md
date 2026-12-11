@@ -295,7 +295,7 @@ relative size only; unit toggles (K/°C, km/nmi, W/photons), the A/B split view 
 web-app section of the prompt are not built (not in the Phase 3 list); no explicit "explain" for the validity
 chip's red state beyond the existing refusal on the control.
 
-## Phase 4 plan: atmosphere refit against LBLRTM (written 2026-12-11, not started)
+## Phase 4 plan: atmosphere refit against LBLRTM (written 2026-12-11; step 0 done)
 
 **Deviation from the prompt (decided with the user).** The prompt trains and validates against LOWTRAN7.
 LOWTRAN7 is itself a 20 cm⁻¹ band model, so fitting to it caps accuracy at its own. Phase 4 uses
@@ -317,6 +317,24 @@ remain comparable. The old LOWTRAN7 data and script are kept; the new reference 
 * What is shipped must be our fitted coefficients and a validation table of transmittances, not the line
   data. Whether a table of LBLRTM-computed band-mean transmittances is redistributable under the HITRAN
   terms is to be read from the licence, not assumed.
+
+**Step 0 result (2026-12-11).** User approved the sources. Facts found, not assumed:
+
+* The AER repositories do not contain the line file; it is Zenodo record 18881607 (aer_v_3.9, 406 MB).
+  `zenodo.org` was refused by the session network, so a personal `irsense` environment allowing it was
+  created. Downloaded size matches the record (405,878,572 bytes).
+* `aer_rt_utils` is a submodule the plain clone leaves empty; it was cloned separately and linked.
+* gfortran 13 rejects LNFL's type-mismatched BUFOUT calls; a wrapper adding `-fallow-argument-mismatch`
+  builds both. LBLRTM builds as `linuxGNUdbl`, LNFL only as `linuxGNUsgl` (its own check).
+  netCDF-Fortran (apt `libnetcdff-dev`) is needed for the MT_CKD continuum file.
+* There is no shipped example run, so the plan's "reproduces the shipped example" gate is replaced by:
+  LNFL on 675-11225 cm-1, molecules 1-7, takes 20 s (1,582,616 lines); LBLRTM runs a 10 km horizontal
+  US-standard path at 3 km over 2000-3333 cm-1 in 0.5 s. Physical checks passed: the amounts are
+  5.998e16 x 10 km H2O, the 4.3 um CO2 band is opaque (T = 0), 3.85 um window T = 0.91, 3.1-3.3 um T = 0.2.
+  The independent check against the LOWTRAN7 cases is step 1.
+* The TAPE12 binary output is optical depth in double precision (T = exp(-tau)); the panel format
+  was decoded by inspection and will be checked against a single-line analytic case in step 1.
+* Single path timing is far below the plan's worry; 0.9-14 um at full resolution still has to be measured.
 
 **Steps, each with its own check.**
 

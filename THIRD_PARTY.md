@@ -54,3 +54,19 @@ Test-only: pytest (MIT), httpx and httpcore (BSD-3-Clause).
 parameters this project fitted to LOWTRAN7 (US Air Force Geophysics Laboratory) transmittance, and
 held-out LOWTRAN7 paths used by `irsense validate`. `scripts/build_lowtran_data.py` regenerates them;
 the README's model table lists the sources.
+
+## Reference-model tools (Phase 4; not shipped, not vendored)
+
+Used only offline by `scripts/` to compute reference transmittances. None of their source, line data or
+binary output is committed; only fitted coefficients and summary numbers are.
+
+| Tool / data | Version (commit) | Licence |
+|---|---|---|
+| LBLRTM (AER) | v12.17 (48d7836); includes MT_CKD 4.3 water-vapour continuum module | AER licence: scientific and research use; redistribution allowed with the notice and acknowledgement; no incorporation into proprietary or commercial products offered for sale without AER's written consent |
+| LNFL (AER) | v3.2 (e79c278) | same AER licence |
+| AER line file | v3.9 (Zenodo record 18881607; HITRAN parameters with AER modifications) | same AER licence; HITRAN is the upstream source |
+| aer_rt_utils (AER, Fortran utility sources used for the build) | cloned at build time; hash recorded per run in `docs/VALIDATION.md` | AER licence |
+
+Redistribution consequence: the repository ships fitted band-model coefficients, not line data. Whether the
+held-out transmittance table may be committed is a question for the licence reading recorded in
+`docs/VALIDATION.md` before it is done; until then `irsense validate` against LBLRTM needs a local run.
