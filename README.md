@@ -23,7 +23,7 @@ affects. Each edit is answered first at preview fidelity (every second range, sh
 spin-up if needed) and then at full fidelity.
 
 ```
-pip install -e '.[web,dev]'          # or, pinned: pip install -r requirements-lock.txt && pip install --no-deps -e .
+pip install -e '.[web,dev]'          # or, pinned: pip install -r requirements-lock.txt && pip install --no-deps -e '.[web]'
 irsense serve                        # http://127.0.0.1:8000  (binds to this machine only)
 ```
 
@@ -147,3 +147,41 @@ spectral emissivity: add `scene.materials: {name: {csv: file.csv, albedo:…, k:
 * TTP is the simplified single-integral form with a user-supplied V50 (**the default is a placeholder**; use your program's task and calibration).
 * Solar spectrum is a 5772 K blackbody (≈1.5 % band error in MWIR vs measured); emissivity tables are representative literature values, not measured spectra.
 * Sub-pixel/mixed-pixel clutter statistics and false-alarm rate from structured clutter are not modelled (Gaussian noise only).
+
+## Deploying on Render
+
+The app is a single Python web service (the API, the WebSocket at `/api/stream` and the built frontend in `web/dist/`).
+
+| Setting | Value |
+|---|---|
+| Runtime | Python |
+| Branch | `main` (auto-deploy on commit) |
+| Build command | `pip install -r requirements-lock.txt && pip install --no-deps -e ".[web]"` |
+| Start command | `irsense serve --host 0.0.0.0 --port $PORT` |
+| Environment variable | `PYTHON_VERSION=3.13.1` (must match the lockfile and `.github/workflows/ci.yml`) |
+
+Set `PYTHON_VERSION` explicitly: without it Render uses its newest default Python (3.14 at the time of writing),
+which is not the version the lockfile was tested on. No secrets are needed. After a deploy, check
+`https://<service>.onrender.com/api/health`. On the free plan the service sleeps when idle, so the first request
+after a pause is slow.
+
+## Dependency management
+
+- `pyproject.toml` declares loose lower bounds for the engine and the exact pins for the `web` and `dev` extras.
+- `requirements-lock.txt` is the full pinned set that Render and CI install. It was generated and tested on
+  **Python 3.13, Linux x86_64**; numpy 2.5, scipy 1.18 and contourpy 1.4 need Python 3.12 or newer, so use 3.13 for the lock.
+- Every pin must be a version that exists on PyPI with a Linux x86_64 wheel. Never paste `pip freeze` output from a
+  machine with locally built or patched packages (that is how a nonexistent `pillow==13.0.0.post1` once got in and broke Render).
+
+To change a dependency:
+
+```
+python3.13 -m venv .venv && . .venv/bin/activate
+pip install --only-binary=:all: -r requirements-lock.txt     # start from the current lock
+pip install --only-binary=:all: <package>==<new version>      # change one thing
+pip check && python -m pytest
+pip freeze --exclude-editable                                  # copy into requirements-lock.txt (keep the header)
+```
+
+Then keep the `web`/`dev` extras in `pyproject.toml` in step, and push: CI installs the lockfile on a clean Ubuntu runner
+with `--only-binary=:all:` and runs the tests, so a bad pin fails there before it reaches Render.
