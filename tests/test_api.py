@@ -285,3 +285,19 @@ def test_sensitivity_job(client):
     assert all(c["points"] for c in s["result"]["curves"])
     assert client.post("/api/sensitivity", json={"config": SMALL, "keys": ["name"]}).status_code == 422
     assert client.post("/api/sensitivity", json={"config": SMALL, "keys": []}).status_code == 422
+
+
+def test_two_concurrent_streams_are_independent(client):
+    """The A/B view opens one stream per configuration; each must answer only for its own requests."""
+    a_cfg = SMALL
+    b_cfg = {**SMALL, "optics": {"aperture_diameter_m": 0.01}}
+    with client.websocket_connect("/api/stream") as wa, client.websocket_connect("/api/stream") as wb:
+        wa.send_json({"id": "a", "config": a_cfg, "fidelities": ["full"]})
+        wb.send_json({"id": "b", "config": b_cfg, "fidelities": ["full"]})
+        ma, mb = wa.receive_json(), wb.receive_json()
+        assert (ma["type"], ma["id"]) == ("result", "a") and (mb["type"], mb["id"]) == ("result", "b")
+        # same config on both sides gives identical results; different configs do not
+        wb.send_json({"id": "b2", "config": a_cfg, "fidelities": ["full"]})
+        mb2 = wb.receive_json()
+        assert mb2["result"]["data"]["pd"] == ma["result"]["data"]["pd"]
+        assert mb["result"]["data"]["pd"] != ma["result"]["data"]["pd"]

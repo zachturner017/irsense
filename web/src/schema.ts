@@ -95,6 +95,8 @@ function b64urlDecode(s: string): string {
 
 export interface UrlState {
   diff: Cfg;
+  /** A/B comparison: B's difference from the defaults (absent when A/B is off). */
+  b?: Cfg | null;
   range_km: number | null;
   seed: number;
 }
@@ -102,6 +104,7 @@ export interface UrlState {
 export function encodeHash(st: UrlState): string {
   const p = new URLSearchParams();
   if (Object.keys(st.diff).length) p.set("c", b64urlEncode(JSON.stringify(st.diff)));
+  if (st.b) p.set("b", b64urlEncode(JSON.stringify(st.b)));
   if (st.range_km !== null) p.set("r", String(+st.range_km.toPrecision(5)));
   if (st.seed !== 1) p.set("s", String(st.seed));
   const s = p.toString();
@@ -121,12 +124,24 @@ export function decodeHash(hash: string): UrlState | { error: string } {
   } catch (e) {
     return { error: `link config could not be read (${(e as Error).message})` };
   }
+  let b: Cfg | null = null;
+  try {
+    const bv = p.get("b");
+    if (bv) {
+      const parsed = JSON.parse(b64urlDecode(bv)) as Json;
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("not an object");
+      b = parsed as Cfg;
+    }
+  } catch (e) {
+    return { error: `link config B could not be read (${(e as Error).message})` };
+  }
   const r = p.get("r");
   const s = p.get("s");
   const rv = r === null ? null : Number(r);
   const sv = s === null ? 1 : Math.trunc(Number(s));
   return {
     diff: d,
+    b,
     range_km: rv !== null && Number.isFinite(rv) && rv > 0 ? rv : null,
     seed: Number.isFinite(sv) && sv >= 0 ? sv : 1,
   };

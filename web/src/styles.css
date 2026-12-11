@@ -228,3 +228,11 @@ svg.bar .neg { fill: var(--series-2); }
 .spark.stale { opacity: 0.4; }
 .numeric { flex-wrap: wrap; }
 .numeric .spark { flex-basis: 100%; flex-direction: row; align-items: center; gap: 8px; }
+
+/* A/B comparison */
+.ab { background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 8px 14px; margin-bottom: 12px; }
+.ab table { border-collapse: collapse; font-size: 13px; }
+.ab th, .ab td { padding: 2px 14px 2px 0; text-align: left; font-weight: 400; }
+.ab thead th { color: var(--text-secondary); font-size: 12px; }
+.ab thead th.editing { color: var(--text-primary); font-weight: 600; }
+.ab .hint { margin: 6px 0 0; }

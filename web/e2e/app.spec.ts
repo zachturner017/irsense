@@ -394,3 +394,45 @@ test("sensitivity sparklines appear beside controls after a pause and follow the
   await page.getByTestId("sens-toggle").uncheck();
   await expect(page.getByTestId("spark")).toHaveCount(0);
 });
+
+// ---------------------------------------------------------------------------------- A/B comparison
+test("A/B compare: B starts equal to A, editing B changes only B, legends name the other side, the link restores both", async ({ page }) => {
+  await ready(page);
+  await page.getByTestId("ab-toggle").click();
+  await expect(page.getByTestId("ab-summary")).toBeVisible();
+  // identical at first
+  await expect(page.getByTestId("ab-diff")).toContainText("identical", { timeout: 30_000 });
+  await expect.poll(async () => page.getByTestId("ab-d-range_pd90").innerText(), { timeout: 30_000 }).not.toBe("…");
+  const a0 = await page.getByTestId("ab-a-range_pd90").innerText();
+  // edit B (default selection after enabling): halve the aperture, which must shorten B's range only
+  await numBox(page, "optics.aperture_diameter_m").fill("0.01");
+  await expect(page.getByTestId("ab-diff")).toContainText("differs from A", { timeout: 30_000 });
+  await expect.poll(async () => page.getByTestId("ab-b-range_pd90").innerText(), { timeout: 30_000 }).not.toBe(a0);
+  expect(await page.getByTestId("ab-a-range_pd90").innerText()).toBe(a0);
+  // the plot being edited is B; its legend names A as the dashed overlay
+  await expect(page.locator("#panel-pd .u-legend").first()).toContainText("Pd (A)");
+  // switching to edit A shows A's value in the box and B as the overlay
+  await page.getByTestId("edit-A").click();
+  await expect(numBox(page, "optics.aperture_diameter_m")).not.toHaveValue("0.05");
+  await expect(page.locator("#panel-pd .u-legend").first()).toContainText("Pd (B)");
+  // the share link carries both configurations
+  const url = page.url();
+  expect(url).toContain("b=");
+  const p2 = await page.context().newPage();
+  await ready(p2, url);
+  await expect(p2.getByTestId("ab-summary")).toBeVisible();
+  await expect(p2.getByTestId("ab-diff")).toContainText("differs from A", { timeout: 30_000 });
+  await p2.close();
+  // turning it off closes the second stream and removes B from the link
+  await page.getByTestId("ab-toggle").click();
+  await expect(page.getByTestId("ab-summary")).toHaveCount(0);
+  expect(page.url()).not.toContain("b=");
+});
+
+test("A/B compare: pin is disabled while comparing and the old pin overlay still works without it", async ({ page }) => {
+  await ready(page);
+  await page.getByTestId("ab-toggle").click();
+  await expect(page.getByRole("button", { name: "Pin reference" })).toBeDisabled();
+  await page.getByTestId("ab-toggle").click();
+  await expect(page.getByRole("button", { name: "Pin reference" })).toBeEnabled();
+});

@@ -95,6 +95,7 @@ npm run e2e          # Playwright suite against irsense serve, network to other 
 
 The WebSocket also takes `attribute_from` (a config) and `ensemble` (member count, 2–32) and then sends
 `attribution` and `ensemble` messages after the full result, once you have paused.
+The A/B compare view opens a second stream for configuration B (no ensemble or attribution); the two streams are independent and the share link carries B as `b=`.
 
 `/api/evaluate` and the WebSocket also accept `detail: {range_km, seed}` and then return the
 single-range data for plots 2, 3, 5 and 7 plus the 24-hour curves for plot 4.

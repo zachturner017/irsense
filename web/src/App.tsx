@@ -15,9 +15,12 @@ import { decodeHash, defaultsFrom, diff, encodeHash, getPath, merge, sanitize, s
 interface Pinned {
   payload: Payload;
   label: string;
+  /** true when this is the other side of an A/B comparison, not a pinned snapshot */
+  ab?: boolean;
 }
 
 interface Hook {
+  streamB?: Stream;
   stream?: Stream;
   /** One entry per result shown: request→receipt (recv_ms), receipt→all charts updated (work_ms), paint time t. */
   renders: { id: number; fidelity: string; t: number; recv_ms: number; work_ms: number }[];
@@ -68,10 +71,21 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
   const defaults = useMemo(() => setPath(defaultsFrom(schema), "detector.kind", "photon"), [schema]);
   const initial = useMemo(() => {
     const h = decodeHash(location.hash);
-    if ("error" in h) return { cfg: defaults, detail: { range_km: null, seed: 1 } as DetailReq, error: h.error };
-    return { cfg: sanitize(schema, merge(defaults, h.diff), defaults), detail: { range_km: h.range_km, seed: h.seed }, error: null };
+    if ("error" in h) return { cfg: defaults, cfgB: null as Cfg | null, detail: { range_km: null, seed: 1 } as DetailReq, error: h.error };
+    return {
+      cfg: sanitize(schema, merge(defaults, h.diff), defaults),
+      cfgB: h.b ? sanitize(schema, merge(defaults, h.b), defaults) : null,
+      detail: { range_km: h.range_km, seed: h.seed },
+      error: null,
+    };
   }, [schema, defaults]);
   const [cfg, setCfg] = useState<Cfg>(initial.cfg);
+  // A/B comparison: a second live configuration streamed on its own socket; `editing` says which one the controls change
+  const [cfgB, setCfgB] = useState<Cfg | null>(initial.cfgB);
+  const [editing, setEditing] = useState<"A" | "B">(initial.cfgB ? "B" : "A");
+  const [payloadB, setPayloadB] = useState<Payload | null>(null);
+  const streamB = useRef<Stream | null>(null);
+  const ab = cfgB !== null;
   const [detailReq, setDetailReq] = useState<DetailReq>(initial.detail);
   const [payload, setPayload] = useState<Payload | null>(null);
   const [fidelity, setFidelity] = useState("");
@@ -158,6 +172,22 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
     window.__irsense.state = () => ({ cfg, payload, detail: detailReq });
   });
 
+  useEffect(() => {
+    if (!ab) {
+      streamB.current?.close();
+      streamB.current = null;
+      setPayloadB(null);
+      return;
+    }
+    if (streamB.current) return;
+    streamB.current = new Stream({ onResult: (p) => setPayloadB(p), onError: (d) => setError(`B: ${d}`), onStatus: () => undefined });
+    window.__irsense.streamB = streamB.current;
+  }, [ab]);
+  useEffect(() => () => streamB.current?.close(), []);
+  useEffect(() => {
+    if (cfgB && streamB.current) streamB.current.request(cfgB, detailReq);
+  }, [cfgB, detailReq, ab]);
+
   // every change: request preview then full (the server cancels superseded work) and update the URL
   useEffect(() => {
     // ask for the change since the result on screen, split by stage, unless only the detail range or seed moved
@@ -168,54 +198,80 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
       if (from) attrFrom.current.set(id, { from, to: cfg });
       for (const m of [sentCfg.current, attrFrom.current]) for (const k of m.keys()) if (k < id - 50) m.delete(k);
     }
-    const h = encodeHash({ diff: diff(schema, cfg, defaults), range_km: detailReq.range_km, seed: detailReq.seed });
-    history.replaceState(null, "", h || location.pathname + location.search);
   }, [cfg, detailReq, schema, defaults, uncertainty]);
+  useEffect(() => {
+    const h = encodeHash({ diff: diff(schema, cfg, defaults), b: cfgB ? diff(schema, cfgB, defaults) : null, range_km: detailReq.range_km, seed: detailReq.seed });
+    history.replaceState(null, "", h || location.pathname + location.search);
+  }, [cfg, cfgB, detailReq, schema, defaults]);
 
   useEffect(() => {
     const f = () => {
       const h = decodeHash(location.hash);
       if ("error" in h) return setError(h.error);
       setCfg(sanitize(schema, merge(defaults, h.diff), defaults));
+      setCfgB(h.b ? sanitize(schema, merge(defaults, h.b), defaults) : null);
+      setEditing(h.b ? "B" : "A");
       setDetailReq({ range_km: h.range_km, seed: h.seed });
     };
     window.addEventListener("hashchange", f);
     return () => window.removeEventListener("hashchange", f);
   }, [schema, defaults]);
 
-  const onChange = useCallback((key: string, value: Json) => {
-    guidedPending.current = null;
-    setCfg((c) => setPath(c, key, value));
-    setPresetId("");
-  }, []);
+  const onChange = useCallback(
+    (key: string, value: Json) => {
+      guidedPending.current = null;
+      if (ab && editing === "B") setCfgB((c) => (c ? setPath(c, key, value) : c));
+      else setCfg((c) => setPath(c, key, value));
+      setPresetId("");
+    },
+    [ab, editing],
+  );
+  const toggleAB = () => {
+    if (ab) {
+      setCfgB(null);
+      setEditing("A");
+    } else {
+      setPinned(null);
+      setGuide(null);
+      setCfgB(cfg);
+      setEditing("B");
+    }
+  };
+  const editingB = ab && editing === "B";
+  const cfgNow = editingB ? cfgB! : cfg;
 
-  const notices: Notice[] = useMemo(() => payload?.validity ?? [], [payload]);
+  const shown = editingB ? payloadB ?? payload : payload;           // the edited configuration's result
+  const other = ab ? (editingB ? payload : payloadB) : null;          // the other one, drawn dashed
+  const otherName = editingB ? "A" : "B";
+  const overlay: Pinned | null = ab ? (other ? { payload: other, label: otherName, ab: true } : null) : pinned;
+  const notices: Notice[] = useMemo(() => shown?.validity ?? [], [shown]);
   const noticeByKey = useMemo(() => {
     const m: Record<string, Notice[]> = {};
     for (const n of notices) for (const k of n.keys) (m[k] ??= []).push(n);
     return m;
   }, [notices]);
-  const ens = uncertainty && ensemble && ensemble.id === payloadId ? ensemble.e : null;
-  const res = payload?.result;
-  const detail = payload?.detail;
+  const ens = !editingB && uncertainty && ensemble && ensemble.id === payloadId ? ensemble.e : null;
+  const res = shown?.result;
+  const detail = shown?.detail;
   const detailRange = detail?.range_km ?? detailReq.range_km ?? 0;
-  const band: [number, number] = [Number(getPath(cfg, "band.lambda_min_um")), Number(getPath(cfg, "band.lambda_max_um"))];
+  const band: [number, number] = [Number(getPath(cfgNow, "band.lambda_min_um")), Number(getPath(cfgNow, "band.lambda_max_um"))];
   const bandCtl = schema.controls.find((c) => c.key === "band.lambda_min_um");
   const bandLimits: [number, number] = [bandCtl?.min ?? 1.9, schema.controls.find((c) => c.key === "band.lambda_max_um")?.max ?? 14];
 
+  const setActive = (f: (c: Cfg) => Cfg) => (editingB ? setCfgB((c) => (c ? f(c) : c)) : setCfg(f));
   const applyBand = (name: string) => {
     const b = bands[name];
     if (!b?.enabled) return;
-    setCfg((c) => sanitize(schema, merge(c, b.overrides), defaults));
+    setActive((c) => sanitize(schema, merge(c, b.overrides), defaults));
     setPresetId("");
   };
   const applyPreset = (id: string) => {
     setPresetId(id);
     if (id === "") return;
-    if (id === "__defaults") setCfg(defaults);
+    if (id === "__defaults") setActive(() => defaults);
     else {
       const p = presets.find((x) => x.id === id);
-      if (p) setCfg(sanitize(schema, p.config, defaults));
+      if (p) setActive(() => sanitize(schema, p.config, defaults));
     }
     setDetailReq((d) => ({ ...d, range_km: null }));
   };
@@ -232,6 +288,8 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
     const sc = guidedList.find((g) => g.id === id);
     if (!sc) return setGuide(null);
     setPinned(null);
+    setCfgB(null);
+    setEditing("A");
     setView(null);
     setGuide({ id, step: 0, seen: {}, reveal: false });
     applyStep(sc, 0, true);
@@ -250,7 +308,7 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
     if (f.size > 1_000_000) return setError("YAML file is over 1 MB");
     try {
       const c = await importYaml(await f.text());
-      setCfg(sanitize(schema, c, defaults));
+      setActive(() => sanitize(schema, c, defaults));
       setPresetId("");
       const thermal = (c.detector as Cfg | undefined)?.kind === "thermal";
       setNotice(`Loaded ${f.name}.${thermal ? " This app models photon detectors only, so detector kind was set to photon." : ""}`);
@@ -294,9 +352,27 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
             </button>
           ))}
         </div>
-        <button type="button" onClick={() => (pinned ? setPinned(null) : payload && setPinned({ payload, label: String(getPath(cfg, "name")) }))} disabled={!payload} aria-pressed={!!pinned}>
+        <button type="button" onClick={() => (pinned ? setPinned(null) : payload && setPinned({ payload, label: String(getPath(cfg, "name")) }))} disabled={!payload || ab} aria-pressed={!!pinned}>
           {pinned ? "Unpin reference" : "Pin reference"}
         </button>
+        <button
+          type="button"
+          aria-pressed={ab}
+          data-testid="ab-toggle"
+          title="Compare two configurations: B starts as a copy of A. The controls edit the one selected; the other is drawn dashed."
+          onClick={toggleAB}
+        >
+          A/B compare
+        </button>
+        {ab && (
+          <div className="segmented" role="group" aria-label="Editing">
+            {(["A", "B"] as const).map((k) => (
+              <button key={k} type="button" aria-pressed={editing === k} data-testid={`edit-${k}`} onClick={() => setEditing(k)}>
+                Edit {k}
+              </button>
+            ))}
+          </div>
+        )}
         <button
           type="button"
           aria-pressed={uncertainty}
@@ -324,10 +400,10 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
         <details className="menu" ref={menuRef}>
           <summary>Export</summary>
           <div className="menu-items" onClick={() => menuRef.current?.removeAttribute("open")}>
-            <button type="button" onClick={() => void run(downloadExport("csv", cfg))}>
+            <button type="button" onClick={() => void run(downloadExport("csv", cfgNow))}>
               Results CSV (full fidelity)
             </button>
-            <button type="button" onClick={() => void run(downloadExport("yaml", cfg))}>
+            <button type="button" onClick={() => void run(downloadExport("yaml", cfgNow))}>
               Save config (YAML)
             </button>
             <button type="button" onClick={() => fileRef.current?.click()}>
@@ -379,17 +455,18 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
           </button>
         </div>
       )}
-      <Controls schema={schema} cfg={cfg} onChange={onChange} defaults={defaults} notices={noticeByKey} sens={sensOn ? sens : undefined} />
+      <Controls schema={schema} cfg={cfgNow} onChange={onChange} defaults={defaults} notices={noticeByKey} sens={sensOn && !editingB ? sens : undefined} />
       <main className="plots">
         {!res ? (
           <p className="empty">Computing…</p>
         ) : (
           <>
-            <Headline payload={payload!} pinned={pinned} ensemble={ens} pending={uncertainty && !ens} />
-            {change && <WhatChanged change={change} onClose={() => setChange(null)} />}
+            {ab && cfgB && <ABSummary a={payload} b={payloadB} diffLabels={changedLabels(cfg, cfgB)} editing={editing} />}
+            <Headline payload={shown!} pinned={overlay} ensemble={ens} pending={!editingB && uncertainty && !ens} />
+            {change && !ab && <WhatChanged change={change} onClose={() => setChange(null)} />}
             <div className="grid">
-              <PdPlot payload={payload!} ensemble={ens} pinned={pinned?.payload ?? null} cfg={cfg} detailRange={detailRange} onPickRange={(km) => setDetailReq((d) => ({ ...d, range_km: km }))} themeKey={themeKey} />
-              <NoisePlot payload={payload!} pinned={pinned?.payload ?? null} cfg={cfg} detailRange={detailRange} onPickRange={(km) => setDetailReq((d) => ({ ...d, range_km: km }))} themeKey={themeKey} />
+              <PdPlot payload={shown!} ensemble={ens} pinned={overlay?.payload ?? null} pinName={ab ? otherName : undefined} cfg={cfgNow} detailRange={detailRange} onPickRange={(km) => setDetailReq((d) => ({ ...d, range_km: km }))} themeKey={themeKey} />
+              <NoisePlot payload={shown!} pinned={overlay?.payload ?? null} pinName={ab ? otherName : undefined} cfg={cfgNow} detailRange={detailRange} onPickRange={(km) => setDetailReq((d) => ({ ...d, range_km: km }))} themeKey={themeKey} />
             </div>
             <div className="detail-bar">
               <h2>At one range</h2>
@@ -419,19 +496,19 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
             <div className="grid">
               <WaterfallPlot detail={detail} threshold={res.meta.threshold_sigma} />
               <SpectraPlot detail={detail} band={band} limits={bandLimits} onBand={(edge, um) => onChange(edge === 0 ? "band.lambda_min_um" : "band.lambda_max_um", um)} themeKey={themeKey} />
-              <DiurnalPlot diurnal={payload!.diurnal} pinned={pinned?.payload ?? null} onHour={(h) => onChange("site.local_hour", h)} themeKey={themeKey} />
-              <MtfPlot detail={detail} pinned={pinned?.payload ?? null} themeKey={themeKey} />
+              <DiurnalPlot diurnal={shown!.diurnal} pinned={overlay?.payload ?? null} pinName={ab ? otherName : undefined} onHour={(h) => onChange("site.local_hour", h)} themeKey={themeKey} />
+              <MtfPlot detail={detail} pinned={overlay?.payload ?? null} pinName={ab ? otherName : undefined} themeKey={themeKey} />
               <ImagePlot detail={detail} seed={detailReq.seed} onSeed={(s) => setDetailReq((d) => ({ ...d, seed: s }))} />
             </div>
             <footer className="prov">
-              irsense {payload!.provenance.model_version} · config {payload!.provenance.config_hash.slice(0, 12)} · {fidelity} fidelity. Presets and band defaults are generic,
+              irsense {shown!.provenance.model_version} · config {shown!.provenance.config_hash.slice(0, 12)} · {fidelity} fidelity. Presets and band defaults are generic,
               illustrative values, not any specific system.
             </footer>
           </>
         )}
       </main>
       {view ? (
-        <Drawer schema={schema} cfg={cfg} notices={notices} />
+        <Drawer schema={schema} cfg={cfgNow} notices={notices} />
       ) : (
         scenario &&
         guide && (
@@ -473,7 +550,7 @@ function Headline({ payload, pinned, ensemble, pending }: { payload: Payload; pi
       b = pinned?.payload.result.headline[k];
     if (!b || a.value_km === null || b.value_km === null || a.status !== "within" || b.status !== "within") return null;
     const d = a.value_km - b.value_km;
-    return <span className="delta">{`${d >= 0 ? "+" : "−"}${fmt(Math.abs(d), 3)} km vs pinned`}</span>;
+    return <span className="delta">{`${d >= 0 ? "+" : "−"}${fmt(Math.abs(d), 3)} km vs ${pinned.ab ? pinned.label : "pinned"}`}</span>;
   };
   return (
     <div className="headline" aria-label="Headline results">
@@ -509,7 +586,50 @@ function Headline({ payload, pinned, ensemble, pending }: { payload: Payload; pi
         <dt>NETD (lab)</dt>
         <dd>{fmt(f.NETD_mK, 3)} mK</dd>
       </dl>
-      {pinned && <span className="pin-label">Dashed lines: pinned reference “{pinned.label}”.</span>}
+      {pinned?.ab && <span className="pin-label">Solid: {pinned.label === "A" ? "B" : "A"} (editing). Dashed: {pinned.label}.</span>}
+      {pinned && !pinned.ab && <span className="pin-label">Dashed lines: pinned reference “{pinned.label}”.</span>}
     </div>
+  );
+}
+
+
+function ABSummary({ a, b, diffLabels, editing }: { a: Payload | null; b: Payload | null; diffLabels: string[]; editing: "A" | "B" }) {
+  const cell = (p: Payload | null, k: "range_pd90" | "range_pd50") => {
+    const h = p?.result.headline[k];
+    if (!p || !h) return "…";
+    return h.status === "within" ? fmtKm(h.value_km) : crossingText(h, p.result);
+  };
+  const diffKm = (k: "range_pd90" | "range_pd50") => {
+    const x = a?.result.headline[k], y = b?.result.headline[k];
+    if (!x || !y || x.value_km === null || y.value_km === null || x.status !== "within" || y.status !== "within") return "–";
+    const d = y.value_km - x.value_km;
+    return `${d >= 0 ? "+" : "−"}${fmt(Math.abs(d), 3)} km`;
+  };
+  return (
+    <section className="ab" data-testid="ab-summary" aria-label="A/B comparison">
+      <table>
+        <thead>
+          <tr>
+            <th />
+            <th className={editing === "A" ? "editing" : ""}>A</th>
+            <th className={editing === "B" ? "editing" : ""}>B</th>
+            <th>B − A</th>
+          </tr>
+        </thead>
+        <tbody>
+          {(["range_pd90", "range_pd50"] as const).map((k) => (
+            <tr key={k}>
+              <th scope="row">{k === "range_pd90" ? "Range at Pd 0.9" : "Range at Pd 0.5"}</th>
+              <td data-testid={`ab-a-${k}`}>{cell(a, k)}</td>
+              <td data-testid={`ab-b-${k}`}>{cell(b, k)}</td>
+              <td data-testid={`ab-d-${k}`}>{diffKm(k)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="hint" data-testid="ab-diff">
+        {diffLabels.length ? `B differs from A in: ${diffLabels.join(", ")}.` : "A and B are identical: edit the other one to see what a change does."} Uncertainty, what-changed and sensitivity apply to A.
+      </p>
+    </section>
   );
 }

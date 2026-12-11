@@ -155,7 +155,7 @@ export function SpectraPlot({ detail, band, limits, onBand, themeKey }: SpectraP
 }
 
 // ------------------------------------------------------------------------------------- plot 4
-export function DiurnalPlot({ diurnal, pinned, onHour, themeKey }: { diurnal: Diurnal | undefined; pinned: Payload | null; onHour: (h: number) => void; themeKey: string }) {
+export function DiurnalPlot({ diurnal, pinned, pinName = "pinned", onHour, themeKey }: { diurnal: Diurnal | undefined; pinned: Payload | null; pinName?: string; onHour: (h: number) => void; themeKey: string }) {
   const d = diurnal;
   const pd = pinned?.diurnal;
   const st = useRef(d);
@@ -224,7 +224,7 @@ export function DiurnalPlot({ diurnal, pinned, onHour, themeKey }: { diurnal: Di
     series: [
       { label: "local hour", value: (_u, v) => hhmm(v) },
       { label: "ΔT", stroke: series(0), width: 2, value: (_u, v) => fmt(v, 3) },
-      ...(pd ? [{ label: "ΔT (pinned)", stroke: series(1), width: 2, dash: DASH[1], value: (_u: uPlot, v: number) => fmt(v, 3) }] : []),
+      ...(pd ? [{ label: `ΔT (${pinName})`, stroke: series(1), width: 2, dash: DASH[1], value: (_u: uPlot, v: number) => fmt(v, 3) }] : []),
     ],
     hooks: {
       init: [click],
@@ -256,7 +256,7 @@ export function DiurnalPlot({ diurnal, pinned, onHour, themeKey }: { diurnal: Di
       }
     >
       <Chart signature={`dT|${themeKey}`} build={buildT} data={tData} height={170} ariaLabel="Target, background and air temperature over a day" redrawKey={d?.hour} />
-      <Chart signature={`dd|${themeKey}|${!!pd}`} build={buildD} data={dData} height={170} ariaLabel="Target minus background temperature over a day" redrawKey={d?.hour} />
+      <Chart signature={`dd|${themeKey}|${!!pd}|${pinName}`} build={buildD} data={dData} height={170} ariaLabel="Target minus background temperature over a day" redrawKey={d?.hour} />
     </Panel>
   );
 }
@@ -276,7 +276,7 @@ const MTF_KEYS: [string, string][] = [
   ["pixel", "pixel aperture"],
 ];
 
-export function MtfPlot({ detail, pinned, themeKey }: { detail: Detail | undefined; pinned: Payload | null; themeKey: string }) {
+export function MtfPlot({ detail, pinned, pinName = "pinned", themeKey }: { detail: Detail | undefined; pinned: Payload | null; pinName?: string; themeKey: string }) {
   const m = detail?.mtf;
   const e = detail?.ensquared;
   const pm = pinned?.detail?.mtf;
@@ -305,7 +305,7 @@ export function MtfPlot({ detail, pinned, themeKey }: { detail: Detail | undefin
         { label: "ξ (cyc/mrad)", value: (_u, v) => fmt(v, 3) },
         ...MTF_KEYS.map(([, label], i) => ({ label, stroke: series(i), width: 1.5, dash: DASH[i % DASH.length], value: (_u: uPlot, v: number) => fmt(v, 3) })),
         { label: "system (polychromatic)", stroke: t.ink, width: 2.5, value: (_u: uPlot, v: number) => fmt(v, 3) },
-        ...(pm ? [{ label: "system (pinned)", stroke: series(7), width: 2, dash: DASH[1], value: (_u: uPlot, v: number) => fmt(v, 3) }] : []),
+        ...(pm ? [{ label: `system (${pinName})`, stroke: series(7), width: 2, dash: DASH[1], value: (_u: uPlot, v: number) => fmt(v, 3) }] : []),
       ],
       hooks: { draw: [(u) => st.current.m && vline(u, st.current.m.nyquist_cyc_mrad, t.ink2, [4, 4], `Nyquist ${fmt(st.current.m.nyquist_cyc_mrad, 3)}`)] },
     };
@@ -321,7 +321,7 @@ export function MtfPlot({ detail, pinned, themeKey }: { detail: Detail | undefin
       series: [
         { label: "width (px)", value: (_u, v) => fmt(v, 3) },
         { label: "ensquared energy", stroke: series(0), width: 2, value: (_u, v) => fmt(v, 3) },
-        ...(pe ? [{ label: "pinned", stroke: series(1), width: 2, dash: DASH[1], value: (_u: uPlot, v: number) => fmt(v, 3) }] : []),
+        ...(pe ? [{ label: pinName, stroke: series(1), width: 2, dash: DASH[1], value: (_u: uPlot, v: number) => fmt(v, 3) }] : []),
       ],
       hooks: { draw: [(u) => st.current.e && vline(u, 1, t.ink2, [4, 4], `1 px: ${fmt(st.current.e.in_one_pixel, 3)}`)] },
     };
@@ -349,8 +349,8 @@ export function MtfPlot({ detail, pinned, themeKey }: { detail: Detail | undefin
         )
       }
     >
-      <Chart signature={`mtf|${themeKey}|${!!pm}`} build={buildM} data={mData} height={230} ariaLabel="Modulation transfer function components" />
-      <Chart signature={`ee|${themeKey}|${!!pe}`} build={buildE} data={eData} height={160} ariaLabel="Ensquared energy versus square width" />
+      <Chart signature={`mtf|${themeKey}|${!!pm}|${pinName}`} build={buildM} data={mData} height={230} ariaLabel="Modulation transfer function components" />
+      <Chart signature={`ee|${themeKey}|${!!pe}|${pinName}`} build={buildE} data={eData} height={160} ariaLabel="Ensquared energy versus square width" />
     </Panel>
   );
 }

@@ -13,6 +13,7 @@ export const SYNC = "range";
 export interface RangeProps {
   payload: Payload;
   pinned: Payload | null;
+  pinName?: string;
   cfg: Cfg;
   detailRange: number;
   onPickRange: (km: number) => void;
@@ -78,7 +79,7 @@ export function logSplits(min: number, max: number): number[] {
 const xAxisExtra = (logX: boolean): Partial<uPlot.Axis> =>
   logX ? { splits: (_u, _i, min, max) => logSplits(min, max), filter: (_u, splits) => splits, values: (_u, vs) => vs.map((v) => fmt(v, 3)) } : {};
 
-export function PdPlot({ payload, pinned, cfg, detailRange, onPickRange, themeKey, ensemble }: RangeProps) {
+export function PdPlot({ payload, pinned, pinName = "pinned", cfg, detailRange, onPickRange, themeKey, ensemble }: RangeProps) {
   const res = payload.result;
   const ens = ensembleFor(res, ensemble);
   const pin = pinned?.result ?? null;
@@ -91,7 +92,7 @@ export function PdPlot({ payload, pinned, cfg, detailRange, onPickRange, themeKe
 
   const pdData = useMemo(() => joined(res, ens ? [res.data.pd, ens.pd_max, ens.pd_min] : [res.data.pd], pin, pin ? [pin.data.pd] : []), [res, pin, ens]);
   const snrData = useMemo(() => joined(res, [effSnr(res, cfg)], pin, pin ? [effSnr(pin, cfg)] : []), [res, pin, cfg]);
-  const sig = `${themeKey}|${logX}|${!!pin}`;
+  const sig = `${themeKey}|${logX}|${!!pin}|${pinName}`;
   const pdSig = `${sig}|${ens ? ens.n : 0}`;
 
   const markers = (u: uPlot) => {
@@ -123,7 +124,7 @@ export function PdPlot({ payload, pinned, cfg, detailRange, onPickRange, themeKe
               { label: "ensemble min", stroke: alpha(series(0), 0.45), width: 1, value: (_u: uPlot, v: number) => fmt(v, 3) },
             ]
           : []),
-        ...(pin ? [{ label: "Pd (pinned)", stroke: series(1), width: 2, dash: DASH[1], value: (_u: uPlot, v: number) => fmt(v, 3) }] : []),
+        ...(pin ? [{ label: `Pd (${pinName})`, stroke: series(1), width: 2, dash: DASH[1], value: (_u: uPlot, v: number) => fmt(v, 3) }] : []),
       ],
       bands: ens ? [{ series: [2, 3], fill: alpha(series(0), 0.16) }] : [],
       hooks: {
@@ -150,7 +151,7 @@ export function PdPlot({ payload, pinned, cfg, detailRange, onPickRange, themeKe
       series: [
         { label: "Slant range (km)", value: (_u, v) => fmt(v, 4) },
         { label: "SNR", stroke: series(0), width: 2, value: (_u, v) => fmt(v, 3) },
-        ...(pin ? [{ label: "SNR (pinned)", stroke: series(1), width: 2, dash: DASH[1], value: (_u: uPlot, v: number) => fmt(v, 3) }] : []),
+        ...(pin ? [{ label: `SNR (${pinName})`, stroke: series(1), width: 2, dash: DASH[1], value: (_u: uPlot, v: number) => fmt(v, 3) }] : []),
       ],
       hooks: {
         init: [(u) => clickToRange(u, (km) => pick.current(km))],
@@ -231,7 +232,7 @@ export function dominantSegments(res: Result): { from: number; to: number; term:
   return segs;
 }
 
-export function NoisePlot({ payload, pinned, cfg, detailRange, onPickRange, themeKey }: RangeProps) {
+export function NoisePlot({ payload, pinned, pinName = "pinned", cfg, detailRange, onPickRange, themeKey }: RangeProps) {
   const res = payload.result;
   const pin = pinned?.result ?? null;
   const logX = getPath(cfg, "platform.ranges.log") === true;
@@ -265,7 +266,7 @@ export function NoisePlot({ payload, pinned, cfg, detailRange, onPickRange, them
         ...NOISE.map(([, name], i) => ({ label: name, stroke: series(i), width: 1.5, dash: DASH[i % DASH.length], points: { show: false }, value: (_u: uPlot, v: number) => fmt(v, 3) })),
         { label: "total noise σ", stroke: t.ink, width: 2.5, points: { show: false }, value: (_u: uPlot, v: number) => fmt(v, 3) },
         { label: "signal |ΔN|", stroke: t.ink2, width: 1.5, dash: [8, 3, 2, 3], points: { show: false }, value: (_u: uPlot, v: number) => fmt(v, 3) },
-        ...(pin ? [{ label: "total σ (pinned)", stroke: series(5), width: 2, dash: DASH[1], points: { show: false }, value: (_u: uPlot, v: number) => fmt(v, 3) }] : []),
+        ...(pin ? [{ label: `total σ (${pinName})`, stroke: series(5), width: 2, dash: DASH[1], points: { show: false }, value: (_u: uPlot, v: number) => fmt(v, 3) }] : []),
       ],
       hooks: {
         init: [(u) => clickToRange(u, (km) => pick.current(km))],
@@ -320,7 +321,7 @@ export function NoisePlot({ payload, pinned, cfg, detailRange, onPickRange, them
         </>
       }
     >
-      <Chart signature={`noise|${themeKey}|${logX}|${!!pin}`} build={build} data={data} height={260} ariaLabel="Noise terms versus slant range" redrawKey={detailRange} />
+      <Chart signature={`noise|${themeKey}|${logX}|${!!pin}|${pinName}`} build={build} data={data} height={260} ariaLabel="Noise terms versus slant range" redrawKey={detailRange} />
     </Panel>
   );
 }
