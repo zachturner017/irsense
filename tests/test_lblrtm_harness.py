@@ -116,3 +116,18 @@ def test_single_co_line_integrates_to_strength_times_column(tmp_path):
     area = np.trapezoid(t_line - t_null, nu)
     expected = 1.0e-19 * (296.0 / 288.15) * N
     assert area == pytest.approx(expected, rel=0.01)       # measured ratio 0.998 (Lorentz wings cut at 25 cm^-1)
+
+
+@needs_lbl
+@pytest.mark.parametrize("model", [0, 5])
+def test_user_profile_reproduces_builtin_atmosphere_and_air_to_air_path(model):
+    """MODEL 0 + the repo's AFGL arrays must agree with LBLRTM's built-in model to < 1e-3 in band T."""
+    d = np.load(Path(__file__).parents[1] / "src/irsense/data/afgl_profiles.npz")
+    prof = dict(z_km=d["alt_km"], p_hpa=d["p_hpa"][model], t_k=d["t_k"][model],
+                h2o_ppmv=d["h2o_ppmv"][model], o3_ppmv=d["o3_ppmv"][model])
+    c = np.arange(2410.0, 2790.0, 20.0)
+    for args in ((1, 3.0, 0.0, 10.0, 0.0), (2, 12.0, 0.0, 60.0, 8.0)):     # horizontal; air-to-air 12 -> 8 km
+        it, h1, dep, rng, h2 = args
+        a, _ = lblio.run_bins(model, it, h1, dep, rng, c, h2=h2)
+        b, _ = lblio.run_bins(model, it, h1, dep, rng, c, h2=h2, profile=prof)
+        assert np.max(np.abs(a - b)) < 1e-3

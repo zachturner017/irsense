@@ -295,7 +295,7 @@ relative size only; unit toggles (K/°C, km/nmi, W/photons), the A/B split view 
 web-app section of the prompt are not built (not in the Phase 3 list); no explicit "explain" for the validity
 chip's red state beyond the existing refusal on the control.
 
-## Phase 4 plan: atmosphere refit against LBLRTM (written 2026-12-11; step 0 done)
+## Phase 4 plan: atmosphere refit against LBLRTM (written 2026-12-11; steps 0-2 done)
 
 **Deviation from the prompt (decided with the user).** The prompt trains and validates against LOWTRAN7.
 LOWTRAN7 is itself a 20 cm⁻¹ band model, so fitting to it caps accuracy at its own. Phase 4 uses
@@ -335,6 +335,38 @@ remain comparable. The old LOWTRAN7 data and script are kept; the new reference 
 * The TAPE12 binary output is optical depth in double precision (T = exp(-tau)); the panel format
   was decoded by inspection and will be checked against a single-line analytic case in step 1.
 * Single path timing is far below the plan's worry; 0.9-14 um at full resolution still has to be measured.
+
+**Step 1 result.** `scripts/lblrtm/lblio.py` (TAPE5 writer, TAPE12 reader, windowed runs, 20 cm^-1 boxcar
+means) with tests. LBLRTM allows at most 2020 cm^-1 per run, so spectra are run in 1000 cm^-1 windows.
+Checks passed: reader round trip; mean of T (not of tau) in a bin; horizontal tau additive in range;
+a 1 m path is transparent; one isolated CO line integrates to S(T)·N within 0.2 % (S = 1e-19, N from
+LBLRTM's own log). The LOWTRAN7 comparison (198 paths) was started in the background; its numbers go
+in the Phase 4 report, not here.
+
+**Step 2 result: case design (`scripts/lblrtm/cases.py`, generator `scripts/build_lblrtm_data.py`).**
+
+| Set | Cases | Content |
+|---|---|---|
+| train | 1020 | 6 atmospheres x [horizontal 9 alt x 7 range (0.3-200 km); slant to ground 7 alt x 6 depressions; air-to-air 4 x 4 altitudes x 4 ranges (10-200 km); up to space 3 x 3] |
+| val | 576 | same classes on a different grid (no altitude, range or angle shared with train) |
+| val_perturbed | 72 | random geometry, surface T offset +-12 K and surface RH 0.1-1.0 through the engine's own `Profile.from_afgl(T0_k, rh0)`, so the fit and LBLRTM see the same profile |
+| val_long | 48 | air-to-air, both ends 10-15 km, 100-200 km |
+
+Disjointness is asserted in code (`check_disjoint`) and tested; random sets use fixed seeds. Every case
+builds an engine path, and paths longer than 200 km are excluded. Departure from the step list: the
+perturbation is the engine's surface T/RH override rather than "water vapour x0.3-2, T +-10 K" on the
+whole profile, because that is what a user can actually change; whole-profile scaling is not covered.
+For each case LBLRTM is run twice: all seven molecules with continuum (T_tot), and the five
+uniformly-mixed gases lines-only (T_mix), the same split the existing fit uses.
+Checks: the user-profile route (MODEL 0 with the repo's AFGL arrays) reproduces LBLRTM's built-in
+atmosphere to < 1e-3 in band transmittance, for horizontal and air-to-air paths, tropical and US
+standard; LBLRTM's H2O column for a perturbed path is within 1 % of the engine's.
+Cost, measured while another job was using all four cores (so an upper bound): per case, total CPU for
+both runs over 700-11100 cm^-1 is about 7 s horizontal, 34 s slant to ground, 49 s air-to-air and 560 s
+up to space. That gives about 58 CPU-ks for train and 44 for the held-out sets, roughly 28 CPU-hours,
+about 7 h wall on 4 cores. Up-to-space cases were cut from 96 to 54 (train) and 54 to 36 (val) for that
+reason; they matter for sky radiance and solar attenuation, not for the target path. The generator is
+resumable and writes under `out/` (not committed).
 
 **Steps, each with its own check.**
 

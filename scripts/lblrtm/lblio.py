@@ -36,23 +36,53 @@ def _env(name: str) -> str:
     return v
 
 
+def _profile_records(profile: dict, model: int) -> list[str]:
+    """Records 3.4-3.6 for a user profile: pressure (mb), temperature (K), H2O and O3 (ppmv) per level.
+
+    The other five molecules take LBLRTM's default profile of ``model`` (JCHAR digit 1..6).
+    ``profile`` keys: z_km, p_hpa, t_k, h2o_ppmv, o3_ppmv (ascending altitude, first level at the ground).
+    """
+    z = np.asarray(profile["z_km"], float)
+    n = len(z)
+    L = [f"{n:5d} user profile"]
+    default = str(model + 1)
+    jchar = ("A", default, "A", default, default, default, default)   # H2O, O3 in ppmv; rest default
+    for k in range(n):
+        L.append(f"{z[k]:10.3f}{profile['p_hpa'][k]:10.4f}{profile['t_k'][k]:10.3f}"
+                 f"     AA   {''.join(jchar):<40s}")
+        vals = [profile["h2o_ppmv"][k], 0.0, profile["o3_ppmv"][k], 0.0, 0.0, 0.0, 0.0]
+        L.append("".join(f"{v:10.3E}" for v in vals))
+    return L
+
+
 def tape5(model: int, itype: int, h1: float, dep: float, rng: float, v1: float, v2: float,
-          title: str = "irsense reference") -> str:
-    """TAPE5 text. ``model`` is 0..5 (index into MODEL_NAMES)."""
+          title: str = "irsense reference", profile: dict | None = None, h2: float = 0.0,
+          nmol: int = LNFL_FIRST_MOL, continuum: int = 1) -> str:
+    """TAPE5 text. ``model`` is 0..5 (index into MODEL_NAMES).
+
+    ``itype`` 2 with ``rng`` > 0 and ``dep`` = 0 is a path between ``h1`` and ``h2`` of slant length
+    ``rng`` km (LBLRTM derives the angle); with ``rng`` = 0 the angle comes from ``dep`` as before.
+    ``profile`` replaces the built-in atmosphere (MODEL 0) with a user profile, see _profile_records.
+    """
     L = [f"$ {title}",
-         " HI=1 F4=1 CN=1 AE=0 EM=0 SC=0 FI=0 PL=0 TS=0 AM=1 MG=0 LA=0 OD=0 XS=0   00   00",
+         f" HI=1 F4=1 CN={continuum} AE=0 EM=0 SC=0 FI=0 PL=0 TS=0 AM=1 MG=0 LA=0 OD=0 XS=0   00   00",
          f"{v1:10.3f}{v2:10.3f}",
-         f"{model + 1:5d}{itype:5d}{0:5d}{1:5d}{0:5d}{LNFL_FIRST_MOL:5d}{0:5d}"]
+         f"{0 if profile else model + 1:5d}{itype:5d}{0:5d}{1:5d}{0:5d}{nmol:5d}{0:5d}"]
     if itype == 1:
         L.append(f"{h1:10.3f}{'':20}{rng:10.3f}")
     elif itype == 2:
-        L.append(f"{h1:10.3f}{0.0:10.3f}{90.0 + dep:10.3f}")
+        if rng > 0:
+            L.append(f"{h1:10.3f}{h2:10.3f}{0.0:10.3f}{rng:10.3f}")
+        else:
+            L.append(f"{h1:10.3f}{h2:10.3f}{90.0 + dep:10.3f}")
         L.append(f"{0.0:10.3f}")
     elif itype == 3:
         L.append(f"{h1:10.3f}{0.0:10.3f}{90.0 - dep:10.3f}")   # H2 ignored for path to space
         L.append(f"{0.0:10.3f}")
     else:
         raise ValueError(itype)
+    if profile is not None:
+        L += _profile_records(profile, model)
     L += ["-1.", "%" * 55]
     return "\n".join(L) + "\n"
 
@@ -76,13 +106,14 @@ def read_tape12(path: Path) -> tuple[np.ndarray, np.ndarray]:
 
 
 def run(model: int, itype: int, h1: float, dep: float, rng: float, v1: float, v2: float,
-        workdir: str | Path | None = None, keep: bool = False) -> tuple[np.ndarray, np.ndarray, float]:
+        workdir: str | Path | None = None, keep: bool = False, profile: dict | None = None,
+        h2: float = 0.0, tape3: str | None = None, continuum: int = 1) -> tuple[np.ndarray, np.ndarray, float]:
     """Run LBLRTM once. Returns (nu, tau, seconds)."""
     import time
     wd = Path(workdir) if workdir else Path(tempfile.mkdtemp(prefix="lbl_"))
     wd.mkdir(parents=True, exist_ok=True)
-    (wd / "TAPE5").write_text(tape5(model, itype, h1, dep, rng, v1, v2))
-    for name, src in (("TAPE3", _env("LNFL_TAPE3")), ("absco-ref_wv-mt-ckd.nc", _env("LBLRTM_NC"))):
+    (wd / "TAPE5").write_text(tape5(model, itype, h1, dep, rng, v1, v2, profile=profile, h2=h2, continuum=continuum))
+    for name, src in (("TAPE3", tape3 or _env("LNFL_TAPE3")), ("absco-ref_wv-mt-ckd.nc", _env("LBLRTM_NC"))):
         link = wd / name
         if not link.exists():
             link.symlink_to(src)
@@ -114,7 +145,8 @@ MAX_WINDOW = 2000.0   # LBLRTM stops when V2 - V1 > 2020 cm^-1
 
 
 def run_bins(model: int, itype: int, h1: float, dep: float, rng: float, centers: np.ndarray,
-             width: float = 20.0, window: float = 1000.0, workers: int = 1) -> tuple[np.ndarray, float]:
+             width: float = 20.0, window: float = 1000.0, workers: int = 1, profile: dict | None = None,
+             h2: float = 0.0, tape3: str | None = None, continuum: int = 1) -> tuple[np.ndarray, float]:
     """Band-mean transmittance on ``centers`` (cm^-1, uniform ``width`` spacing).
 
     The spectrum is split into windows of ``window`` cm^-1 (<= MAX_WINDOW) aligned to bin edges, one
@@ -128,7 +160,8 @@ def run_bins(model: int, itype: int, h1: float, dep: float, rng: float, centers:
 
     def one(c):
         lo, hi = c[0] - width / 2, c[-1] + width / 2
-        nu, tau, dt = run(model, itype, h1, dep, rng, lo, hi)
+        nu, tau, dt = run(model, itype, h1, dep, rng, lo, hi, profile=profile, h2=h2,
+                             tape3=tape3, continuum=continuum)
         return bin_mean_T(nu, tau, c, width), dt
 
     with ThreadPoolExecutor(workers) as ex:
