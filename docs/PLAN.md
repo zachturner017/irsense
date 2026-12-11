@@ -105,9 +105,9 @@ scalars. Same equations; agreement with the golden files is the check.
 
 ## Deviations from the prompt (with reasons)
 
-1. **Branch.** The prompt asks for `webapp/phase-N` from `main`. This cloud session may only push to
-   `claude/magical-allen-lv88r6`, so Phase 1 work lives there; one pull request per phase is opened
-   only when the owner asks.
+1. **Branch.** The prompt asks for `webapp/phase-N` and pull requests, never pushing to `main`.
+   After Phase 1 the owner chose to push directly to `main` instead (2026-12-11); work is committed
+   on `claude/magical-allen-lv88r6` and fast-forwarded to `main`.
 2. **Python version.** The container runs Python 3.13, not 3.12. `requires-python` stays `>=3.10`;
    nothing here uses 3.13-only features.
 3. **Single-path interpolation (stage 3) deferred.** The prompt suggests integrating once along the
@@ -176,7 +176,7 @@ Found while doing this, not yet acted on:
 * FastAPI's `/docs` and `/redoc` pages load from a CDN, so they are disabled; `/api/openapi.json`
   remains. Vendoring Swagger UI is possible in Phase 2 if it is wanted.
 * Presets are read from the repository's `configs/` folder (or `IRSENSE_PRESETS_DIR`). A wheel
-  install has no `configs/`; packaging the presets is a Phase 7 item.
+  install has no `configs/`; packaging the presets is deferred to Phase 7 (owner agreed).
 * `irsense init` also reads `configs/` relative to the source tree (pre-existing).
 
 ## Risks
