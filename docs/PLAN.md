@@ -154,7 +154,7 @@ scalars. Same equations; agreement with the golden files is the check.
 - [x] Phase 1: staged caches, vectorised sensor stage, schema export, API, dead fields wired → report (below)
 - [x] Phase 2: web MVP (photon imager) → results below
 - [x] Phase 3: teaching layer → results below
-- [ ] Phase 4: atmosphere refit → report
+- [ ] Phase 4: atmosphere refit against LBLRTM → report (plan below; not started)
 - [ ] Phase 5: SWIR
 - [ ] Phase 6: IRST
 - [ ] Phase 7: hardening → report
@@ -294,6 +294,94 @@ Not done: the sensitivity curves use preview fidelity and a 2–250 km sweep, so
 relative size only; unit toggles (K/°C, km/nmi, W/photons), the A/B split view and the band shootout from the
 web-app section of the prompt are not built (not in the Phase 3 list); no explicit "explain" for the validity
 chip's red state beyond the existing refusal on the control.
+
+## Phase 4 plan: atmosphere refit against LBLRTM (written 2026-12-11, not started)
+
+**Deviation from the prompt (decided with the user).** The prompt trains and validates against LOWTRAN7.
+LOWTRAN7 is itself a 20 cm⁻¹ band model, so fitting to it caps accuracy at its own. Phase 4 uses
+**LBLRTM** (line-by-line, AER) with the AER line file and MT_CKD continuum as the reference instead.
+The prompt's targets and gate stay: held-out rms per band ≤ 0.02 (SWIR and MWIR windows), ≤ 0.03 (LWIR),
+over 0.9–14 µm, sensor altitude 0–15 km, paths to 200 km. The 198 LOWTRAN7 held-out paths stay in the
+repo as a regression check (`lowtran_validation.npz`), so the Phase 0 numbers (0.010 MWIR, 0.015 LWIR)
+remain comparable. The old LOWTRAN7 data and script are kept; the new reference is additive.
+
+**Not verified yet (step 0 settles each before anything depends on it).**
+
+* LBLRTM, LNFL, the AER line file and MT_CKD are public AER-RC repositories on GitHub. This session
+  cannot read them until they are attached with `add_repo` (read access): `AER-RC/LBLRTM`, `LNFL`,
+  `AER_Line_File`, `MT_CKD_H2O`, `MT_CKD` (and `cross-sections` if the heavy-molecule cross sections
+  matter in LWIR). Their licences and the line file's HITRAN provenance must be read and recorded.
+* `gfortran`, `gcc` and `make` are installed here (4 cores, 60 GB free), so a build should work.
+* LBLRTM run time per path over 700–11,200 cm⁻¹ is unknown. Step 1 measures it; the size of the
+  training set in step 3 follows from it.
+* What is shipped must be our fitted coefficients and a validation table of transmittances, not the line
+  data. Whether a table of LBLRTM-computed band-mean transmittances is redistributable under the HITRAN
+  terms is to be read from the licence, not assumed.
+
+**Steps, each with its own check.**
+
+0. **Access and licences.** Attach the repos, record versions (commit hashes), licences and the line-file
+   version in `THIRD_PARTY.md` and `docs/VALIDATION.md`. Gate: a clean build of LNFL and LBLRTM, and the
+   shipped example run reproduces its reference output.
+1. **Reference harness, `scripts/lblrtm/`.** Python writes the TAPE5 input and runs LNFL, LBLRTM and a
+   reader for the result. Inputs: the same six AFGL atmospheres the engine uses (from
+   `scripts/extract_afgl.py` data; LBLRTM's built-in AFGL models are compared with them first, as a
+   consistency check); horizontal paths at altitude (IPATH 1) and slant paths between two altitudes
+   (IPATH 2, both H1 and H2); transmittance mode. Molecular only (no aerosol), as the LOWTRAN7 reference
+   was. Output is convolved to the 20 cm⁻¹ bins of the band model, extended to cover 700–11,200 cm⁻¹
+   (0.9–14 µm). Checks: Beer–Lambert additivity (T of two consecutive horizontal legs equals the product
+   of the legs); zero-length path gives T = 1; the shipped LOWTRAN7 cases run through the harness and the
+   LBLRTM-vs-LOWTRAN7 difference is reported, because that difference is what the old fit inherited.
+   Measure seconds per path; this sets the budget for step 2.
+2. **Case design (`scripts/build_lblrtm_data.py` writes the sets).** Training and held-out geometries are
+   disjoint and drawn the same way: sensor altitude 0–15 km; horizontal paths 0.5–200 km at 0–15 km;
+   slant paths between altitudes with depression angles 1–60° and target altitudes 0–20 km (target above
+   the sensor included for air-to-air); all six atmospheres. Two additions the LOWTRAN7 set lacked:
+   a held-out set of **perturbed atmospheres** (water vapour scaled 0.3–2×, temperature ±10 K) because
+   users move humidity and temperature, and a set of **long air-to-air paths at 10–15 km**, where the
+   old fit was never tested. Seeds are fixed and written into the data file.
+3. **Refit.** Fit the existing per-bin Goody parameters over the extended grid first (mixed gases,
+   water vapour lines and continuum, N₂ collision-induced absorption, ozone) and see which bins miss the
+   target. If the SWIR overtone bands or the long cold paths cannot meet the target with this form,
+   change the functional form per bin (two Goody terms, or a small correlated-k set) and record why; the
+   evaluation must stay fast enough for the Phase 1 latency budgets (re-measured, not assumed).
+   The wavenumber grid grows from 216 to about 520 bins, but `engine.grid_bounds` already snaps the
+   grid to the band window, so MWIR and LWIR runs do not slow down (to be measured).
+4. **Validation and report.** `irsense validate` compares the shipped model with held-out LBLRTM paths
+   and prints, per band (SWIR 0.9–1.7 and 1.0–2.5 µm, MWIR 3–5 and 3.7–4.2, LWIR 8–12 and 8–14): rms,
+   worst case and bias, per path class (horizontal, slant down, air-to-air) and per atmosphere. The same
+   numbers go to `docs/VALIDATION.md` from the data file, not typed by hand. Where a target is missed,
+   the validity envelope is narrowed and the report says so.
+5. **Wire-up.** `validity.envelope()` already reads its bounds from the validation file, so the new
+   altitude, range and band limits flow into the amber badges; the confidence tags (`explain.py`) read
+   `run_validation()`. The SWIR button stays disabled until Phase 5 (its gate is SWIR validation in
+   `docs/VALIDATION.md`, which this phase produces for the molecular part only). The provenance hashes
+   include the new data file.
+6. **Existing tests.** The three golden example configs change because the atmosphere changes. Plan: keep
+   the old data file loadable under a switch used only by a test that shows the engine still reproduces the
+   Phase 0 goldens to 1e-6 with it; then re-baseline the goldens on the new file and put the per-config
+   difference (range at Pd 0.9 and 0.5, MWIR and LWIR) in the report. Guided-scenario claims
+   (`tests/test_scenarios.py`) must still hold; if one flips, the claim is wrong and is rewritten.
+7. **Hand-computable tests for the new code.** Beer–Lambert additivity of the model and of LBLRTM output
+   (above); the Goody weak-line limit τ → kA and strong-line limit τ → √(kAγ); monotonicity of T in path
+   amount; band-mean transmittance of the harness against a single analytic Lorentz line (so the
+   convolution step is checked without LBLRTM).
+
+**Cost and risks.**
+
+| Risk | Mitigation |
+|---|---|
+| LBLRTM is slow for a few hundred paths over 10,000 cm⁻¹ | Measure in step 1; run 4 in parallel; split the spectrum into windows; cut the case count before cutting the geometry range. |
+| Line-file or continuum licence blocks shipping a reference table | Ship coefficients only; validation table limited to what the licence allows, otherwise `irsense validate` needs the user's own LBLRTM run (documented). |
+| The Goody form misses SWIR overtone bands or the long cold paths | Step 3 changes the per-bin form; if a target is still missed, ship a smaller envelope and say so. |
+| Fit is good on AFGL atmospheres, poor on real ones | Perturbed-atmosphere held-out set. |
+| Refit changes headline ranges users have seen | Before/after table in the report; old file kept behind a test-only switch. |
+| LBLRTM does not include aerosol, as for LOWTRAN7 here | Aerosol, fog, rain and cloud stay with the existing extinction code; the refit does not touch them. |
+
+**Decisions that need the user's input before step 0 starts:** (1) permission to attach the AER-RC
+repositories; (2) whether a redistributed validation table is acceptable under the HITRAN-derived
+terms, or validation should require a local LBLRTM run; (3) whether the perturbed-atmosphere and
+air-to-air extras are wanted (they add compute).
 
 ## Risks
 
