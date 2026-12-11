@@ -6,7 +6,7 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest   # Linux x86_64, like Render
+    runs-on: ubuntu-24.04   # Linux x86_64; pinned because ubuntu-latest has no prebuilt Python 3.13.1
     steps:
       - uses: actions/checkout@v4
 
