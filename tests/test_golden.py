@@ -35,8 +35,16 @@ def _close(got, want, what):
     np.testing.assert_allclose(got[m], want[m], rtol=RTOL, atol=floor, err_msg=what)
 
 
+@pytest.fixture
+def phase0_model():
+    """The goldens in tests/golden/ were taken with the Phase 0 LOWTRAN7-fitted band model."""
+    from irsense import atmosphere as atm
+    with atm.use_band_model(atm.LOWTRAN7_BAND_MODEL_FILE):
+        yield
+
+
 @pytest.mark.parametrize("name", CONFIGS)
-def test_golden(name):
+def test_golden(name, phase0_model):
     golden = json.loads((ROOT / "tests" / "golden" / f"{name}.json").read_text())
     cfgs = scenario_configs(Config.from_yaml(ROOT / "configs" / f"{name}.yaml"))
     assert set(cfgs) == set(golden)
@@ -53,3 +61,13 @@ def test_golden(name):
                 assert res.meta[k] == v
             else:
                 _close([res.meta[k]], _arr([v]), f"{name}/{scen}/meta/{k}")
+
+
+def test_band_model_switch_restores_the_default_and_changes_nothing_while_files_agree():
+    from irsense import atmosphere as atm
+    from irsense import propagation
+    before = propagation.band_model().p["ka"].copy()
+    with atm.use_band_model(atm.LOWTRAN7_BAND_MODEL_FILE):
+        assert atm.BAND_MODEL_FILE == atm.LOWTRAN7_BAND_MODEL_FILE
+    assert atm.BAND_MODEL_FILE == "molecular_band_model.npz"
+    np.testing.assert_array_equal(propagation.band_model().p["ka"], before)

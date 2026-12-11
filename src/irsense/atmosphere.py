@@ -16,6 +16,7 @@ Everything here is in "height above local ground" coordinates.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
 
@@ -244,10 +245,40 @@ def goody(x, gamma):
     return x / np.sqrt(1.0 + x / np.maximum(gamma, 1e-12))
 
 
+BAND_MODEL_FILE = "molecular_band_model.npz"
+#: The Phase 0 fit to LOWTRAN7, kept so the Phase 0 golden results can still be reproduced (tests only).
+LOWTRAN7_BAND_MODEL_FILE = "molecular_band_model_lowtran7.npz"
+
+
 @lru_cache(maxsize=1)
 def _band_params():
-    d = np.load(DATA_DIR / "molecular_band_model.npz")
+    d = np.load(DATA_DIR / BAND_MODEL_FILE)
     return {k: d[k] for k in d.files}
+
+
+@contextmanager
+def use_band_model(filename: str):
+    """Temporarily use another band-model file from ``data/`` (for tests and comparisons).
+
+    Drops every cache that holds results computed with the previous model, on entry and on exit.
+    Not thread-safe: it swaps a process-wide model.
+    """
+    global BAND_MODEL_FILE
+    from . import cache, propagation
+
+    def reset():
+        _band_params.cache_clear()
+        propagation._BAND = None
+        cache.clear_all()
+
+    prev = BAND_MODEL_FILE
+    BAND_MODEL_FILE = filename
+    reset()
+    try:
+        yield
+    finally:
+        BAND_MODEL_FILE = prev
+        reset()
 
 
 def band_model_range() -> tuple[float, float]:
