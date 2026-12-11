@@ -4,6 +4,7 @@ import re
 import time
 
 import numpy as np
+from irsense.atmosphere import DATA_DIR
 import pytest
 
 pytest.importorskip("fastapi")
@@ -41,7 +42,7 @@ def test_evaluate_matches_engine_and_has_provenance(client):
     got = np.array([np.nan if v is None else v for v in body["result"]["data"]["snr"]])
     np.testing.assert_array_equal(got, direct["snr"])
     prov = body["provenance"]
-    assert prov["model_version"] and len(prov["data_files"]) == 3 and len(prov["config_hash"]) == 32
+    assert prov["model_version"] and set(prov["data_files"]) == {f.name for f in DATA_DIR.glob("*.npz")} and len(prov["config_hash"]) == 32
     assert set(body["result"]["headline"]) == {"range_pd50", "range_pd90"}
     assert body["result"]["units"]["sigma"] == "e⁻"
 
