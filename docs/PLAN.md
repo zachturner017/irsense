@@ -396,6 +396,16 @@ Found while generating data: an air-to-air chord from the ground to 2 km at 200 
 and LBLRTM stops (FSCGEO); the engine's own geometry does not check that. Such cases are removed from the
 sets (chord must clear the ground by 50 m) and the generator records any case LBLRTM refuses as skipped.
 
+**Step 7 result.** `tests/test_band_model_limits.py` (7 tests, no AER software): Goody weak-line limit
+(tau -> x - x^2/2g), strong-line limit (tau -> sqrt(xg), checked at x/g = 1e8), closed form at x = g
+(g/sqrt 2), monotonicity in amount and overlap, T never rises along a path and is 1 at the sensor, fitted
+parameters finite and non-negative on a 20 cm^-1 grid, and the 20 cm^-1 mean of an isolated weak Lorentz
+line against 1 - (SN/w)(2/pi)atan(w/2g) within 5e-6 (this checks the harness's averaging step without
+LBLRTM). They run against whichever band model is the default, so they also guard the refit. Range
+additivity of LBLRTM output and the single-line area check are in `tests/test_lblrtm_harness.py`. The
+plan's "Beer-Lambert additivity of the model" is not tested: a Goody band model is not multiplicative over
+legs by construction, so that test would be wrong.
+
 **Steps, each with its own check.**
 
 0. **Access and licences.** Attach the repos, record versions (commit hashes), licences and the line-file
