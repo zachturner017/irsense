@@ -1,0 +1,15 @@
+# LWIR uncooled microbolometer, 1 km altitude, shorter ranges.  Exercises the thermal-detector path.
+name: LWIR microbolometer, low altitude
+band: {name: LWIR, lambda_min_um: 8.0, lambda_max_um: 12.0, edge_width_um: 0.2}
+platform: {altitude_agl_m: 1000, mode: fixed_altitude, ranges: {start_km: 1.5, stop_km: 12, num: 20, log: true}}
+atmosphere: {model: midlatitude_summer, air_temp_c: 25, air_temp_swing_k: 12, rh_pct: 60, visibility_km: 15, wind_ms: 3}
+site: {lat_deg: 33.0, day_of_year: 180, local_hour: 6.0}
+scene:
+  background: sand
+  target: {material: vehicle_paint, length_m: 6, width_m: 2.5, height_m: 2.5, temperature_mode: delta_t, delta_t_k: 4.0}
+optics: {aperture_diameter_m: 0.10, focal_length_m: 0.15, transmission: 0.9, wfe_rms_waves_at_band_center: 0.05, jitter_urad_rms: 20, emissivity_total: 0.0}
+detector: {kind: thermal, pitch_um: 17, format_px: [640, 480], netd_mk_f1: 40.0}
+processing: {frames_integrated: 4, pfa_per_pixel: 1.0e-6, task_v50: 3.0}
+scenarios:
+  - {name: dawn clear, atmosphere: {}}
+  - {name: dawn fog 1km, atmosphere: {fog_visibility_km: 1.0, rh_pct: 98}}

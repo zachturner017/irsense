@@ -1,0 +1,58 @@
+# irsense — physics-based EO/IR sensor responsivity model
+
+Models radiometric sensor response (electrons, SNR, Pd, NETD, TTP task probability) as a function of
+**range, ground scene, time of day and weather**, for photon (cooled MWIR/LWIR) and thermal (microbolometer) detectors.
+
+```
+pip install -e .            # numpy, scipy, matplotlib, pyyaml
+irsense run configs/mwir_uav_baseline.yaml -o out/baseline      # ~50 s with sweeps, ~5 s with --no-sweeps
+irsense check configs/mwir_uav_baseline.yaml                     # validate + print resolved config
+irsense validate                                                 # atmosphere vs held-out LOWTRAN7
+irsense materials                                                # built-in ground/target materials
+pytest                                                           # 19 physics regression tests
+```
+
+Outputs per run: `report.html` (self-contained), 15 PNG figures, one CSV per scenario, `summary.json`.
+
+## Signal chain
+
+```
+N_e = t_int · A_pix · Ω_eff · τ_opt · ∫ S(ν)/(h c ν) · [ τ_atm(ν,R)·L_surf(ν) + L_path(ν,R) ] dν  (+ optics self-emission, dark)
+```
+
+| Block | Module | Model |
+|---|---|---|
+| Surface-leaving radiance | `scene.py` | ε(λ)·B(T_s) + diffuse (1−ε)(E_sky+E_sun)/π + specular sky mirror (Schlick grazing boost) |
+| Ground temperature | `scene.py` | 1-D heat conduction (27-node grid to ~2.6 m) forced by a full surface energy balance: net SW (Haurwitz clear sky × Kasten-Czeplak cloud), LW↓ (Brutsaert + cloud), sensible (log-law blended with free convection), latent (moisture availability β), spun up to a periodic cycle |
+| Target temperature | `scene.py` | thin-skin lumped capacitance on the same forcing, plus optional internal heat; or fixed ΔT / absolute |
+| Molecular atmosphere | `atmosphere.py` | Goody random-band + Curtis-Godson scaling on six AFGL profiles, with per-bin parameters fitted to **LOWTRAN7** (H₂O lines + continuum, CO₂/N₂O/CH₄/CO uniformly mixed, N₂ CIA, O₃) |
+| Weather extinction | `propagation.py` | Kim aerosol/fog (visibility → λ⁻ᵠ), Marshall-Palmer rain (geometric optics), cloud layers; absorption vs scattering split |
+| Path radiance | `propagation.py` | layer-by-layer emission (Kirchhoff) incl. aerosol absorption + single-scatter solar term (Henyey-Greenstein) |
+| Sky / solar illumination | `performance.py` | slant-path sky radiance at 6 elevations, diffuse hemisphere (secant 5/3), solar transmittance to space |
+| Turbulence | `propagation.py`/`optics.py` | Cn² profile → spherical-wave Fried r₀ → long-exposure turbulence MTF |
+| Optics | `optics.py` | diffraction (analytic circular, FFT annular for obscured), Shannon WFE, jitter, smear, pixel aperture |
+| Target sampling | `sensor.py` | rectangle ⊗ PSF/pixel aperture, sampled at every sub-pixel phase; peak-pixel target fraction |
+| Detector | `detector.py` | QE(λ)×filter, shot (incl. optics self-emission), dark, read, quantisation, residual FPN (not reduced by frame averaging), auto integration time vs well fill |
+| Performance | `performance.py`, `sensor.py` | SNR → Pd at a per-pixel Pfa (two-sided by default so cold targets detect), simplified TTP |
+
+## Configuration
+Everything is a YAML key with units in its name; unknown keys and out-of-range values are rejected (`config.py` is the schema).
+`scenarios:` takes named override blocks so weather/time/scene cases are compared on one set of plots. Custom
+spectral emissivity: add `scene.materials: {name: {csv: file.csv, albedo:…, k:…, rho_c:…, beta:…, z0:…}}` (CSV: `wavelength_um, emissivity`).
+
+## Validation status (what is and isn't verified)
+* **Atmospheric transmittance** vs 198 *held-out* LOWTRAN7 paths (geometries not used in the fit; all six atmospheres):
+  band-mean rms error **0.010** (MWIR 3-5 µm), **0.015** (LWIR 8-12 µm); worst case 0.068. See `irsense validate` / figure 15.
+* Unit tests cover Stefan-Boltzmann, Wien, solar constant, Kirchhoff limit in the saturated 4.3 µm band, Marshall-Palmer power law,
+  Fried r₀ scaling, MTF limits, shot-noise limit, SEB periodicity and thermal-inertia ordering.
+* **Not validated against field/flight data.** The surface energy balance and target thermal model are the largest uncertainty
+  (±3–5 K is realistic), so absolute Pd is a trade-study number, not a prediction. Tune `materials`, `wind_ms`, `beta`, `skin_heat_capacity_j_m2k`
+  to your own truth data first.
+
+## Known limitations
+* Molecular absorption is a *band model fitted to LOWTRAN7* (20 cm⁻¹), not line-by-line. Narrow-line features (laser lines, sub-20 cm⁻¹ filters) need MODTRAN/libRadtran/LBLRTM. `scripts/build_lowtran_data.py` shows how to regenerate; the fit is bounded to 2–14 µm, 0–12 km sensor altitude, ground-intercept paths.
+* Scattering: single-scatter solar path radiance only (no multiple scattering, no adjacency effect); clouds are gray slabs; fog is a shallow ground layer.
+* Ground is a flat, horizontal, homogeneous Lambertian(+specular) surface; no terrain shading, canopy, or BRDF library. Target is a rectangle (no 3-D self-heating or shadowing).
+* TTP is the simplified single-integral form with a user-supplied V50 (**the default is a placeholder**; use your program's task and calibration).
+* Solar spectrum is a 5772 K blackbody (≈1.5 % band error in MWIR vs measured); emissivity tables are representative literature values, not measured spectra.
+* Sub-pixel/mixed-pixel clutter statistics and false-alarm rate from structured clutter are not modelled (Gaussian noise only).

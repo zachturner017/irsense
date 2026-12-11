@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "irsense"
+version = "0.1.0"
+description = "Physics-based EO/IR sensor responsivity model: range x ground scene x weather"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.26", "scipy>=1.11", "matplotlib>=3.8", "pyyaml>=6"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+regen = ["lowtran", "cmake", "ninja", "meson"]
+
+[project.scripts]
+irsense = "irsense.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+irsense = ["data/*.npz"]

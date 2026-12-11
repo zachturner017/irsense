@@ -1,0 +1,113 @@
+"""Detector + ROIC model: spectral response, photoelectron rates, noise budget, NETD."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+
+from .config import BandCfg, DetectorCfg, OpticsCfg
+from .optics import Optics
+from .radiometry import H, C, SpectralGrid, planck_nu, to_photons
+
+
+def _edge(x, w):
+    """Smooth 0->1 transition (logistic), 10-90 % width ~ w."""
+    return 1.0 / (1.0 + np.exp(-np.clip(x / (w / 4.39), -50, 50)))
+
+
+def spectral_response(grid: SpectralGrid, band: BandCfg, det: DetectorCfg) -> np.ndarray:
+    """Dimensionless in-band response = cold-filter transmission x detector QE(lambda)."""
+    lam = grid.lam_um
+    filt = _edge(lam - band.lambda_min_um, band.edge_width_um) * _edge(band.lambda_max_um - lam, band.edge_width_um)
+    if det.kind == "thermal":
+        return filt                                 # flat thermal response inside the filter band
+    qe = det.qe_peak * _edge(lam - det.qe_cut_on_um, det.qe_edge_um) * _edge(det.qe_cut_off_um - lam, det.qe_edge_um)
+    return filt * qe
+
+
+@dataclass
+class NoiseBreakdown:
+    shot: float
+    dark_shot: float
+    read: float
+    quant: float
+    fpn: float
+    total: float
+    mean_e: float            # total mean charge collected (scene + optics + dark)
+
+
+class Detector:
+    def __init__(self, grid: SpectralGrid, band: BandCfg, det: DetectorCfg, opt: OpticsCfg, optics: Optics):
+        self.grid, self.band, self.cfg, self.ocfg, self.optics = grid, band, det, opt, optics
+        self.S = spectral_response(grid, band, det)
+        self.A_pix = (det.pitch_um * 1e-6) ** 2 * det.fill_factor          # active (photosensitive) area [m^2]
+        self.lsb_e = det.full_well_e / 2 ** det.adc_bits
+
+    # ----------------------------------------------------------------- rates
+    def rate_from_radiance(self, L_nu: np.ndarray) -> np.ndarray | float:
+        """Photoelectron rate [e-/s] for an extended scene of spectral radiance ``L_nu``
+        (W m^-2 sr^-1 (cm^-1)^-1, at the aperture) filling the pixel.  Accepts (..., n_nu)."""
+        ph = to_photons(L_nu, self.grid.nu)
+        return self.A_pix * self.optics.omega_eff * self.ocfg.transmission * self.grid.integrate(ph * self.S)
+
+    def self_emission_rate(self) -> float:
+        """Photoelectron rate [e-/s] from warm optics, windows and imperfect cold shielding."""
+        o = self.ocfg
+        L_opt = o.emissivity_total * planck_nu(self.grid.nu, o.optics_temp_k)
+        L_stray = (1.0 - o.cold_shield_efficiency) * planck_nu(self.grid.nu, o.housing_temp_k)
+        ph = to_photons(L_opt + L_stray, self.grid.nu)
+        return float(self.A_pix * self.optics.omega_eff * self.grid.integrate(ph * self.S))
+
+    # ----------------------------------------------------------------- integration time
+    def integration_time_s(self, scene_rate_e_s: float) -> float:
+        c = self.cfg
+        if c.integration_time_ms != "auto":
+            return float(c.integration_time_ms) * 1e-3
+        total = scene_rate_e_s + self.self_emission_rate() + c.dark_current_e_s
+        t = c.auto_fill_fraction * c.full_well_e / max(total, 1.0)
+        return float(min(t, c.max_integration_ms * 1e-3))
+
+    # ----------------------------------------------------------------- noise
+    def noise(self, scene_e: float, t_int: float, n_frames: int = 1) -> NoiseBreakdown:
+        """1-sigma noise of a pixel with mean scene charge ``scene_e`` (electrons per frame)."""
+        c = self.cfg
+        opt_e = self.self_emission_rate() * t_int
+        dark_e = c.dark_current_e_s * t_int
+        sig_e = scene_e + opt_e                        # photo-charge (shot noise source)
+        total_e = sig_e + dark_e
+        shot = np.sqrt(max(sig_e, 0.0))
+        dark_shot = np.sqrt(dark_e)
+        quant = self.lsb_e / np.sqrt(12.0)
+        tmp = np.sqrt(shot ** 2 + dark_shot ** 2 + c.read_noise_e ** 2 + quant ** 2) / np.sqrt(n_frames)
+        fpn = c.fpn_fraction * sig_e                   # NUC residual: not reduced by frame averaging
+        tot = float(np.hypot(tmp, fpn))
+        return NoiseBreakdown(shot / np.sqrt(n_frames), dark_shot / np.sqrt(n_frames),
+                              c.read_noise_e / np.sqrt(n_frames), quant / np.sqrt(n_frames), fpn, tot, total_e)
+
+    # ----------------------------------------------------------------- figures of merit
+    def figures_of_merit(self, T_scene_k: float = 300.0) -> dict:
+        """Lab-condition NETD and responsivities: blackbody scene, no atmosphere."""
+        c, o = self.cfg, self.ocfg
+        if c.kind == "thermal":
+            F = self.optics.fnum
+            netd = c.netd_mk_f1 * 1e-3 * (1 + 4 * F ** 2) / 5.0 / o.transmission
+            dLdT = float(self.grid.integrate(self.S * (planck_nu(self.grid.nu, T_scene_k + 0.5)
+                                                       - planck_nu(self.grid.nu, T_scene_k - 0.5))))
+            return dict(NETD_mK=netd * 1e3, dL_dT=dLdT, t_int_ms=np.nan, well_fill=np.nan,
+                        resp_e_per_K=np.nan, resp_e_per_Wm2sr=np.nan, F_number=F, ifov_urad=self.optics.ifov * 1e6)
+        L1 = planck_nu(self.grid.nu, T_scene_k - 0.5)
+        L2 = planck_nu(self.grid.nu, T_scene_k + 0.5)
+        Lb = planck_nu(self.grid.nu, T_scene_k)
+        t = self.integration_time_s(float(self.rate_from_radiance(Lb)))
+        r1, r2, rb = (float(self.rate_from_radiance(x)) for x in (L1, L2, Lb))
+        dN_dT = (r2 - r1) * t
+        nb = self.noise(rb * t, t)
+        # in-band (filter) blackbody radiance derivative, unweighted by QE
+        filt = spectral_response(self.grid, self.band, DetectorCfg(kind="thermal"))
+        dLdT = float(self.grid.integrate(filt * (L2 - L1)))
+        return dict(
+            NETD_mK=1e3 * nb.total / dN_dT, t_int_ms=t * 1e3, well_fill=nb.mean_e / self.cfg.full_well_e,
+            resp_e_per_K=dN_dT, resp_e_per_Wm2sr=dN_dT / dLdT, dL_dT=dLdT,
+            F_number=self.optics.fnum, ifov_urad=self.optics.ifov * 1e6,
+            noise_e=nb.total, bg_e=nb.mean_e, dl_per_K=dN_dT / self.lsb_e,
+        )

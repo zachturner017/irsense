@@ -1,0 +1,51 @@
+"""Command-line interface:  python -m irsense <command>"""
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+import numpy as np
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="irsense", description="Physics-based EO/IR sensor responsivity model")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("run", help="evaluate a config and write plots/CSV/HTML report")
+    r.add_argument("config"); r.add_argument("-o", "--out", default="out")
+    r.add_argument("--no-sweeps", action="store_true"); r.add_argument("--no-validate", action="store_true")
+    v = sub.add_parser("validate", help="band-model vs held-out LOWTRAN7 references")
+    c = sub.add_parser("check", help="validate a config file and print the resolved values")
+    c.add_argument("config")
+    sub.add_parser("materials", help="list built-in ground/target materials")
+    sub.add_parser("init", help="write an example config to stdout")
+    a = ap.parse_args(argv)
+
+    from .config import Config
+    if a.cmd == "run":
+        from .report import run
+        cfg = Config.from_yaml(a.config)
+        res = run(cfg, a.out, sweeps_enabled=not a.no_sweeps, validate=not a.no_validate)
+        print(f"\nwrote {len(res['figures'])} figures, CSVs, summary.json and report.html to {res['outdir']}")
+    elif a.cmd == "validate":
+        from .validation import run_validation
+        out = run_validation()
+        print(f"{out['n_cases']} held-out LOWTRAN7 paths; rms per-bin error {out['rms_per_bin']:.4f}")
+        for k, b in out["bands"].items():
+            print(f"  {k:26s} rms {b['rms']:.4f}  max {b['max_abs']:.4f}  bias {b['bias']:+.4f}")
+    elif a.cmd == "check":
+        import yaml, dataclasses
+        cfg = Config.from_yaml(a.config)
+        print(yaml.safe_dump(cfg.to_dict(), sort_keys=False))
+    elif a.cmd == "materials":
+        from .scene import MATERIALS
+        print(f"{'name':14s} {'albedo':>6s} {'eps(8-14)':>9s} {'k':>6s} {'rho*c MJ/m3K':>12s} {'beta':>5s}")
+        for m in MATERIALS.values():
+            print(f"{m.name:14s} {m.albedo:6.2f} {m.eps_broadband():9.3f} {m.k:6.2f} {m.rho_c/1e6:12.2f} {m.beta:5.2f}")
+    elif a.cmd == "init":
+        print((Path(__file__).resolve().parents[2] / "configs" / "mwir_uav_baseline.yaml").read_text())
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
