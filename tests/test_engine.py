@@ -89,3 +89,73 @@ def test_physics_package_has_no_server_imports():
             "bad = [m for m in sys.modules if m.split('.')[0] in ('fastapi', 'starlette', 'uvicorn', 'irsense_server')]; "
             "assert not bad, bad")
     subprocess.run([sys.executable, "-c", code], check=True)
+
+
+# ----------------------------------------------------------------------------- single-range detail
+def test_detail_matches_evaluate_at_a_grid_range():
+    """The detail budget is the same calculation as the range sweep: SNR and t_int agree to rounding."""
+    cfg = Config.from_dict(SMALL)
+    res = engine.evaluate(cfg)
+    R = float(res.range_km[2])
+    d = engine.detail(cfg, R, seed=3)
+    assert d["valid"]
+    b = d["budget"]
+    assert b["snr"] == pytest.approx(res["snr"][2], rel=1e-9)
+    assert b["t_int_ms"] == pytest.approx(res["t_int_ms"][2], rel=1e-12)
+    # electron bookkeeping: the parts add up, the waterfall closes, noise is root-sum-square
+    c = b["charge"]
+    assert c["total"] == pytest.approx(c["scene_background"] + c["path_radiance"] + c["optics_emission"] + c["dark"])
+    k = b["contrast"]
+    assert k["no_atmosphere"] - k["atmospheric_loss"] == pytest.approx(k["at_aperture"])
+    n = b["noise"]
+    rss = np.sqrt(sum(n[x] ** 2 for x in ("shot", "dark_shot", "read", "quantisation", "fpn")))
+    assert n["total"] == pytest.approx(rss, rel=1e-9)
+    # the MTF system curve is 1 at zero frequency; ensquared energy rises to (nearly) 1
+    assert d["mtf"]["system"][0] == pytest.approx(1.0, abs=1e-9)
+    e = d["ensquared"]["fraction"]
+    assert np.all(np.diff(e) >= -1e-12) and 0.9 < e[-1] <= 1.0 + 1e-9
+    # spectra: apparent radiance = tau * L + path, per wavelength
+    s = d["spectra"]
+    assert np.all(np.diff(s["lambda_um"]) > 0)
+    tau = np.asarray(s["transmittance"])
+    assert np.allclose(s["apparent_target_W_m2_sr_um"], tau * s["target_W_m2_sr_um"] + s["path_W_m2_sr_um"], rtol=1e-12)
+    img = d["image"]
+    assert img["pixels"].shape == img["mean"].shape and img["seed"] == 3
+
+
+def test_detail_image_seed_is_reproducible():
+    cfg = Config.from_dict(SMALL)
+    a = engine.detail(cfg, 8.0, seed=5)["image"]["pixels"]
+    b = engine.detail(cfg, 8.0, seed=5)["image"]["pixels"]
+    c = engine.detail(cfg, 8.0, seed=6)["image"]["pixels"]
+    assert np.array_equal(a, b) and not np.array_equal(a, c)
+
+
+def test_detail_below_sensor_altitude_is_invalid():
+    cfg = Config.from_dict(SMALL)          # 3 km altitude
+    assert engine.detail(cfg, 2.0)["valid"] is False
+
+
+def test_per_um_conversion_conserves_band_integral():
+    """Radiance per cm^-1 -> per um: the band integral is unchanged (|d nu| = 1e4 / lambda^2 |d lambda|)."""
+    lam = np.linspace(3.0, 5.0, 20001)
+    L_nu = np.exp(-((lam - 4.0) / 0.3) ** 2)          # arbitrary smooth spectrum, per cm^-1
+    nu = 1e4 / lam
+    int_nu = np.trapezoid(L_nu[::-1], nu[::-1])
+    int_lam = np.trapezoid(engine._per_um(L_nu, lam), lam)
+    assert int_lam == pytest.approx(int_nu, rel=1e-6)
+
+
+def test_diurnal_crossovers_and_cache():
+    cfg = Config.from_dict(SMALL)
+    d = engine.diurnal(cfg)
+    assert d["hours"][0] == 0.0 and d["hours"][-1] == 24.0
+    for h in d["crossover_hours"]:                      # dT changes sign at each reported crossover
+        i = np.searchsorted(d["hours"], h)
+        assert d["dT_K"][i - 1] * d["dT_K"][i] <= 0
+    # the hour is only echoed: changing it reuses the cached curves
+    d2 = engine.diurnal(cfg.with_overrides({"site": {"local_hour": 6.0}}))
+    assert d2["hour"] == 6.0 and d2["T_bg_K"] is d["T_bg_K"]
+    # delta_t mode: constant contrast, no crossover
+    d3 = engine.diurnal(cfg.with_overrides({"scene": {"target": {"temperature_mode": "delta_t", "delta_t_k": 4.0}}}))
+    assert np.allclose(d3["dT_K"], 4.0) and d3["crossover_hours"] == []

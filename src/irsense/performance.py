@@ -59,38 +59,7 @@ class Scenario:
 
     # ------------------------------------------------------------------ synthetic imagery
     def render_image(self, R_km: float, seed: int = 1):
-        """Single-frame synthetic image (electrons) of the target at slant range ``R_km``."""
-        cfg, g, det, opt = self.cfg, self.grid, self.det, self.optics
-        geom, dep = self._path_for(R_km)
-        sp_in = (self.E_sun_norm, self._scatter_cos(dep)) if self.sun_el > 1 else (None, None)
-        ps = pp.integrate_path(self.profile, self.hydro, geom, g, E_sun_nu=sp_in[0], cos_theta_scatter=sp_in[1])
-        tau, Lp = ps.tau_total[-1], ps.L_path[-1]
-        ill = self._illum_at(dep)
-        La_t = tau * sc.surface_leaving_radiance(g, self.tg, self.T_tg, ill, dep) + Lp
-        La_b = tau * sc.surface_leaving_radiance(g, self.bg, self.T_bg, ill, dep) + Lp
-        tw, th, area = self.target_geometry(dep, R_km)
-        night = self.sun_el < 0
-        r0s = [pp.fried_parameter(geom, lam, cfg.atmosphere.cn2_surface, night) for lam in self.lam_s]
-        radial = lambda nu: opt.mtf_system(nu, self.lam_s, self.lam_w, r0_by_lam=r0s, t_int_s=0.0,
-                                           pixel_active=1.0, include_pixel=False)
-        F, field = peak_pixel_fraction(tw, th, opt.ifov, radial, active_width=np.sqrt(cfg.detector.fill_factor),
-                                       phase_mode=cfg.processing.phase_mode, return_field=True)
-        if field is None:                       # resolved target: draw a large rectangle
-            n = 48
-            field = np.zeros((n, n)); a0 = int(n * 0.25); field[a0:n - a0, a0:n - a0] = 1.0
-        rng = np.random.default_rng(seed)
-        if cfg.detector.kind == "thermal":
-            Nb, Nt, sig = 0.0, float(g.integrate(det.S * (La_t - La_b))), 1.0
-            img = Nb + np.clip(field, 0, 1) * Nt
-            sigma = det.figures_of_merit()["NETD_mK"] * 1e-3 * det.figures_of_merit()["dL_dT"]
-            img = img + rng.normal(0, sigma, img.shape); snr = F * Nt / sigma
-        else:
-            rt, rb = float(det.rate_from_radiance(La_t)), float(det.rate_from_radiance(La_b))
-            t = det.integration_time_s(rb)
-            Nb, Nt = rb * t, rt * t
-            mean = Nb + np.clip(field, 0, 1) * (Nt - Nb)
-            nb = det.noise(Nb, t)
-            img = rng.poisson(np.maximum(mean + det.self_emission_rate() * t, 0)).astype(float) + \
-                rng.normal(0, cfg.detector.read_noise_e, mean.shape) + rng.normal(0, nb.fpn, mean.shape)
-            snr = F * (Nt - Nb) / det.noise(Nb + F * (Nt - Nb), t).total
-        return img, dict(pix=area / (opt.ifov * R_km * 1e3) ** 2, snr=float(snr), frac=F)
+        """Single-frame synthetic image of the target at slant range ``R_km`` (see engine.render_image)."""
+        img, _mean, _field, info = engine.render_image(self.cfg, self.thermal, self.atmos, R_km, seed,
+                                                       det=self.det, opt=self.optics)
+        return img, dict(pix=info["pix"], snr=info["snr"], frac=info["frac"])

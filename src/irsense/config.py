@@ -41,11 +41,15 @@ MATERIAL_CHOICES = "@materials"        # placeholder: resolved to the material n
 def ctl(default=dc.MISSING, *, group: str, help: str, unit: str = "", min=None, max=None,
         exclusive_min: bool = False, exclusive_max: bool = False, step=None, typical=None,
         valid: str = "", choices=None, log: bool = False, label: str | None = None,
-        control: bool = True, factory=None, item_schema=None):
-    """A dataclass field with control metadata (see module docstring)."""
+        control: bool = True, factory=None, item_schema=None, when: dict | None = None):
+    """A dataclass field with control metadata (see module docstring).
+
+    ``when`` = {key path: value} marks a control that only affects results when another key has that
+    value (e.g. photon-detector settings); the UI hides it otherwise.
+    """
     md = dict(group=group, help=help, unit=unit, min=min, max=max, exclusive_min=exclusive_min,
               exclusive_max=exclusive_max, step=step, typical=list(typical) if typical else None, valid=valid,
-              choices=choices, log=log, label=label, control=control, item_schema=item_schema)
+              choices=choices, log=log, label=label, control=control, item_schema=item_schema, when=when)
     if factory is not None:
         return field(default_factory=factory, metadata={"ctl": md})
     return field(default=default, metadata={"ctl": md})
@@ -92,7 +96,7 @@ class PlatformCfg:
                     help="fixed_altitude: depression follows range; fixed_depression: constant look angle.")
     depression_deg: float = ctl(10.0, group="geometry", label="Depression angle", unit="deg", min=0.0, exclusive_min=True,
                                 max=90.0, step=0.5, typical=(2.0, 45.0),
-                                help="Look-down angle below horizontal (fixed_depression mode only).")
+                                help="Look-down angle below horizontal (fixed_depression mode only).", when={"platform.mode": "fixed_depression"})
     los_azimuth_deg: float = ctl(0.0, group="geometry", label="Look azimuth", unit="deg", min=0.0, max=360.0, step=1,
                                  typical=(0.0, 360.0), help="Line-of-sight azimuth from north; sets the solar scattering angle.")
     ranges: RangeCfg = ctl(group="geometry", help="Range sweep.", factory=RangeCfg)
@@ -169,15 +173,15 @@ class TargetCfg:
     temperature_mode: str = ctl("thermal", group="scene", label="Target thermal mode", choices=["thermal", "delta_t", "absolute"],
                                 help="thermal: skin energy balance; delta_t: fixed offset from background; absolute: fixed temperature.")
     delta_t_k: float = ctl(5.0, group="scene", label="Target ΔT", unit="K", min=-50.0, max=50.0, step=0.1,
-                           typical=(-5.0, 10.0), help="Target minus background temperature (delta_t mode).")
+                           typical=(-5.0, 10.0), help="Target minus background temperature (delta_t mode).", when={"scene.target.temperature_mode": "delta_t"})
     temperature_c: float = ctl(40.0, group="scene", label="Target temperature", unit="°C", min=-60.0, max=1000.0, step=0.5,
-                               typical=(-20.0, 80.0), help="Target skin temperature (absolute mode).")
+                               typical=(-20.0, 80.0), help="Target skin temperature (absolute mode).", when={"scene.target.temperature_mode": "absolute"})
     skin_heat_capacity_j_m2k: float = ctl(1.2e4, group="scene", label="Skin heat capacity", unit="J m⁻² K⁻¹", min=0.0,
                                           exclusive_min=True, max=1e6, typical=(2e3, 1e5), log=True,
                                           help="ρ·c·thickness of the target skin (thermal mode).",
-                                          valid="Lumped thin-skin model; not validated against field data.")
+                                          valid="Lumped thin-skin model; not validated against field data.", when={"scene.target.temperature_mode": "thermal"})
     internal_heat_w_m2: float = ctl(0.0, group="scene", label="Internal heating", unit="W/m²", min=-500.0, max=5000.0,
-                                    step=10, typical=(0.0, 500.0), help="Waste heat conducted into the skin (thermal mode).")
+                                    step=10, typical=(0.0, 500.0), help="Waste heat conducted into the skin (thermal mode).", when={"scene.target.temperature_mode": "thermal"})
 
 
 @dataclass
@@ -230,36 +234,36 @@ class DetectorCfg:
     fill_factor: float = ctl(0.9, group="sensor", label="Fill factor", min=0.0, exclusive_min=True, max=1.0, step=0.01,
                              typical=(0.5, 1.0), help="Photosensitive fraction of the pixel area.")
     qe_peak: float = ctl(0.75, group="sensor", label="Peak QE", min=0.0, exclusive_min=True, max=1.0, step=0.01,
-                         typical=(0.3, 0.9), help="Peak quantum efficiency (photon detectors).")
+                         typical=(0.3, 0.9), help="Peak quantum efficiency (photon detectors).", when={"detector.kind": "photon"})
     qe_cut_on_um: float = ctl(1.0, group="sensor", label="QE cut-on", unit="µm", min=0.3, max=14.0, step=0.05,
-                              typical=(0.5, 3.0), help="Short-wave edge of the detector response.")
+                              typical=(0.5, 3.0), help="Short-wave edge of the detector response.", when={"detector.kind": "photon"})
     qe_cut_off_um: float = ctl(5.3, group="sensor", label="QE cut-off", unit="µm", min=0.5, max=20.0, step=0.05,
-                               typical=(1.7, 12.5), help="Long-wave cut-off of the detector response.")
+                               typical=(1.7, 12.5), help="Long-wave cut-off of the detector response.", when={"detector.kind": "photon"})
     qe_edge_um: float = ctl(0.08, group="sensor", label="QE edge width", unit="µm", min=0.0, exclusive_min=True, max=2.0,
-                            step=0.01, typical=(0.02, 0.3), help="10-90 % width of the QE edges.")
+                            step=0.01, typical=(0.02, 0.3), help="10-90 % width of the QE edges.", when={"detector.kind": "photon"})
     dark_current_e_s: float = ctl(2.0e4, group="sensor", label="Dark current", unit="e⁻/s", min=0.0, max=1e12,
-                                  typical=(1e2, 1e8), log=True, help="Dark-current electron rate per pixel.")
+                                  typical=(1e2, 1e8), log=True, help="Dark-current electron rate per pixel.", when={"detector.kind": "photon"})
     read_noise_e: float = ctl(40.0, group="sensor", label="Read noise", unit="e⁻", min=0.0, max=5000.0, step=1,
-                              typical=(5.0, 300.0), help="Read noise per frame.")
+                              typical=(5.0, 300.0), help="Read noise per frame.", when={"detector.kind": "photon"})
     full_well_e: float = ctl(1.0e7, group="sensor", label="Full well", unit="e⁻", min=0.0, exclusive_min=True, max=1e9,
-                             typical=(1e5, 2e7), log=True, help="Charge capacity of the pixel integration capacitor.")
+                             typical=(1e5, 2e7), log=True, help="Charge capacity of the pixel integration capacitor.", when={"detector.kind": "photon"})
     adc_bits: int = ctl(14, group="sensor", label="ADC bits", min=1, max=24, step=1, typical=(12, 16),
-                        help="ADC resolution over the full well.")
+                        help="ADC resolution over the full well.", when={"detector.kind": "photon"})
     integration_time_ms: float | str = ctl(3.0, group="sensor", label="Integration time", unit="ms", min=0.0,
                                            exclusive_min=True, max=1000.0, step=0.1, typical=(0.05, 20.0), choices=["auto"],
-                                           help='Integration time, or "auto" to fill a fraction of the well.')
+                                           help='Integration time, or "auto" to fill a fraction of the well.', when={"detector.kind": "photon"})
     auto_fill_fraction: float = ctl(0.5, group="sensor", label="Auto well fill", min=0.0, exclusive_min=True, max=1.0,
-                                    step=0.05, typical=(0.3, 0.8), help="Target well fill in auto integration mode.")
+                                    step=0.05, typical=(0.3, 0.8), help="Target well fill in auto integration mode.", when={"detector.kind": "photon"})
     max_integration_ms: float = ctl(10.0, group="sensor", label="Max integration time", unit="ms", min=0.0,
                                     exclusive_min=True, max=1000.0, step=0.5, typical=(1.0, 33.0),
-                                    help="Upper limit of auto integration time.")
+                                    help="Upper limit of auto integration time.", when={"detector.kind": "photon"})
     fpn_fraction: float = ctl(2.0e-4, group="sensor", label="NUC residual", min=0.0, max=0.1, typical=(1e-5, 1e-3), log=True,
-                              help="Residual fixed-pattern noise after 2-point NUC, as a fraction of signal.")
+                              help="Residual fixed-pattern noise after 2-point NUC, as a fraction of signal.", when={"detector.kind": "photon"})
     netd_mk_f1: float = ctl(50.0, group="sensor", label="NETD at F/1", unit="mK", min=0.0, exclusive_min=True, max=1000.0,
-                            step=1, typical=(20.0, 100.0), help="Bolometer NETD at F/1, 300 K, τ_opt = 1 (thermal detectors).")
+                            step=1, typical=(20.0, 100.0), help="Bolometer NETD at F/1, 300 K, τ_opt = 1 (thermal detectors).", when={"detector.kind": "thermal"})
     thermal_time_constant_ms: float = ctl(10.0, group="sensor", label="Thermal time constant", unit="ms", min=0.0,
                                           exclusive_min=True, max=100.0, step=0.5, typical=(4.0, 15.0),
-                                          help="Bolometer time constant; with a LOS rate it adds exponential smear (thermal detectors).")
+                                          help="Bolometer time constant; with a LOS rate it adds exponential smear (thermal detectors).", when={"detector.kind": "thermal"})
 
 
 @dataclass

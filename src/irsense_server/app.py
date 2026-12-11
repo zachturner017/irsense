@@ -12,6 +12,7 @@ Endpoints (all JSON unless noted)::
     GET  /api/sweep/{job_id}            progress and, when done, the sweep result
     DELETE /api/sweep/{job_id}          cancel a running sweep
     GET|POST /api/export/{csv|yaml}     config in (query parameter ``config`` as JSON, or JSON body) -> file
+    POST /api/import/yaml               YAML config text -> {config, dropped}; validated, scenarios dropped
 
 Every request is validated by :meth:`irsense.config.Config.validate`, the same validation the CLI
 uses, plus API limits (no server-side file paths, capped range points and sweep sizes).
@@ -23,6 +24,7 @@ import csv
 import io
 import json
 import os
+import time
 from pathlib import Path
 from typing import Any
 
@@ -89,8 +91,63 @@ def parse_fidelity(raw: Any) -> str:
     return f
 
 
-def result_payload(cfg: Config, res) -> dict:
-    return dict(result=engine.results_to_dict(res), provenance=provenance(cfg))
+MAX_IMAGE_PX = 128
+
+
+def parse_detail(raw: Any) -> dict | None:
+    """``{"range_km": float | null, "seed": int}``; null/absent range -> default detail range."""
+    if raw is None or raw is False:
+        return None
+    if raw is True:
+        raw = {}
+    if not isinstance(raw, dict) or set(raw) - {"range_km", "seed"}:
+        raise ApiError("detail must be an object with optional range_km and seed")
+    R, seed = raw.get("range_km"), raw.get("seed", 1)
+    if R is not None and (not isinstance(R, (int, float)) or isinstance(R, bool) or not 0 < R <= 300):
+        raise ApiError("detail.range_km must be in (0, 300] km")
+    if not isinstance(seed, int) or isinstance(seed, bool) or not 0 <= seed < 2 ** 31:
+        raise ApiError("detail.seed must be a non-negative integer")
+    return dict(range_km=None if R is None else float(R), seed=seed)
+
+
+def _crop(a: np.ndarray, n: int = MAX_IMAGE_PX) -> np.ndarray:
+    r0 = max(0, (a.shape[0] - n) // 2); c0 = max(0, (a.shape[1] - n) // 2)
+    return a[r0:r0 + n, c0:c0 + n]
+
+
+def compute(cfg: Config, ranges, fidelity: str, detail_req: dict | None, cancel=None) -> dict:
+    """Evaluate, then (optionally) the single-range detail and the diurnal curves; JSON-able.
+
+    The thermal and atmosphere stages are resolved once at the requested fidelity and shared, so a
+    preview never waits for a full-fidelity thermal spin-up for its detail or diurnal plots.
+    """
+    t0 = time.perf_counter()
+    thermal, hit_th = engine.thermal_stage(cfg, fidelity)
+    t1 = time.perf_counter()
+    if cancel is not None and cancel():
+        raise engine.Cancelled()
+    atmos, hit_at = engine.atmos_stage(cfg)
+    t2 = time.perf_counter()
+    res = engine.evaluate(cfg, ranges, fidelity=fidelity, cancel=cancel, thermal=thermal, atmos=atmos)
+    res.timing.update(thermal_ms=1e3 * (t1 - t0), atmosphere_ms=1e3 * (t2 - t1), thermal_cached=hit_th,
+                      atmosphere_cached=hit_at)
+    res.timing["total_ms"] = res.timing["total_ms"] + 1e3 * (t2 - t0)
+    out = dict(result=engine.results_to_dict(res), provenance=provenance(cfg))
+    if detail_req is not None:
+        if cancel is not None and cancel():
+            raise engine.Cancelled()
+        t3 = time.perf_counter()
+        R = detail_req["range_km"] or engine.default_detail_range(cfg)
+        d = engine.detail(cfg, R, seed=detail_req["seed"], thermal=thermal, atmos=atmos)
+        if d.get("valid"):
+            im = d["image"]
+            im["pixels"] = _crop(np.asarray(im["pixels"]))
+            im["shape"] = list(im["pixels"].shape)
+            im.pop("mean", None); im.pop("target_fraction", None)
+        out["detail"] = engine._jsonable(d)
+        out["diurnal"] = engine._jsonable(engine.diurnal(cfg, thermal))
+        out["result"]["timing"]["detail_ms"] = 1e3 * (time.perf_counter() - t3)
+    return out
 
 
 # ============================================================================ presets
@@ -164,7 +221,8 @@ def create_app(static_dir: str | Path | None = None) -> FastAPI:
 
     @app.get("/api/presets")
     def presets():
-        return dict(presets=load_presets())
+        from irsense.bands import BAND_PRESETS
+        return dict(presets=load_presets(), band_presets=BAND_PRESETS)
 
     # ------------------------------------------------------------------ evaluation
     @app.post("/api/evaluate")
@@ -173,8 +231,8 @@ def create_app(static_dir: str | Path | None = None) -> FastAPI:
         cfg = parse_config(body.get("config"))
         ranges = parse_ranges(body.get("ranges_km"))
         fidelity = parse_fidelity(body.get("fidelity"))
-        res = await asyncio.to_thread(engine.evaluate, cfg, ranges, fidelity=fidelity)
-        return result_payload(cfg, res)
+        det = parse_detail(body.get("detail"))
+        return await asyncio.to_thread(compute, cfg, ranges, fidelity, det)
 
     @app.websocket("/api/stream")
     async def stream(ws: WebSocket):
@@ -190,13 +248,13 @@ def create_app(static_dir: str | Path | None = None) -> FastAPI:
                 req = pending.pop("req", None)
                 if req is None:
                     continue
-                rid, cfg, ranges, fidelities = req
+                rid, cfg, ranges, fidelities, det = req
                 for fid in fidelities:
                     if state["latest"] != rid:
                         break
                     try:
-                        res = await asyncio.to_thread(engine.evaluate, cfg, ranges, fidelity=fid,
-                                                      cancel=lambda rid=rid: state["latest"] != rid)
+                        payload = await asyncio.to_thread(compute, cfg, ranges, fid, det,
+                                                          lambda rid=rid: state["latest"] != rid)
                     except engine.Cancelled:
                         await ws.send_json(dict(type="superseded", id=rid))
                         break
@@ -206,7 +264,7 @@ def create_app(static_dir: str | Path | None = None) -> FastAPI:
                     if state["latest"] != rid:
                         await ws.send_json(dict(type="superseded", id=rid))
                         break
-                    await ws.send_json(dict(type="result", id=rid, fidelity=fid, **result_payload(cfg, res)))
+                    await ws.send_json(dict(type="result", id=rid, fidelity=fid, **payload))
 
         task = asyncio.create_task(worker())
         try:
@@ -227,6 +285,7 @@ def create_app(static_dir: str | Path | None = None) -> FastAPI:
                     fids = data.get("fidelities", ["preview", "full"])
                     if not isinstance(fids, list) or not fids or any(f not in engine.FIDELITIES for f in fids):
                         raise ApiError(f"fidelities must be a non-empty list from {list(engine.FIDELITIES)}")
+                    det = parse_detail(data.get("detail"))
                 except (ApiError, json.JSONDecodeError) as e:
                     await ws.send_json(dict(type="error", id=data.get("id") if isinstance(data, dict) else None,
                                             detail=str(e)))
@@ -235,7 +294,7 @@ def create_app(static_dir: str | Path | None = None) -> FastAPI:
                 if old is not None:                     # never started: tell the client it was dropped
                     await ws.send_json(dict(type="superseded", id=old[0]))
                 state["latest"] = rid
-                pending["req"] = (rid, cfg, ranges, fids)
+                pending["req"] = (rid, cfg, ranges, fids, det)
                 wake.set()
         except WebSocketDisconnect:
             pass
@@ -329,6 +388,24 @@ def create_app(static_dir: str | Path | None = None) -> FastAPI:
             w.writerow([f"{R:.4f}"] + [f"{res.data[k][i]:.6g}" for k in keys])
         return Response(buf.getvalue(), media_type="text/csv",
                         headers={"Content-Disposition": 'attachment; filename="irsense_results.csv"'})
+
+    @app.post("/api/import/yaml")
+    async def import_yaml(request: Request):
+        body = await request.body()
+        if len(body) > MAX_BODY_BYTES:
+            raise HTTPException(413, f"request body over {MAX_BODY_BYTES} bytes")
+        try:
+            data = yaml.safe_load(body.decode("utf-8")) or {}
+        except (yaml.YAMLError, UnicodeDecodeError) as e:
+            raise ApiError(f"not valid YAML: {e}") from None
+        if not isinstance(data, dict):
+            raise ApiError("YAML config must be a mapping")
+        dropped = []
+        if data.pop("scenarios", None):
+            dropped.append("scenarios")
+        cfg = parse_config(data)
+        d = cfg.to_dict(); d.pop("scenarios", None)
+        return dict(config=d, dropped=dropped)
 
     # ------------------------------------------------------------------ frontend
     static = Path(static_dir) if static_dir else Path(__file__).resolve().parents[2] / "web" / "dist"

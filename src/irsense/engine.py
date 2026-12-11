@@ -26,7 +26,7 @@ from scipy.stats import norm
 from . import atmosphere as atm
 from . import propagation as pp
 from . import scene as sc
-from .cache import StageCache, stable_hash
+from .cache import StageCache, freeze, stable_hash
 from .config import Config
 from .detector import Detector
 from .optics import Optics
@@ -43,6 +43,7 @@ THERMAL_TG_CACHE = StageCache("thermal_target", 64)
 ATMOS_CACHE = StageCache("atmosphere", 32)
 PATH_CACHE = StageCache("path", 2048)
 MATERIAL_CACHE = StageCache("custom_material", 32)
+DIURNAL_CACHE = StageCache("diurnal", 64)
 
 
 class Cancelled(Exception):
@@ -423,7 +424,7 @@ def sensor_stage(cfg: Config, thermal: ThermalState, atmos: AtmosState, paths: l
     fom = sensor_figures_of_merit(cfg, det, opt)
     idx = np.array([i for i, p in enumerate(paths) if p.valid], int)
     meta = dict(T_bg_K=T_bg, T_tg_K=T_tg, sun_el=atmos.sun_el, sun_az=atmos.sun_az, hour=atmos.hour,
-                T_air_K=atmos.T_air, band=cfg.band.name, thermal_kind=cfg.detector.kind)
+                T_air_K=atmos.T_air, band=cfg.band.name, thermal_kind=cfg.detector.kind, threshold_sigma=kpfa)
     if idx.size == 0:
         return out, fom, meta
     R = ranges[idx]
@@ -598,3 +599,240 @@ def results_to_dict(res: Results) -> dict:
 def headline(res: Results) -> dict:
     return {"range_pd50": range_at_pd(res.range_km, res["pd"], 0.5),
             "range_pd90": range_at_pd(res.range_km, res["pd"], 0.9)}
+
+
+# ============================================================================ single-range detail
+def _per_um(L_nu, lam_um):
+    """Spectral radiance per cm^-1 -> per µm (|dν/dλ| = 1e4 / λ² cm^-1 per µm)."""
+    return L_nu * 1e4 / lam_um ** 2
+
+
+def _crossings(hours, y):
+    """Hours where ``y`` changes sign, linearly interpolated (periodic over 24 h)."""
+    out = []
+    h = np.append(hours, hours[0] + 24.0); v = np.append(y, y[0])
+    for i in range(h.size - 1):
+        if v[i] == 0:
+            out.append(float(h[i] % 24.0))
+        elif v[i] * v[i + 1] < 0:
+            out.append(float((h[i] + (h[i + 1] - h[i]) * v[i] / (v[i] - v[i + 1])) % 24.0))
+    return out
+
+
+def diurnal(cfg: Config, thermal: ThermalState | None = None, n: int = 97) -> dict:
+    """24 h ground, target and air temperatures, sun elevation and thermal-crossover times.
+
+    Indexes the thermal state (stage 1; the full-fidelity one unless ``thermal`` is given); no
+    radiative transfer is run.  Cached on the inputs the curves depend on (scene, weather, site
+    latitude and day, ground pressure); ``local_hour`` is only echoed back.
+    """
+    thermal = thermal or thermal_stage(cfg)[0]
+    d = cfg.to_dict()
+    key = stable_hash({"scene": d["scene"], "atmosphere": d["atmosphere"], "lat": cfg.site.lat_deg,
+                       "doy": cfg.site.day_of_year, "p0": ground_pressure_hpa(cfg), "relaxed": thermal.relaxed, "n": n})
+
+    def compute():
+        hours = np.linspace(0.0, 24.0, n)
+        weather = make_weather(cfg)
+        T_bg = np.array([thermal.bg_diurnal.T_at(h) for h in hours])
+        T_tg = np.array([thermal.temperatures(cfg, h)[1] for h in hours])
+        sun = np.array([sc.sun_position(cfg.site.lat_deg, cfg.site.day_of_year, h)[0] for h in hours])
+        dT = T_tg - T_bg
+        return freeze(dict(hours=hours, T_bg_K=T_bg, T_tg_K=T_tg, T_air_K=np.array([weather.air_temp_k(h) for h in hours]),
+                           dT_K=dT, sun_el_deg=sun,
+                           crossover_hours=_crossings(hours[:-1], dT[:-1]) if np.ptp(dT) > 0 else [],
+                           sunrise_sunset_hours=_crossings(hours[:-1], sun[:-1]),
+                           target_mode=cfg.scene.target.temperature_mode))
+
+    out, _ = DIURNAL_CACHE.get(key, compute)
+    return dict(out, hour=cfg.site.local_hour)
+
+
+def render_image(cfg: Config, thermal: ThermalState, atmos: AtmosState, R_km: float, seed: int = 1,
+                 det: Detector | None = None, opt: Optics | None = None):
+    """Synthetic single-pixel-sampled image of the target at slant range ``R_km`` (electrons per frame).
+
+    Photon detectors: per pixel, the mean charge is background + target fraction x (target - background)
+    plus optics self-emission and dark charge; temporal noise is Poisson (shot, dark) plus Gaussian read
+    noise, averaged over ``frames_integrated`` frames (a sum of N Poisson draws is one Poisson draw of N
+    times the mean, so the average is exact); residual FPN is a fixed per-pixel gain error
+    (``fpn_fraction`` x photo-charge, not averaged); the ADC quantises to ``full_well / 2^bits``.
+    Returns (image, noise-free mean image, target-fraction field, info dict).
+    """
+    g = atmos.grid
+    opt = opt or Optics(cfg.optics, cfg.detector.pitch_um)
+    det = det or Detector(g, cfg.band, cfg.detector, cfg.optics, opt)
+    (path,), _ = path_stage(cfg, atmos, [R_km])
+    if not path.valid:
+        raise ValueError(f"range {R_km:g} km is shorter than the sensor altitude")
+    dep = path.depression_deg
+    T_bg, T_tg = thermal.temperatures(cfg, atmos.hour)
+    ill = atmos.illumination(dep)
+    La_t = path.tau * sc.surface_leaving_radiance(g, thermal.tg, T_tg, ill, dep) + path.L_path
+    La_b = path.tau * sc.surface_leaving_radiance(g, thermal.bg, T_bg, ill, dep) + path.L_path
+    tw, th, area = target_geometry(cfg, dep, R_km)
+    lam_s, lam_w = effective_wavelengths(g, det)
+    r0s = [pp.fried_from_integral(path.turb_integral, lam) for lam in lam_s]
+    is_thermal = cfg.detector.kind == "thermal"
+    rb = float(det.rate_from_radiance(La_b)); rt = float(det.rate_from_radiance(La_t))
+    t = det.integration_time_s(rb) if not is_thermal else 0.0
+    radial = lambda nu: opt.mtf_system(nu, lam_s, lam_w, r0_by_lam=r0s, t_int_s=0.0, pixel_active=1.0,  # noqa: E731
+                                       include_pixel=False)
+    F, field = peak_pixel_fraction(tw, th, opt.ifov, radial, smear_rad=cfg.optics.los_rate_urad_s * 1e-6 * t,
+                                   active_width=np.sqrt(cfg.detector.fill_factor), phase_mode=cfg.processing.phase_mode,
+                                   return_field=True, exp_smear_rad=exp_smear_rad(cfg))
+    if field is None:                       # resolved target: area-weighted rectangle, blur negligible
+        nx, ny = tw / opt.ifov, th / opt.ifov
+        n = int(min(256, np.ceil(max(nx, ny) * 1.4) + 4))
+        c = np.arange(n) - n / 2
+        fx = np.clip(np.minimum(c + 1, nx / 2) - np.maximum(c, -nx / 2), 0, 1)
+        fy = np.clip(np.minimum(c + 1, ny / 2) - np.maximum(c, -ny / 2), 0, 1)
+        field = fy[:, None] * fx[None, :]
+    field = np.clip(field, 0.0, 1.0)
+    rng = np.random.default_rng(seed)
+    nfr = cfg.processing.frames_integrated
+    if is_thermal:
+        fom = det.figures_of_merit()
+        Nt = float(g.integrate(det.S * (La_t - La_b)))
+        sigma = fom["NETD_mK"] * 1e-3 * fom["dL_dT"] / np.sqrt(nfr)
+        mean = field * Nt
+        img = mean + rng.normal(0, sigma, mean.shape)
+        info = dict(unit="W m⁻² sr⁻¹", snr=float(F * Nt / sigma), background=0.0, sigma=float(sigma))
+    else:
+        Nb, Nt = rb * t, rt * t
+        scene = Nb + field * (Nt - Nb)
+        photo = scene + det.self_emission_rate() * t
+        dark = cfg.detector.dark_current_e_s * t
+        mean = photo + dark
+        shot = rng.poisson(np.maximum(nfr * mean, 0)).astype(float) / nfr
+        read = rng.normal(0, cfg.detector.read_noise_e / np.sqrt(nfr), mean.shape)
+        gain = rng.normal(0, cfg.detector.fpn_fraction, mean.shape)        # fixed-pattern gain error
+        img = shot + read + gain * photo
+        img = np.clip(np.round(img / det.lsb_e), 0, 2 ** cfg.detector.adc_bits - 1) * det.lsb_e
+        nb = det.noise(Nb + F * (Nt - Nb), t, nfr)
+        info = dict(unit="e⁻", snr=float(F * (Nt - Nb) / nb.total), background=float(Nb + det.self_emission_rate() * t + dark),
+                    sigma=float(nb.total), t_int_ms=float(t * 1e3))
+    info.update(pix=float(area / (opt.ifov * R_km * 1e3) ** 2), frac=float(F), range_km=float(R_km), seed=int(seed),
+                shape=list(img.shape))
+    return img, mean, field, info
+
+
+def _mtf_budget(cfg, opt, lam_s, lam_w, r0s, t_int_s):
+    """MTF components at the band-centre wavelength and the polychromatic system MTF [cycles/mrad]."""
+    from .optics import (mtf_diffraction, mtf_exponential_smear, mtf_jitter, mtf_pixel, mtf_smear, mtf_turbulence,
+                         mtf_wfe)
+    nyq = 1.0 / (2.0 * opt.ifov) / 1e3
+    xi = np.linspace(0.0, 1.6 * nyq, 161)
+    nu = xi * 1e3
+    lam_c = float(np.sum(lam_s * lam_w))
+    r0_c = float(np.interp(lam_c, lam_s, r0s)) if np.all(np.isfinite(r0s)) else np.inf
+    o = cfg.optics
+    comps = dict(
+        diffraction=mtf_diffraction(nu, lam_c, opt.D, o.obscuration_ratio),
+        wavefront=mtf_wfe(nu, lam_c, opt.D, o.wfe_rms_waves_at_band_center),
+        turbulence=mtf_turbulence(nu, lam_c, r0_c, opt.D),
+        jitter=mtf_jitter(nu, o.jitter_urad_rms * 1e-6),
+        smear=mtf_smear(nu, o.los_rate_urad_s * 1e-6 * t_int_s) * mtf_exponential_smear(nu, exp_smear_rad(cfg)),
+        pixel=mtf_pixel(nu, opt.ifov, np.sqrt(cfg.detector.fill_factor)),
+    )
+    system = opt.mtf_system(nu, lam_s, lam_w, r0_by_lam=r0s, t_int_s=t_int_s,
+                            pixel_active=np.sqrt(cfg.detector.fill_factor), exp_smear_rad=exp_smear_rad(cfg))
+    return dict(xi_cyc_mrad=xi, nyquist_cyc_mrad=nyq, lambda_center_um=lam_c, components=comps, system=system)
+
+
+def _ensquared_energy(cfg, opt, lam_s, lam_w, r0s, t_int_s):
+    """Fraction of a point source's energy inside a centred square of side w pixels (optics + atmosphere +
+    jitter + smear; the pixel aperture is the square itself).  PSF from the 2-D OTF by inverse FFT."""
+    N, os_ = 256, 8
+    dx = opt.ifov / os_
+    f = np.fft.fftfreq(N, d=dx)
+    fx, fy = np.meshgrid(f, f)
+    rr = np.hypot(fx, fy)
+    radii, inv = np.unique(rr, return_inverse=True)
+    otf = opt.mtf_system(radii, lam_s, lam_w, r0_by_lam=r0s, t_int_s=0.0, pixel_active=1.0, include_pixel=False)
+    otf = otf[inv.reshape(rr.shape)] * np.abs(np.sinc(fx * cfg.optics.los_rate_urad_s * 1e-6 * t_int_s))
+    if exp_smear_rad(cfg) > 0:
+        otf = otf / np.sqrt(1 + (2 * np.pi * fx * exp_smear_rad(cfg)) ** 2)
+    psf = np.fft.fftshift(np.fft.ifft2(otf).real)
+    psf = np.maximum(psf, 0); psf /= psf.sum()
+    cum = np.zeros(N // 2)
+    for k in range(N // 2):
+        cum[k] = psf[N // 2 - k:N // 2 + k + 1, N // 2 - k:N // 2 + k + 1].sum()
+    width_px = (2 * np.arange(N // 2) + 1) / os_
+    keep = width_px <= 6.0
+    w, e = width_px[keep], cum[keep]
+    return dict(width_px=w, fraction=e, in_one_pixel=float(np.interp(1.0, w, e)))
+
+
+def default_detail_range(cfg: Config) -> float:
+    """Geometric mean of the range sweep, raised to just past the sensor altitude if needed."""
+    r = cfg.platform.ranges
+    R = float(np.sqrt(r.start_km * r.stop_km))
+    if cfg.platform.mode == "fixed_altitude":
+        R = max(R, cfg.platform.altitude_agl_m / 1000.0 * 1.01)
+    return R
+
+
+def detail(cfg: Config, R_km: float, *, seed: int = 1, thermal: ThermalState | None = None,
+           atmos: AtmosState | None = None, det: Detector | None = None, opt: Optics | None = None) -> dict:
+    """Everything the single-range plots need at slant range ``R_km``: spectra, electron budget,
+    MTF budget, ensquared energy and a synthetic image (uses the cached stages)."""
+    thermal = thermal or thermal_stage(cfg)[0]
+    atmos = atmos or atmos_stage(cfg)[0]
+    g = atmos.grid
+    opt = opt or Optics(cfg.optics, cfg.detector.pitch_um)
+    det = det or Detector(g, cfg.band, cfg.detector, cfg.optics, opt)
+    (path,), _ = path_stage(cfg, atmos, [R_km])
+    if not path.valid:
+        return dict(range_km=float(R_km), valid=False)
+    dep = path.depression_deg
+    T_bg, T_tg = thermal.temperatures(cfg, atmos.hour)
+    ill = atmos.illumination(dep)
+    Lt = sc.surface_leaving_radiance(g, thermal.tg, T_tg, ill, dep)
+    Lb = sc.surface_leaving_radiance(g, thermal.bg, T_bg, ill, dep)
+    tau, Lp = path.tau, path.L_path
+    lam = g.lam_um
+    order = np.argsort(lam)
+    spectra = dict(lambda_um=lam[order], response=det.S[order], transmittance=tau[order],
+                   target_W_m2_sr_um=_per_um(Lt, lam)[order], background_W_m2_sr_um=_per_um(Lb, lam)[order],
+                   path_W_m2_sr_um=_per_um(Lp, lam)[order],
+                   apparent_target_W_m2_sr_um=_per_um(tau * Lt + Lp, lam)[order],
+                   apparent_background_W_m2_sr_um=_per_um(tau * Lb + Lp, lam)[order],
+                   band=[cfg.band.lambda_min_um, cfg.band.lambda_max_um])
+    lam_s, lam_w = effective_wavelengths(g, det)
+    r0s = [pp.fried_from_integral(path.turb_integral, l_) for l_ in lam_s]
+    is_thermal = cfg.detector.kind == "thermal"
+    budget = None
+    t = 0.0
+    tw, th, area = target_geometry(cfg, dep, R_km)
+    if not is_thermal:
+        rate = lambda L: float(det.rate_from_radiance(L))  # noqa: E731
+        rb = rate(tau * Lb + Lp)
+        t = det.integration_time_s(rb)
+        radial = lambda nu: opt.mtf_system(nu, lam_s, lam_w, r0_by_lam=r0s, t_int_s=0.0, pixel_active=1.0,  # noqa: E731
+                                           include_pixel=False)
+        F = peak_pixel_fraction(tw, th, opt.ifov, radial, smear_rad=cfg.optics.los_rate_urad_s * 1e-6 * t,
+                                active_width=np.sqrt(cfg.detector.fill_factor), phase_mode=cfg.processing.phase_mode,
+                                exp_smear_rad=exp_smear_rad(cfg))
+        nfr = cfg.processing.frames_integrated
+        N_scene = rate(tau * Lb) * t
+        N_path = rate(Lp) * t
+        N_opt = det.self_emission_rate() * t
+        N_dark = cfg.detector.dark_current_e_s * t
+        dN_vac = F * (rate(Lt) - rate(Lb)) * t
+        dN = F * (rate(tau * Lt + Lp) - rb) * t
+        Nb, Nt = rb * t, rate(tau * Lt + Lp) * t
+        nb = det.noise(Nb + F * (Nt - Nb), t, nfr)
+        budget = dict(
+            t_int_ms=t * 1e3, frames=nfr, peak_pixel_fraction=F,
+            charge=dict(scene_background=N_scene, path_radiance=N_path, optics_emission=N_opt, dark=N_dark,
+                        total=N_scene + N_path + N_opt + N_dark, full_well=cfg.detector.full_well_e),
+            contrast=dict(no_atmosphere=dN_vac, atmospheric_loss=dN_vac - dN, at_aperture=dN),
+            noise=dict(shot=nb.shot, dark_shot=nb.dark_shot, read=nb.read, quantisation=nb.quant, fpn=nb.fpn,
+                       total=nb.total),
+            snr=dN / nb.total)
+    img, mean, field, info = render_image(cfg, thermal, atmos, R_km, seed, det, opt)
+    return dict(range_km=float(R_km), valid=True, depression_deg=dep, spectra=spectra, budget=budget,
+                mtf=_mtf_budget(cfg, opt, lam_s, lam_w, np.array(r0s), t),
+                ensquared=_ensquared_energy(cfg, opt, lam_s, lam_w, np.array(r0s), t),
+                image=dict(pixels=img, mean=mean, target_fraction=field, **info))

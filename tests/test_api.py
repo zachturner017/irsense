@@ -1,5 +1,6 @@
 """HTTP and WebSocket API (irsense_server)."""
 import json
+import re
 import time
 
 import numpy as np
@@ -128,9 +129,19 @@ def test_sweep_concurrency_cap_and_cancel():
     assert {_wait(client, i)["status"] for i in ids} <= {"cancelled", "done"}
 
 
+_REMOTE_LOAD = re.compile(r"""(?:\b(?:src|href|action)\s*=\s*["']?|url\(\s*["']?|@import\s+["']?)(?:https?:)?//""", re.I)
+
+
 def test_no_cdn_pages(client):
+    """Nothing served at / loads from another host (the e2e suite checks this with the network blocked)."""
     assert client.get("/api/docs").status_code == 404 and client.get("/api/redoc").status_code == 404
-    assert "http" not in client.get("/").text.replace("/api/openapi.json", "")
+    index = client.get("/").text
+    assert not _REMOTE_LOAD.search(index)
+    for asset in re.findall(r"""(?:src|href)=["'](?:\./)?(assets/[^"']+\.(?:css|js))""", index):
+        body = client.get("/" + asset)
+        assert body.status_code == 200
+        if asset.endswith(".css"):
+            assert not _REMOTE_LOAD.search(body.text), asset
     assert client.get("/api/openapi.json").status_code == 200
 
 
@@ -155,3 +166,43 @@ def test_export_yaml_round_trips_and_csv(client):
     lines = c.text.strip().splitlines()
     assert lines[0].startswith("# irsense") and lines[1].startswith("range_km,") and len(lines) == 2 + 6
     assert client.get("/api/export/csv", params={"config": "{bad"}).status_code == 422
+
+
+def test_evaluate_with_detail_and_diurnal(client):
+    r = client.post("/api/evaluate", json={"config": SMALL, "fidelity": "preview", "detail": {"range_km": 9.0, "seed": 2}})
+    assert r.status_code == 200
+    body = r.json()
+    d = body["detail"]
+    assert d["valid"] and d["range_km"] == 9.0
+    assert set(d) >= {"spectra", "budget", "mtf", "ensquared", "image"}
+    im = d["image"]
+    assert len(im["pixels"]) == im["shape"][0] <= 128 and "mean" not in im and im["seed"] == 2
+    assert len(body["diurnal"]["hours"]) == 97
+    assert body["result"]["meta"]["threshold_sigma"] > 0
+    assert body["result"]["meta"]["fidelity"] == "preview"
+    # bad detail requests are refused
+    for bad in ({"range_km": -1}, {"seed": -2}, {"range_km": 5, "extra": 1}, {"seed": True}):
+        assert client.post("/api/evaluate", json={"config": SMALL, "detail": bad}).status_code == 422
+
+
+def test_preview_detail_does_not_force_full_thermal_spin_up():
+    """A preview's detail and diurnal plots reuse the preview thermal state (relaxed spin-up)."""
+    from irsense import cache
+    from irsense.config import Config
+    from irsense_server.app import compute
+    cache.clear_all()
+    cfg = Config.from_dict({**SMALL, "site": {"day_of_year": 77}})
+    out = compute(cfg, None, "preview", {"range_km": None, "seed": 1})
+    assert out["result"]["meta"]["thermal_relaxed"] is True
+    # only the relaxed (preview) background state is in the cache: no full spin-up was run
+    assert cache.stats()["thermal_background"]["size"] == 1
+
+
+def test_import_yaml(client):
+    text = "name: t\nsite:\n  local_hour: 7.5\nscenarios:\n  - name: a\n    site: {local_hour: 9}\n"
+    r = client.post("/api/import/yaml", content=text.encode())
+    assert r.status_code == 200
+    assert r.json()["config"]["site"]["local_hour"] == 7.5 and r.json()["dropped"] == ["scenarios"]
+    assert client.post("/api/import/yaml", content=b"- just\n- a list\n").status_code == 422
+    assert client.post("/api/import/yaml", content=b"site: {local_hour: 99}\n").status_code == 422
+    assert client.post("/api/import/yaml", content=b"a: [unclosed\n").status_code == 422
