@@ -125,7 +125,7 @@ scalars. Same equations; agreement with the golden files is the check.
 ## Task list
 
 - [x] Phase 0: read code, golden snapshots, profile, this plan
-- [ ] Phase 1: staged caches, vectorised sensor stage, schema export, API, dead fields wired → report
+- [x] Phase 1: staged caches, vectorised sensor stage, schema export, API, dead fields wired → report (below)
 - [ ] Phase 2: web MVP
 - [ ] Phase 3: teaching layer
 - [ ] Phase 4: atmosphere refit → report
@@ -133,10 +133,57 @@ scalars. Same equations; agreement with the golden files is the check.
 - [ ] Phase 6: IRST
 - [ ] Phase 7: hardening → report
 
+## Phase 1 results (2026-12-11)
+
+Gate: latency budgets met; cached equals uncached; golden tests pass. **Met.** 203 tests pass
+(19 original physics, 3 golden, 5 cache, 3 latency, 156 schema, 9 API, 8 engine).
+
+Latency, mwir_uav_baseline (24 ranges full, 13 preview), first evaluation after an edit with the
+base config's stages warm, best of 3 distinct edits, this container (4 vCPU):
+
+| Edit class (budget) | Edit | Preview | Full |
+|---|---|---|---|
+| Sensor (100 ms) | read noise / aperture / Pfa | 25 ms | 45 ms |
+| Weather, geometry, band (400 ms) | visibility | 110 ms | 149 ms |
+| | relative humidity (also re-runs the SEB) | 130 ms | 181 ms |
+| | Cn² | 45 ms | 107 ms |
+| | sensor altitude | 46 ms | 109 ms |
+| | filter cut-off (new spectral grid) | 104 ms | 195 ms |
+| | local hour | 112 ms | 175 ms |
+| Thermal, site, material (2 s) | background material | 36 ms | 73 ms |
+| | latitude | 132 ms | 211 ms |
+| | target internal heat | 36 ms | 67 ms |
+
+Other measured changes:
+
+| Quantity | Before | After |
+|---|---|---|
+| Cold `Scenario(cfg)` + `evaluate()` (24 ranges) | 0.51 s | 0.22 s |
+| Ground SEB diurnal spin-up | 0.19 s | 0.02 s (same answer to 4×10⁻¹¹ K) |
+| `irsense run configs/mwir_uav_baseline.yaml` with sweeps | 62 s | 12.9 s |
+| Scenario CSVs from that run | — | byte-identical; sensitivity tornado within 5×10⁻¹³ relative |
+
+What changed in the engine, beyond staging: the SEB solve (Sherman–Morrison, scalar `math` flux),
+the peak-pixel OTF evaluated once per distinct radius with separable sinc factors in 1-D, and the
+detector noise model and integration time vectorised over range. `format_px` now produces FOV and
+FPA size (`fom`); `thermal_time_constant_ms` drives an exponential-smear MTF for thermal detectors
+under a LOS rate (`docs/THEORY.md`).
+
+Found while doing this, not yet acted on:
+
+* FastAPI 0.167 depends on `opentelemetry-api`. It is a no-op without an SDK and exporter; a test
+  fails if either is ever installed.
+* FastAPI's `/docs` and `/redoc` pages load from a CDN, so they are disabled; `/api/openapi.json`
+  remains. Vendoring Swagger UI is possible in Phase 2 if it is wanted.
+* Presets are read from the repository's `configs/` folder (or `IRSENSE_PRESETS_DIR`). A wheel
+  install has no `configs/`; packaging the presets is a Phase 7 item.
+* `irsense init` also reads `configs/` relative to the source tree (pre-existing).
+
 ## Risks
 
 | Risk | Mitigation |
 |---|---|
+| A transitive dependency adds runtime network access | `requirements-lock.txt` pins the full set; telemetry-exporter guard test; Phase 2 Playwright run with the network blocked |
 | Faster SEB solver drifts from golden values | Same equations; golden test at 1e-6; keep the old solver reachable for a direct comparison test |
 | Latency tests flaky on shared CI | best-of-3 timing, 2× margin, warm-up run first |
 | Unbounded memory in caches | fixed LRU sizes per stage (stage 3 entries ~14 KB each) |

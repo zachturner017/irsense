@@ -5,12 +5,36 @@ Models radiometric sensor response (electrons, SNR, Pd, NETD, TTP task probabili
 
 ```
 pip install -e .            # numpy, scipy, matplotlib, pyyaml
-irsense run configs/mwir_uav_baseline.yaml -o out/baseline      # ~50 s with sweeps, ~5 s with --no-sweeps
+irsense run configs/mwir_uav_baseline.yaml -o out/baseline      # ~13 s with sweeps, ~2 s with --no-sweeps
 irsense check configs/mwir_uav_baseline.yaml                     # validate + print resolved config
 irsense validate                                                 # atmosphere vs held-out LOWTRAN7
 irsense materials                                                # built-in ground/target materials
-pytest                                                           # 19 physics regression tests
+irsense schema                                                   # control schema (JSON) for the web UI
+pytest                                                           # physics, golden-result, cache, latency, schema and API tests
 ```
+
+## Web app (in development)
+
+The engine evaluates in cached stages (`engine.py`) so a control change recomputes only what it
+affects, and a FastAPI server exposes it. The browser UI arrives in Phase 2; see `docs/PLAN.md`.
+
+```
+pip install -e '.[web,dev]'          # or, pinned: pip install -r requirements-lock.txt && pip install --no-deps -e .
+irsense serve                        # http://127.0.0.1:8000  (binds to this machine only)
+```
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/schema` | every config key with type, unit, hard limits, step, default, typical range, group, help, validity note |
+| `GET /api/presets` | the example configs and their scenarios (illustrative) |
+| `POST /api/evaluate` | `{config, ranges_km?, fidelity?}` → results, headline detection ranges, timing, provenance (model version, data-file hashes, config hash) |
+| `WS /api/stream` | send `{id, config}`; receive a preview result then the full one; a newer request cancels an older one |
+| `POST /api/sweep`, `GET`/`DELETE /api/sweep/{id}` | one-parameter sweep as a background job with progress (max 2 at once) |
+| `GET`/`POST /api/export/{csv,yaml}` | results as CSV, config as YAML |
+
+`config` may be partial: keys left out take their defaults. The API applies the same validation as
+the CLI and refuses `scene.materials` (server file paths) and `scenarios`. The OpenAPI description
+is at `/api/openapi.json` (FastAPI's Swagger page is disabled because it loads from a CDN).
 
 Outputs per run: `report.html` (self-contained), 15 PNG figures, one CSV per scenario, `summary.json`.
 
