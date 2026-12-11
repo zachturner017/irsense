@@ -265,3 +265,12 @@ def test_stream_ensemble(client):
         ws.send_json({"id": 2, "config": SMALL, "ensemble": 99})
         m = ws.receive_json()
         assert m["type"] == "error" and "ensemble" in m["detail"]
+
+
+def test_guided_scenarios_endpoint(client):
+    g = client.get("/api/guided").json()["scenarios"]
+    assert 5 <= len(g) <= 8 and all("expect" not in s for s in g)
+    from irsense.guided import merge
+    for s in g:                                          # every step is a valid API config
+        cfg = merge(s["base"], s["steps"][-1]["overrides"])
+        assert client.post("/api/evaluate", json={"config": cfg, "ranges_km": [5.0]}).status_code == 200

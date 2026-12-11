@@ -139,6 +139,7 @@ export interface Provenance {
 
 export interface Notice {
   level: "amber" | "red";
+  label: string;
   keys: string[];
   module: string;
   reason: string;
@@ -188,6 +189,17 @@ export interface ExplainData {
   confidence: Record<string, ConfidenceTag>;
 }
 export const fetchExplain = () => getJson<ExplainData>("api/explain");
+
+export interface GuidedScenario {
+  id: string;
+  title: string;
+  question: string;
+  claim: string;
+  look: string;
+  base: Cfg;
+  steps: { label: string; overrides: Cfg }[];
+}
+export const fetchGuided = () => getJson<{ scenarios: GuidedScenario[] }>("api/guided");
 
 export interface StageEffect {
   stage: string;

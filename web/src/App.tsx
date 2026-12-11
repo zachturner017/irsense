@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { downloadExport, fetchExplain, fetchPresets, fetchSchema, importYaml, Stream } from "./api";
-import type { BandPreset, Cfg, DetailReq, Ensemble, ExplainData, HeadlineSpread, Json, Notice, Payload, Preset, Schema } from "./api";
+import { downloadExport, fetchExplain, fetchGuided, fetchPresets, fetchSchema, importYaml, Stream } from "./api";
+import type { BandPreset, Cfg, DetailReq, Ensemble, ExplainData, GuidedScenario, HeadlineSpread, Json, Notice, Payload, Preset, Schema } from "./api";
 import { Controls } from "./Controls";
 import { Drawer, type DrawerView, ExplainContext } from "./Explain";
 import { type Change, WhatChanged } from "./WhatChanged";
+import { GuidedMenu, GuidedPanel, type GuidedRun } from "./Guided";
 import { fmt, fmtKm } from "./format";
 import { DiurnalPlot, ImagePlot, MtfPlot, SpectraPlot } from "./plots/DetailPlots";
 import { crossingText, NoisePlot, PdPlot } from "./plots/RangePlots";
@@ -86,6 +87,14 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
     // the confidence tags need the LOWTRAN7 comparison (about a second, once per server); never blocks the plots
     fetchExplain().then(setExplain).catch(() => setExplain(null));
   }, []);
+  const [guidedList, setGuidedList] = useState<GuidedScenario[]>([]);
+  const [guide, setGuide] = useState<GuidedRun | null>(null);
+  const guidedPending = useRef<{ step: number; cfg: Cfg; pinLabel: string | null } | null>(null);
+  useEffect(() => {
+    fetchGuided()
+      .then((g) => setGuidedList(g.scenarios))
+      .catch(() => setGuidedList([]));
+  }, []);
   const explainCtx = useMemo(() => ({ data: explain, view, open: setView }), [explain, view]);
   const stream = useRef<Stream | null>(null);
   const [change, setChange] = useState<Change | null>(null);
@@ -104,7 +113,16 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
     const s = new Stream({
       onResult: (p, fid, ms, id) => {
         lastRecv.current = { id, fidelity: fid, recv_ms: ms, at: performance.now() };
-        if (fid === "full" && sentCfg.current.has(id)) lastFull.current = sentCfg.current.get(id)!;
+        if (fid === "full" && sentCfg.current.has(id)) {
+          lastFull.current = sentCfg.current.get(id)!;
+          // a guided step: record its range and pin the first step as the reference
+          const g = guidedPending.current;
+          if (g && id === stream.current?.latestId && JSON.stringify(g.cfg) === JSON.stringify(lastFull.current)) {
+            guidedPending.current = null;
+            setGuide((r) => r && { ...r, seen: { ...r.seen, [g.step]: { pd90: p.result.headline.range_pd90, res: p.result } } });
+            if (g.pinLabel) setPinned({ payload: p, label: g.pinLabel });
+          }
+        }
         setPayload(p);
         setPayloadId(id);
         setFidelity(fid);
@@ -163,6 +181,7 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
   }, [schema, defaults]);
 
   const onChange = useCallback((key: string, value: Json) => {
+    guidedPending.current = null;
     setCfg((c) => setPath(c, key, value));
     setPresetId("");
   }, []);
@@ -197,6 +216,23 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
     }
     setDetailReq((d) => ({ ...d, range_km: null }));
   };
+  const scenario = guide ? guidedList.find((g) => g.id === guide.id) ?? null : null;
+  const applyStep = (sc: GuidedScenario, i: number, pin: boolean) => {
+    const c = sanitize(schema, merge(defaults, merge(sc.base, sc.steps[i].overrides)), defaults);
+    guidedPending.current = { step: i, cfg: c, pinLabel: pin ? `${sc.title}: ${sc.steps[i].label}` : null };
+    setCfg(c);
+    setPresetId("");
+    setDetailReq((d) => ({ ...d, range_km: null }));
+    setGuide((r) => r && { ...r, step: i });
+  };
+  const pickGuided = (id: string) => {
+    const sc = guidedList.find((g) => g.id === id);
+    if (!sc) return setGuide(null);
+    setPinned(null);
+    setView(null);
+    setGuide({ id, step: 0, seen: {}, reveal: false });
+    applyStep(sc, 0, true);
+  };
   const share = async () => {
     try {
       await navigator.clipboard.writeText(location.href);
@@ -223,7 +259,7 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
 
   return (
     <ExplainContext.Provider value={explainCtx}>
-    <div className={view ? "app with-drawer" : "app"}>
+    <div className={view || scenario ? "app with-drawer" : "app"}>
       <header className="topbar">
         <h1>irsense</h1>
         <label className="preset">
@@ -239,6 +275,7 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
             ))}
           </select>
         </label>
+        <GuidedMenu scenarios={guidedList} value={guide?.id ?? ""} onPick={pickGuided} />
         <div className="segmented" role="group" aria-label="Band">
           {Object.entries(bands).map(([name, b]) => (
             <button
@@ -306,7 +343,7 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
         >
           {notices.length ? (
             <>
-              <span aria-hidden>⚠</span> {notices.length} outside validated range
+              <span aria-hidden>⚠</span> {notices.length} validity {notices.length === 1 ? "notice" : "notices"}
             </>
           ) : (
             <>
@@ -378,7 +415,23 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
           </>
         )}
       </main>
-      <Drawer schema={schema} cfg={cfg} notices={notices} />
+      {view ? (
+        <Drawer schema={schema} cfg={cfg} notices={notices} />
+      ) : (
+        scenario &&
+        guide && (
+          <GuidedPanel
+            s={scenario}
+            run={guide}
+            onStep={(i) => applyStep(scenario, i, i === 0 && !guide.seen[0])}
+            onReveal={() => setGuide({ ...guide, reveal: true })}
+            onClose={() => {
+              guidedPending.current = null;
+              setGuide(null);
+            }}
+          />
+        )
+      )}
     </div>
     </ExplainContext.Provider>
   );

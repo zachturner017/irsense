@@ -250,7 +250,7 @@ const ControlRow = memo(function ControlRow({ c, value, onChange, notices }: { c
         {c.unit && <span className="unit">{c.unit}</span>}
         {notices && (
           <span className="amber-badge" title={notices.map((n) => `${n.module}: ${n.reason}`).join("\n")} data-testid="amber-badge">
-            <span aria-hidden>⚠</span> outside validated range
+            <span aria-hidden>⚠</span> {[...new Set(notices.map((n) => n.label))].join(", ")}
           </span>
         )}
         {changed && (
@@ -298,7 +298,7 @@ export function Controls({ schema, cfg, onChange, defaults, notices }: { schema:
               {g.label}
               {nChanged > 0 && <span className="badge" title="changed from default">{nChanged}</span>}
               {cs.some((c) => notices?.[c.key]) && (
-                <span className="amber-dot" title="An input in this group is outside the validated range" aria-label="outside validated range">
+                <span className="amber-dot" title="An input in this group has a validity notice" aria-label="validity notice">
                   ⚠
                 </span>
               )}

@@ -60,12 +60,12 @@ def _depressions(cfg: Config) -> tuple[float, float]:
 
 
 def check(cfg: Config) -> list[dict]:
-    """Amber notices for ``cfg``: ``{level, keys, module, reason}``."""
+    """Amber notices for ``cfg``: ``{level, label, keys, module, reason}``."""
     env = envelope()
     out: list[dict] = []
 
     def amber(keys, module, reason):
-        out.append(dict(level="amber", keys=list(keys), module=module, reason=reason))
+        out.append(dict(level="amber", label="outside validated range", keys=list(keys), module=module, reason=reason))
 
     lo, hi = env["band_um"]
     b = cfg.band
@@ -106,4 +106,19 @@ def check(cfg: Config) -> list[dict]:
         amber(["site.local_hour", "site.lat_deg", "site.day_of_year"], "propagation.py / scene.py (solar terms)",
               f"Sun {el:.1f}° above the horizon: the single-scatter solar path radiance and the clear-sky solar "
               "irradiance model are least accurate at low sun, and neither is validated.")
+    return out
+
+
+def result_notices(res) -> list[dict]:
+    """Notices that depend on the computed result rather than the inputs alone."""
+    out = []
+    wf = np.asarray(res.data.get("well_fill", []), float)
+    if wf.size and np.nanmax(np.where(np.isfinite(wf), wf, 0.0)) > 1.0:
+        bad = res.range_km[np.isfinite(wf) & (wf > 1.0)]
+        out.append(dict(level="amber", label="pixel saturates", keys=["detector.integration_time_ms", "detector.auto_fill_fraction",
+                                             "detector.full_well_e"],
+                        module="detector.py (well capacity)",
+                        reason=(f"The target pixel over-fills the well (up to {100 * np.nanmax(wf):.0f} %) at "
+                                f"{bad.min():.3g}–{bad.max():.3g} km. The model does not clip at full well, so the SNR "
+                                "there is not physical: shorten the integration time or lower the auto fill fraction.")))
     return out

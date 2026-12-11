@@ -211,3 +211,11 @@ svg.bar { width: 180px; height: 12px; display: block; }
 svg.bar .axis { stroke: var(--axis); stroke-width: 1; vector-effect: non-scaling-stroke; }
 svg.bar .pos { fill: var(--series-1); }
 svg.bar .neg { fill: var(--series-2); }
+
+/* guided scenarios */
+.steps { padding-left: 20px; margin: 8px 0; }
+.steps li { margin: 4px 0; }
+.steps li button { margin-right: 8px; }
+.steps .val { font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.claim { border-left: 3px solid var(--accent); padding: 4px 10px; margin-top: 10px; }
+.claim h3 { margin-top: 0; }

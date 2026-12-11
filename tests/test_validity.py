@@ -60,3 +60,12 @@ def test_shallow_and_steep_slant_paths():
     h = near.platform.altitude_agl_m / 1000
     if np.degrees(np.arcsin(min(1, h / 0.5))) > d_hi:
         assert any("shortest range" in n["reason"] for n in validity.check(near))
+
+
+def test_saturation_notice():
+    from irsense import engine
+    ok = engine.evaluate(Config())
+    assert validity.result_notices(ok) == []
+    sat = engine.evaluate(Config().with_overrides({"detector": {"integration_time_ms": 20.0}}))
+    n = validity.result_notices(sat)
+    assert n and "over-fills" in n[0]["reason"] and "detector.integration_time_ms" in n[0]["keys"]

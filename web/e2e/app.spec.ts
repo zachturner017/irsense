@@ -310,7 +310,8 @@ test("validity: amber badge outside the validated envelope, red blocks out-of-li
   await box.fill("0.25");
   await box.press("Enter");
   await waitFull(page, n);
-  await expect(page.getByTestId("validity")).toContainText("1 outside validated range");
+  await expect(page.getByTestId("validity")).toContainText("1 validity notice");
+  await expect(page.locator('.control[data-key="optics.wfe_rms_waves_at_band_center"] [data-testid=amber-badge]')).toContainText("outside validated range");
   await expect(page.locator('.control[data-key="optics.wfe_rms_waves_at_band_center"] [data-testid=amber-badge]')).toBeVisible();
   await page.getByTestId("validity").click();
   await expect(page.getByTestId("drawer")).toContainText("mtf_wfe");
@@ -355,4 +356,19 @@ test("uncertainty toggle shades the Pd envelope and shows the headline spread", 
   await box.press("Enter");
   await waitFull(page, n);
   await expect(page.getByTestId("spread").first()).toContainText("ensemble", { timeout: 30_000 });
+});
+
+test("guided scenario: steps apply, the first is pinned, ranges are recorded, the claim is revealed", async ({ page }) => {
+  await ready(page);
+  await page.getByTestId("guided-menu").selectOption("fog");
+  await expect(page.getByTestId("guided-seen-0")).toContainText("km", { timeout: 30_000 });
+  await expect(page.locator(".pin-label")).toContainText("A shallow fog layer: clear");
+  await page.getByTestId("guided-step-1").click();
+  await expect(page.getByTestId("guided-seen-1")).toContainText("km", { timeout: 30_000 });
+  const v = await page.evaluate(() => window.__irsense.state!().cfg);
+  expect((v.atmosphere as Record<string, number>).fog_visibility_km).toBe(0.3);
+  const [a, b] = await Promise.all([0, 1].map((i) => page.getByTestId(`guided-seen-${i}`).innerText()));
+  expect(parseFloat(b)).toBeLessThan(0.5 * parseFloat(a));
+  await page.getByTestId("guided-reveal").click();
+  await expect(page.getByTestId("guided-claim")).toContainText("more than half");
 });

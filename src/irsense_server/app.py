@@ -6,6 +6,7 @@ Endpoints (all JSON unless noted)::
     GET  /api/schema                    control schema generated from irsense.config
     GET  /api/explain                   per-plot equations, config keys, functions, confidence tags
     POST /api/attribute                 {old, new, detail_km?} -> change in range at Pd 0.9 split by stage
+    GET  /api/guided                    guided scenarios (claims checked in CI by tests/test_scenarios.py)
     GET  /api/presets                   illustrative example configurations (and their scenarios)
     POST /api/evaluate                  {config, ranges_km?, fidelity?} -> result + provenance
     WS   /api/stream                    {id, config, ranges_km?, detail?, attribute_from?, ensemble?} ->
@@ -39,7 +40,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 import irsense
-from irsense import attribution, cache, engine, explain, uncertainty, validity
+from irsense import attribution, cache, engine, explain, guided, uncertainty, validity
 from irsense.config import Config, control_schema
 from irsense.provenance import provenance
 
@@ -138,7 +139,8 @@ def compute(cfg: Config, ranges, fidelity: str, detail_req: dict | None, cancel=
     res.timing.update(thermal_ms=1e3 * (t1 - t0), atmosphere_ms=1e3 * (t2 - t1), thermal_cached=hit_th,
                       atmosphere_cached=hit_at)
     res.timing["total_ms"] = res.timing["total_ms"] + 1e3 * (t2 - t0)
-    out = dict(result=engine.results_to_dict(res), provenance=provenance(cfg), validity=validity.check(cfg))
+    out = dict(result=engine.results_to_dict(res), provenance=provenance(cfg),
+               validity=validity.check(cfg) + validity.result_notices(res))
     if detail_req is not None:
         if cancel is not None and cancel():
             raise engine.Cancelled()
@@ -229,6 +231,10 @@ def create_app(static_dir: str | Path | None = None) -> FastAPI:
     async def explain_all():
         # the LOWTRAN7 comparison behind the confidence tags takes about a second once, then is cached
         return await asyncio.to_thread(explain.all_explainers)
+
+    @app.get("/api/guided")
+    def guided_scenarios():
+        return dict(scenarios=guided.public())
 
     @app.get("/api/presets")
     def presets():

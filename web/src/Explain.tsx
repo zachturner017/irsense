@@ -122,7 +122,7 @@ export function NoticeList({ notices, schema }: { notices: Notice[]; schema: Sch
       {notices.map((n, i) => (
         <li key={i} className={`notice ${n.level}`}>
           <span className="notice-head">
-            <span aria-hidden>{n.level === "red" ? "⛔" : "⚠"}</span> {n.level === "red" ? "Outside hard limits" : "Outside validated range"} ·{" "}
+            <span aria-hidden>{n.level === "red" ? "⛔" : "⚠"}</span> {n.level === "red" ? "Outside hard limits" : n.label[0].toUpperCase() + n.label.slice(1)} ·{" "}
             <code>{n.module}</code>
           </span>
           <span>{n.reason}</span>
@@ -158,8 +158,8 @@ export function Drawer({ schema, cfg, notices }: { schema: Schema; cfg: Cfg; not
     body = notices.length ? (
       <>
         <p>
-          These inputs take the model outside the range it was fitted or checked over. The run still proceeds; treat the affected numbers as less certain.
-          Values beyond hard physical or schema limits are refused and shown in red on the control.
+          These inputs take the model outside the range it was fitted or checked over, or give a result it cannot represent. The run still proceeds; treat
+          the affected numbers as less certain. Values beyond hard physical or schema limits are refused and shown in red on the control.
         </p>
         <NoticeList notices={notices} schema={schema} />
       </>
