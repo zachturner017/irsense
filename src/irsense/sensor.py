@@ -1,16 +1,37 @@
 """Image-plane target sampling (PSF x pixel aperture x phase) and TTP task performance."""
 from __future__ import annotations
 
+from functools import lru_cache
+
 import numpy as np
 
 
+@lru_cache(maxsize=32)
+def _freq_grid(N: int, dx: float):
+    """Spatial-frequency grid of an N x N tile with sample spacing ``dx`` [rad].
+
+    Returns (fx, fy, unique radii, inverse index): the radial OTF is evaluated once per distinct
+    radius (about 1/8 of the N^2 points, by symmetry) and scattered back, which gives exactly the
+    same values as evaluating it on every point.
+    """
+    f = np.fft.fftfreq(N, d=dx)
+    fx, fy = np.meshgrid(f, f)
+    radii, inverse = np.unique(np.hypot(fx, fy), return_inverse=True)
+    c = (np.arange(N) - N / 2 + 0.5) * dx                     # pixel-centre coordinates of the tile
+    for a in (f, radii, inverse, c):
+        a.setflags(write=False)
+    return f, radii, inverse.reshape(fx.shape), c
+
+
 def peak_pixel_fraction(theta_w: float, theta_h: float, ifov: float, otf_radial, *, smear_rad: float = 0.0,
-                        active_width: float = 1.0, phase_mode: str = "mean", return_field: bool = False):
+                        active_width: float = 1.0, phase_mode: str = "mean", return_field: bool = False,
+                        exp_smear_rad: float = 0.0):
     """Fraction of a pixel's response that comes from the target, at the brightest pixel.
 
     The target is a rectangle of angular size (theta_w x theta_h) [rad] on a uniform background.
     The scene is blurred by the radial OTF ``otf_radial(nu_cyc_per_rad)``, an along-x smear
     and the pixel aperture, then sampled on the detector grid for every sub-pixel phase.
+    ``exp_smear_rad`` adds the along-x exponential smear of a thermal detector's time constant.
     """
     n_t = max(theta_w, theta_h) / ifov
     if n_t > 90:                     # resolved: centre of target is uncontaminated by blur
@@ -19,14 +40,14 @@ def peak_pixel_fraction(theta_w: float, theta_h: float, ifov: float, otf_radial,
     os_ = 4 if tile <= 64 else 2
     N = tile * os_
     dx = ifov / os_
-    f = np.fft.fftfreq(N, d=dx)
-    fx, fy = np.meshgrid(f, f)
-    otf = otf_radial(np.hypot(fx, fy))
-    otf = otf * np.abs(np.sinc(fx * smear_rad)) * np.abs(np.sinc(fx * ifov * active_width)) \
-        * np.abs(np.sinc(fy * ifov * active_width))
-    c = (np.arange(N) - N / 2 + 0.5) * dx
-    X, Y = np.meshgrid(c, c)
-    mask = ((np.abs(X) <= theta_w / 2) & (np.abs(Y) <= theta_h / 2)).astype(float)
+    f, radii, inverse, c = _freq_grid(N, dx)
+    otf = np.asarray(otf_radial(radii))[inverse]
+    # separable factors evaluated on the 1-D axis and broadcast (fx varies along columns, fy along rows)
+    pix = np.abs(np.sinc(f * ifov * active_width))
+    otf = otf * np.abs(np.sinc(f * smear_rad))[None, :] * pix[None, :] * pix[:, None]
+    if exp_smear_rad > 0:
+        otf = otf / np.sqrt(1.0 + (2.0 * np.pi * f * exp_smear_rad) ** 2)[None, :]
+    mask = ((np.abs(c)[None, :] <= theta_w / 2) & (np.abs(c)[:, None] <= theta_h / 2)).astype(float)
     img = np.fft.ifft2(np.fft.fft2(mask) * otf).real
     peaks = np.array([img[a::os_, b::os_].max() for a in range(os_) for b in range(os_)])
     peaks = np.clip(peaks, 0.0, 1.0)

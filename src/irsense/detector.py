@@ -42,6 +42,7 @@ class Detector:
         self.S = spectral_response(grid, band, det)
         self.A_pix = (det.pitch_um * 1e-6) ** 2 * det.fill_factor          # active (photosensitive) area [m^2]
         self.lsb_e = det.full_well_e / 2 ** det.adc_bits
+        self._self_emission = None
 
     # ----------------------------------------------------------------- rates
     def rate_from_radiance(self, L_nu: np.ndarray) -> np.ndarray | float:
@@ -52,6 +53,11 @@ class Detector:
 
     def self_emission_rate(self) -> float:
         """Photoelectron rate [e-/s] from warm optics, windows and imperfect cold shielding."""
+        if self._self_emission is None:
+            self._self_emission = self._compute_self_emission_rate()
+        return self._self_emission
+
+    def _compute_self_emission_rate(self) -> float:
         o = self.ocfg
         L_opt = o.emissivity_total * planck_nu(self.grid.nu, o.optics_temp_k)
         L_stray = (1.0 - o.cold_shield_efficiency) * planck_nu(self.grid.nu, o.housing_temp_k)
@@ -59,30 +65,43 @@ class Detector:
         return float(self.A_pix * self.optics.omega_eff * self.grid.integrate(ph * self.S))
 
     # ----------------------------------------------------------------- integration time
-    def integration_time_s(self, scene_rate_e_s: float) -> float:
+    def integration_time_s(self, scene_rate_e_s):
+        """Integration time [s]: fixed, or "auto" (fill ``auto_fill_fraction`` of the well, capped).
+
+        Accepts a scalar rate (returns float) or an array of rates (returns an array)."""
         c = self.cfg
+        r = np.asarray(scene_rate_e_s, dtype=float)
         if c.integration_time_ms != "auto":
-            return float(c.integration_time_ms) * 1e-3
-        total = scene_rate_e_s + self.self_emission_rate() + c.dark_current_e_s
-        t = c.auto_fill_fraction * c.full_well_e / max(total, 1.0)
-        return float(min(t, c.max_integration_ms * 1e-3))
+            t = np.full(r.shape, float(c.integration_time_ms) * 1e-3)
+        else:
+            total = r + self.self_emission_rate() + c.dark_current_e_s
+            t = np.minimum(c.auto_fill_fraction * c.full_well_e / np.maximum(total, 1.0), c.max_integration_ms * 1e-3)
+        return float(t) if t.ndim == 0 else t
 
     # ----------------------------------------------------------------- noise
-    def noise(self, scene_e: float, t_int: float, n_frames: int = 1) -> NoiseBreakdown:
-        """1-sigma noise of a pixel with mean scene charge ``scene_e`` (electrons per frame)."""
+    def noise(self, scene_e, t_int, n_frames: int = 1) -> NoiseBreakdown:
+        """1-sigma noise of a pixel with mean scene charge ``scene_e`` (electrons per frame).
+
+        Scalars in give floats out; arrays (e.g. one value per range) give arrays out."""
         c = self.cfg
+        scalar = np.ndim(scene_e) == 0 and np.ndim(t_int) == 0
+        scene_e, t_int = np.asarray(scene_e, dtype=float), np.asarray(t_int, dtype=float)
         opt_e = self.self_emission_rate() * t_int
         dark_e = c.dark_current_e_s * t_int
         sig_e = scene_e + opt_e                        # photo-charge (shot noise source)
         total_e = sig_e + dark_e
-        shot = np.sqrt(max(sig_e, 0.0))
+        shot = np.sqrt(np.maximum(sig_e, 0.0))
         dark_shot = np.sqrt(dark_e)
         quant = self.lsb_e / np.sqrt(12.0)
         tmp = np.sqrt(shot ** 2 + dark_shot ** 2 + c.read_noise_e ** 2 + quant ** 2) / np.sqrt(n_frames)
         fpn = c.fpn_fraction * sig_e                   # NUC residual: not reduced by frame averaging
-        tot = float(np.hypot(tmp, fpn))
-        return NoiseBreakdown(shot / np.sqrt(n_frames), dark_shot / np.sqrt(n_frames),
-                              c.read_noise_e / np.sqrt(n_frames), quant / np.sqrt(n_frames), fpn, tot, total_e)
+        tot = np.hypot(tmp, fpn)
+        read = np.broadcast_to(c.read_noise_e / np.sqrt(n_frames), tot.shape)
+        qn = np.broadcast_to(quant / np.sqrt(n_frames), tot.shape)
+        parts = (shot / np.sqrt(n_frames), dark_shot / np.sqrt(n_frames), read, qn, fpn, tot, total_e)
+        if scalar:
+            parts = tuple(float(x) for x in parts)
+        return NoiseBreakdown(*parts)
 
     # ----------------------------------------------------------------- figures of merit
     def figures_of_merit(self, T_scene_k: float = 300.0) -> dict:

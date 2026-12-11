@@ -45,6 +45,19 @@ def mtf_smear(nu_ang, smear_rad: float):
     return np.abs(np.sinc(nu_ang * smear_rad))
 
 
+def mtf_exponential_smear(nu_ang, blur_rad: float):
+    """MTF of a single-pole (exponential) temporal response swept across the scene.
+
+    A thermal detector with time constant tau viewing a scene moving at angular rate w has an
+    exponential line-spread function of length L = w tau; its MTF is
+    |1 / (1 + j 2 pi nu L)| = 1 / sqrt(1 + (2 pi nu L)^2)  (Holst, *Electro-Optical Imaging System
+    Performance*, 5th ed., sec. 10.6; Kruse, *Uncooled Thermal Imaging*, ch. 2).
+    """
+    if blur_rad <= 0:
+        return np.ones_like(np.asarray(nu_ang, dtype=float))
+    return 1.0 / np.sqrt(1.0 + (2.0 * np.pi * np.asarray(nu_ang, dtype=float) * blur_rad) ** 2)
+
+
 def mtf_pixel(nu_ang, ifov_rad: float, active_fraction_width: float = 1.0):
     return np.abs(np.sinc(nu_ang * ifov_rad * active_fraction_width))
 
@@ -77,8 +90,11 @@ class Optics:
         return om * (1.0 - self.cfg.obscuration_ratio ** 2)
 
     def mtf_system(self, nu, lam_samples, lam_weights, *, r0_by_lam, t_int_s: float, pixel_active: float,
-                   include_pixel=True, long_exposure=True):
-        """Polychromatic system MTF (optics x wfe x jitter x smear x turbulence x pixel)."""
+                   include_pixel=True, long_exposure=True, exp_smear_rad: float = 0.0):
+        """Polychromatic system MTF (optics x wfe x jitter x smear x turbulence x pixel).
+
+        ``exp_smear_rad`` adds the exponential-smear MTF of a thermal detector's time constant
+        (blur length = LOS rate x time constant); zero leaves the result unchanged."""
         c = self.cfg
         lam_c = float(np.sum(lam_samples * lam_weights))
         m = np.zeros_like(nu, dtype=float)
@@ -88,6 +104,8 @@ class Optics:
                       * mtf_turbulence(nu, lam, r0, self.D, long_exposure))
         m *= mtf_jitter(nu, c.jitter_urad_rms * 1e-6)
         m *= mtf_smear(nu, c.los_rate_urad_s * 1e-6 * t_int_s)
+        if exp_smear_rad > 0:
+            m *= mtf_exponential_smear(nu, exp_smear_rad)
         if include_pixel:
             m *= mtf_pixel(nu, self.ifov, pixel_active)
         return m

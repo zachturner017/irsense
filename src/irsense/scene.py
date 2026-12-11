@@ -8,6 +8,7 @@ ECOSTRESS / ASTER / USGS spectra via ``materials:`` in the YAML config (CSV of
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -167,11 +168,92 @@ def _forcing(weather: Weather, lat: float, doy: float, hours, p_hpa):
     return S, Ld, Ta, qa
 
 
+def _scalar_flux(albedo: float, eps: float, beta: float, z0: float, wind: float, p_hpa: float):
+    """Scalar (``math``) version of :func:`_surface_fluxes` for the time-stepping loops.
+
+    Same equations as ``_surface_fluxes``/``_conv_h``/``_qsat``; returns ``flux(T0, S, Ld, Ta, qa)``.
+    """
+    u = max(wind, 0.3)
+    log_term = math.log(2.0 / max(z0, 1e-4)) ** 2
+    third = 1.0 / 3.0
+
+    def flux(T0, S, Ld, Ta, qa):
+        rho = p_hpa * 100.0 / (287.05 * Ta)
+        hf = rho * 1005.0 * 0.4 ** 2 * u / log_term
+        hfree = 1.52 * abs(T0 - Ta) ** third
+        h = (hf ** 3 + hfree ** 3) ** third
+        tc = T0 - 273.15
+        e = 6.1094 * math.exp(17.625 * tc / (tc + 243.04))
+        LE = beta * 2.5e6 * (h / 1005.0) * (0.622 * e / (p_hpa - 0.378 * e) - qa)
+        return (1 - albedo) * S + eps * Ld - eps * SIGMA * T0 ** 4 - h * (T0 - Ta) - LE
+
+    return flux
+
+
 def diurnal_surface_temperature(mat: Material, weather: Weather, lat_deg: float, doy: float,
                                 p_hpa: float = 1013.25, days: int = 8, dt: float = 240.0) -> Diurnal:
     """1-D heat conduction to a depth of ~1 m, forced by the full surface energy balance
     (net shortwave + longwave, sensible, latent, ground flux); backward-Euler with a
-    Newton-linearised surface node, spun up to a periodic diurnal cycle."""
+    Newton-linearised surface node, spun up to a periodic diurnal cycle.
+
+    Each backward-Euler step solves (A0 - F' e0 e0^T) T = b, where the tridiagonal conduction
+    matrix A0 is fixed and only the surface node carries the Newton slope F'.  A0 is inverted
+    once; each solve is then one mat-vec plus a Sherman-Morrison rank-1 correction
+    (Golub & Van Loan, *Matrix Computations*, 4th ed., sec. 2.1.4), which gives the same
+    solution as a banded LU solve to round-off.
+    """
+    n = 27     # nodes to ~2.6 m depth (deep enough for diurnal + water mixed-layer storage)
+    z = np.concatenate([[0.0], 0.002 * (1.25 ** np.arange(1, n) - 1) / 0.25])
+    Kc = mat.k / np.diff(z)                                           # conductance between nodes
+    cell = np.empty(n)
+    cell[0] = z[1] / 2; cell[-1] = (z[-1] - z[-2]) / 2; cell[1:-1] = (z[2:] - z[:-2]) / 2
+    C = mat.rho_c * cell
+    eps = mat.eps_broadband()
+    beta = max(mat.beta, 0.8) if weather.wet_surface else mat.beta
+    steps_day = int(round(86400 / dt))
+    hrs = np.arange(steps_day) * dt / 3600.0
+    S, Ld, Ta, qa = _forcing(weather, lat_deg, doy, hrs, p_hpa)
+    S, Ld, Ta, qa = (x.tolist() for x in (S, Ld, Ta, qa))
+    A0 = np.diag(C / dt)
+    A0[np.arange(n - 1), np.arange(n - 1)] += Kc
+    A0[np.arange(1, n), np.arange(1, n)] += Kc
+    A0[np.arange(n - 1), np.arange(1, n)] = -Kc
+    A0[np.arange(1, n), np.arange(n - 1)] = -Kc
+    Ainv = np.linalg.inv(A0)
+    zcol = Ainv[:, 0].copy()                                          # A0^-1 e0
+    z0 = float(zcol[0])
+    Cdt = C / dt
+    flux = _scalar_flux(mat.albedo, eps, beta, mat.z0, weather.wind_ms, p_hpa)
+    T = np.full(n, weather.air_temp_c + 273.15)
+    out = np.zeros(steps_day)
+    for day in range(days):
+        last = day == days - 1
+        for i in range(steps_day):
+            Si, Ldi, Tai, qai = S[i], Ld[i], Ta[i], qa[i]
+            base = Ainv @ (Cdt * T)                                   # A0^-1 (C/dt T_old)
+            base0 = float(base[0])
+            T0s = float(T[0])
+            for _ in range(4):
+                F = flux(T0s, Si, Ldi, Tai, qai)
+                Fp = (flux(T0s + 0.05, Si, Ldi, Tai, qai) - F) / 0.05
+                r = F - Fp * T0s                                      # surface-node rhs increment
+                y0 = base0 + z0 * r
+                Tn0 = y0 / (1.0 - Fp * z0)
+                if abs(Tn0 - T0s) < 1e-3:
+                    T0s = Tn0; break
+                T0s = Tn0
+            y = base + zcol * r
+            T = y + zcol * (Fp * y0 / (1.0 - Fp * z0))
+            if last:
+                out[i] = T[0]
+    return Diurnal(hrs, out, np.asarray(Ta), np.asarray(S), np.asarray(Ld))
+
+
+def _diurnal_surface_temperature_reference(mat: Material, weather: Weather, lat_deg: float, doy: float,
+                                p_hpa: float = 1013.25, days: int = 8, dt: float = 240.0) -> Diurnal:
+    """Original banded-LU implementation of :func:`diurnal_surface_temperature`.
+
+    Kept only so tests can check the fast solver against it; do not call it in new code."""
     n = 27     # nodes to ~2.6 m depth (deep enough for diurnal + water mixed-layer storage)
     z = np.concatenate([[0.0], 0.002 * (1.25 ** np.arange(1, n) - 1) / 0.25])
     Kc = mat.k / np.diff(z)                                           # conductance between nodes
@@ -220,16 +302,21 @@ def diurnal_target_temperature(mat: Material, tt: TargetThermal, weather: Weathe
     steps_day = int(round(86400 / dt))
     hrs = np.arange(steps_day) * dt / 3600.0
     S, Ld, Ta, qa = _forcing(weather, lat_deg, doy, hrs, p_hpa)
+    Sl, Ldl, Tal, qal = (x.tolist() for x in (S, Ld, Ta, qa))
     eps = mat.eps_broadband()
+    flux = _scalar_flux(mat.albedo, eps, 0.0, mat.z0, weather.wind_ms, p_hpa)
+    q_int = tt.internal_w_m2
+    c_dt = tt.skin_c_per_area / dt
     T = weather.air_temp_c + 273.15
     out = np.zeros(steps_day)
     for day in range(days):
         for i in range(steps_day):
+            Si, Ldi, Tai, qai = Sl[i], Ldl[i], Tal[i], qal[i]
             T0 = T
             for _ in range(5):
-                F = _surface_fluxes(T0, mat.albedo, eps, 0.0, mat.z0, S[i], Ld[i], Ta[i], qa[i], weather.wind_ms, p_hpa) + tt.internal_w_m2
-                Fp = (_surface_fluxes(T0 + 0.05, mat.albedo, eps, 0.0, mat.z0, S[i], Ld[i], Ta[i], qa[i], weather.wind_ms, p_hpa) + tt.internal_w_m2 - F) / 0.05
-                Tn = (tt.skin_c_per_area / dt * T + F - Fp * T0) / (tt.skin_c_per_area / dt - Fp)
+                F = flux(T0, Si, Ldi, Tai, qai) + q_int
+                Fp = (flux(T0 + 0.05, Si, Ldi, Tai, qai) + q_int - F) / 0.05
+                Tn = (c_dt * T + F - Fp * T0) / (c_dt - Fp)
                 if abs(Tn - T0) < 1e-3:
                     T0 = Tn; break
                 T0 = Tn

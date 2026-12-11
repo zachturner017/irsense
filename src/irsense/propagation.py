@@ -199,24 +199,39 @@ def cn2_profile(z_km: np.ndarray, cn2_surface: float, *, boundary_layer_km: floa
     return surf + hv
 
 
-def fried_parameter(geom: atm.PathGeometry, wavelength_um: float, cn2_surface: float,
-                    night: bool = False, bl_km: float = 1.5, upto_km: float | None = None) -> float:
-    """Spherical-wave Fried parameter r0 [m] for the first ``upto_km`` of the path.
+def turbulence_path_integral(geom: atm.PathGeometry, cn2_surface: float, night: bool = False,
+                             bl_km: float = 1.5, upto_km: float | None = None) -> float:
+    """Weighted path integral of Cn^2, int Cn2(s) (1 - s/R)^(5/3) ds [m^(1/3)], for the first
+    ``upto_km`` of the path (spherical wave; turbulence near the *receiver* aperture dominates).
 
-    Weighting (1 - s/R)^(5/3): turbulence near the *receiver* aperture dominates.
+    Returns 0 when the path is too short to integrate.  Independent of wavelength, so it can be
+    computed once per path and turned into r0 for any wavelength with :func:`fried_from_integral`.
     """
     s = geom.s_km
     R = s[-1] if upto_km is None else upto_km
     m = s <= R + 1e-12
     s = s[m]
     if s.size < 2:
-        return np.inf
+        return 0.0
     zmid = 0.5 * (geom.z_km[m][1:] + geom.z_km[m][:-1])
     smid = 0.5 * (s[1:] + s[:-1])
     cn2 = cn2_profile(zmid, cn2_surface, boundary_layer_km=bl_km, night=night)
     w = np.maximum(1.0 - smid / R, 0.0) ** (5.0 / 3.0)
-    integral = np.sum(cn2 * w * np.diff(s) * 1000.0)          # m^(1/3)
-    k = 2.0 * np.pi / (wavelength_um * 1e-6)
+    return float(np.sum(cn2 * w * np.diff(s) * 1000.0))          # m^(1/3)
+
+
+def fried_from_integral(integral: float, wavelength_um: float) -> float:
+    """Spherical-wave Fried parameter r0 = (0.423 k^2 I)^(-3/5) [m] (Fried 1966); inf for I <= 0."""
     if integral <= 0:
         return np.inf
+    k = 2.0 * np.pi / (wavelength_um * 1e-6)
     return float((0.423 * k * k * integral) ** (-3.0 / 5.0))
+
+
+def fried_parameter(geom: atm.PathGeometry, wavelength_um: float, cn2_surface: float,
+                    night: bool = False, bl_km: float = 1.5, upto_km: float | None = None) -> float:
+    """Spherical-wave Fried parameter r0 [m] for the first ``upto_km`` of the path.
+
+    Weighting (1 - s/R)^(5/3): turbulence near the *receiver* aperture dominates.
+    """
+    return fried_from_integral(turbulence_path_integral(geom, cn2_surface, night, bl_km, upto_km), wavelength_um)
