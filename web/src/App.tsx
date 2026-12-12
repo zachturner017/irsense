@@ -7,6 +7,7 @@ import { type Change, WhatChanged } from "./WhatChanged";
 import { useSensitivity } from "./Sensitivity";
 import { GuidedMenu, GuidedPanel, type GuidedRun } from "./Guided";
 import { fmt, fmtKm } from "./format";
+import { GeometryPlot } from "./plots/GeometryPlot";
 import { DiurnalPlot, ImagePlot, MtfPlot, SpectraPlot } from "./plots/DetailPlots";
 import { crossingText, NoisePlot, PdPlot } from "./plots/RangePlots";
 import { WaterfallPlot } from "./plots/Waterfall";
@@ -499,6 +500,7 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
               <DiurnalPlot diurnal={shown!.diurnal} pinned={overlay?.payload ?? null} pinName={ab ? otherName : undefined} onHour={(h) => onChange("site.local_hour", h)} themeKey={themeKey} />
               <MtfPlot detail={detail} pinned={overlay?.payload ?? null} pinName={ab ? otherName : undefined} themeKey={themeKey} />
               <ImagePlot detail={detail} seed={detailReq.seed} onSeed={(s) => setDetailReq((d) => ({ ...d, seed: s }))} />
+              <GeometryPlot detail={detail} />
             </div>
             <footer className="prov">
               irsense {shown!.provenance.model_version} · config {shown!.provenance.config_hash.slice(0, 12)} · {fidelity} fidelity. Presets and band defaults are generic,

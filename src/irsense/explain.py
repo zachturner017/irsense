@@ -247,6 +247,23 @@ EXPLAINERS: dict[str, dict] = {
         functions=["irsense.detector.Detector.noise", "irsense.detector.Detector.self_emission_rate"],
         confidence=["radiometry"],
     ),
+    "geometry": dict(
+        title="Camera and target geometry at the detail range",
+        summary=("Where the camera, the line of sight and the target are, and how big the target appears in the "
+                 "field of view. It is the same projection the detection chain uses, so what is drawn is what is scored."),
+        equations=[
+            dict(tex=r"\begin{aligned}w &= \frac{L\sin a + W\cos a}{R}\\ h &= \frac{(L\cos a + W\sin a)\sin\delta + H\cos\delta}{R}\end{aligned}",
+                 note=("Angular width w and height h of the target box (length L, width W, height H) at slant range R, "
+                       "aspect angle a (0° head-on) and depression δ.")),
+            dict(tex=r"\mathrm{FOV} = 2\arctan\!\left(\frac{n\,p}{2f}\right)",
+                 note="Field of view of n pixels of pitch p behind a focal length f, per axis."),
+        ],
+        keys=["platform.altitude_agl_m", "platform.depression_deg", "platform.los_azimuth_deg",
+              "scene.target.length_m", "scene.target.width_m", "scene.target.height_m", "scene.target.aspect_deg",
+              "optics.focal_length_m", "detector.pitch_um", "detector.format_px"],
+        functions=["irsense.engine.view_geometry", "irsense.engine.target_geometry"],
+        confidence=["optics"],
+    ),
     "image": dict(
         title="Synthetic image at the detail range",
         summary=("One noisy frame of the target as the detector would sample it: the blurred target footprint, "

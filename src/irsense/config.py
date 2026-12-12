@@ -173,11 +173,17 @@ class TargetCfg:
     material: str = ctl("vehicle_paint", group="scene", label="Target material", choices=MATERIAL_CHOICES,
                         help="Target surface material (emissivity, albedo, roughness).")
     length_m: float = ctl(6.0, group="scene", label="Target length", unit="m", min=0.0, exclusive_min=True, max=200.0,
-                          step=0.1, typical=(1.0, 20.0), help="Along-track size of the target box.")
+                          step=0.1, typical=(1.0, 20.0), help="Size of the target box along its long axis (aspect 0° looks along this axis).")
     width_m: float = ctl(2.5, group="scene", label="Target width", unit="m", min=0.0, exclusive_min=True, max=200.0,
-                         step=0.1, typical=(0.5, 10.0), help="Cross-track size of the target box.")
+                         step=0.1, typical=(0.5, 10.0), help="Size of the target box across its long axis.")
     height_m: float = ctl(2.5, group="scene", label="Target height", unit="m", min=0.0, exclusive_min=True, max=200.0,
                           step=0.1, typical=(0.5, 10.0), help="Height of the target box (the aim point is at mid-height).")
+    aspect_deg: float = ctl(0.0, group="scene", label="Target aspect angle", unit="deg", min=0.0, max=90.0, step=1,
+                            typical=(0.0, 90.0),
+                            help=("Angle between the target's long axis and the line of sight, seen from above: 0° = head-on or "
+                                  "tail-on (shows width × height), 90° = broadside (shows length × height). Changes the "
+                                  "projected size only; the surface temperature and material are the same on every face."),
+                            valid="Silhouette is the bounding rectangle of the box; no per-face temperature, shadowing or shape.")
     temperature_mode: str = ctl("thermal", group="scene", label="Target thermal mode", choices=["thermal", "delta_t", "absolute"],
                                 help="thermal: skin energy balance; delta_t: fixed offset from background; absolute: fixed temperature.")
     delta_t_k: float = ctl(5.0, group="scene", label="Target ΔT", unit="K", min=-50.0, max=50.0, step=0.1,

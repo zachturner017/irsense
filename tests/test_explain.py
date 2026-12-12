@@ -6,7 +6,7 @@ import pytest
 from irsense import explain
 from irsense.config import control_schema
 
-PLOTS = ["pd", "budget", "spectra", "diurnal", "mtf", "noise", "image"]
+PLOTS = ["pd", "budget", "spectra", "diurnal", "mtf", "noise", "image", "geometry"]
 
 
 def _schema_keys():

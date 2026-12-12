@@ -211,7 +211,7 @@ def test_import_yaml(client):
 
 def test_explain_and_validity(client):
     e = client.get("/api/explain").json()
-    assert set(e["plots"]) == {"pd", "budget", "spectra", "diurnal", "mtf", "noise", "image"}
+    assert set(e["plots"]) == {"pd", "budget", "spectra", "diurnal", "mtf", "noise", "image", "geometry"}
     assert e["validation"]["n_cases"] > 100 and "{" not in e["confidence"]["transmittance"]["text"]
     ok = client.post("/api/evaluate", json={"config": SMALL, "ranges_km": [5.0]}).json()
     assert ok["validity"] == []

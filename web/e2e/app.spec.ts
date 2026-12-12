@@ -457,3 +457,14 @@ test("structured clutter: control exists, is off by default, and becomes the dom
   await expect(page.getByTestId("dominant")).toContainText("structured clutter");
   await expect(page.getByText("clutter.py (parametric clutter)").first()).toBeVisible();
 });
+
+test("geometry panel shows the target in the field of view and follows the aspect angle", async ({ page }) => {
+  await ready(page);
+  const px = page.getByTestId("geo-pixels");
+  await expect(px).toContainText("target");
+  const before = await px.textContent();
+  const n = await nRenders(page);
+  await numBox(page, "scene.target.aspect_deg").fill("90");
+  await waitFull(page, n);
+  await expect.poll(async () => await px.textContent()).not.toBe(before);
+});

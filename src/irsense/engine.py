@@ -431,12 +431,49 @@ def sensor_figures_of_merit(cfg: Config, det: Detector, opt: Optics) -> dict:
 
 
 def target_geometry(cfg: Config, dep_deg, R_km):
-    """Projected target angular width, height [rad] and area [m^2] seen at depression ``dep_deg``."""
+    """Projected target angular width, height [rad] and area [m^2] seen at depression ``dep_deg``.
+
+    The target is a box (length L along its long axis, width W, height H) whose long axis makes the aspect
+    angle a with the horizontal line of sight.  Seen from above its silhouette across the line of sight is
+    L sin a + W cos a; along it L cos a + W sin a.  Tilted down by the depression d, the image height is
+    (along-LOS extent) sin d + H cos d.  a = 0 is the head-on view used before the aspect control existed.
+    """
     t = cfg.scene.target
     d = np.radians(dep_deg)
-    w = t.width_m / (R_km * 1e3)
-    h = (t.length_m * np.sin(d) + t.height_m * np.cos(d)) / (R_km * 1e3)
+    a = np.radians(t.aspect_deg)
+    across = t.length_m * np.sin(a) + t.width_m * np.cos(a)
+    along = t.length_m * np.cos(a) + t.width_m * np.sin(a)
+    w = across / (R_km * 1e3)
+    h = (along * np.sin(d) + t.height_m * np.cos(d)) / (R_km * 1e3)
     return w, h, w * h * (R_km * 1e3) ** 2
+
+
+def view_geometry(cfg: Config, R_km: float, dep_deg: float, ifov: float) -> dict:
+    """Camera/target geometry at one range, for drawing (flat-earth display; metres and degrees).
+
+    ``top``: plan view, sensor at the origin looking along +y, target box corners.  ``side``: vertical
+    plane through the line of sight, x = ground distance, y = height.  ``fov``: the focal-plane view,
+    target silhouette as fractions of the field of view.
+    """
+    t, p = cfg.scene.target, cfg.platform
+    nx, ny = (int(v) for v in cfg.detector.format_px)
+    fov_h = 2 * np.arctan(nx * ifov / 2); fov_v = 2 * np.arctan(ny * ifov / 2)
+    d, a = np.radians(dep_deg), np.radians(t.aspect_deg)
+    ground = R_km * 1e3 * np.cos(d)
+    u = np.array([np.sin(a), np.cos(a)]); v = np.array([np.cos(a), -np.sin(a)])
+    c = np.array([0.0, ground])
+    corners = [(c + sx * t.length_m / 2 * u + sy * t.width_m / 2 * v).tolist() for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    tw, th, _ = target_geometry(cfg, dep_deg, R_km)
+    return dict(
+        range_km=float(R_km), ground_range_m=float(ground), sensor_alt_m=p.altitude_agl_m,
+        ground_elevation_m=p.ground_elevation_m, depression_deg=float(dep_deg), look_azimuth_deg=p.los_azimuth_deg,
+        aspect_deg=t.aspect_deg, target=dict(length_m=t.length_m, width_m=t.width_m, height_m=t.height_m),
+        fov_h_deg=float(np.degrees(fov_h)), fov_v_deg=float(np.degrees(fov_v)),
+        top=dict(corners=corners, target_xy=c.tolist()),
+        footprint_m=dict(across=float(tw * R_km * 1e3), vertical_extent=float(th * R_km * 1e3)),
+        fov=dict(frac_w=float(tw / fov_h), frac_h=float(th / fov_v), pix_w=float(tw / ifov), pix_h=float(th / ifov),
+                 nx=nx, ny=ny),
+    )
 
 
 @dataclass(frozen=True)
@@ -912,6 +949,7 @@ def detail(cfg: Config, R_km: float, *, seed: int = 1, thermal: ThermalState | N
             snr=dN / nb.total)
     img, mean, field, info = render_image(cfg, thermal, atmos, R_km, seed, det, opt)
     return dict(range_km=float(R_km), valid=True, depression_deg=dep, spectra=spectra, budget=budget,
+                geometry=view_geometry(cfg, R_km, dep, opt.ifov),
                 mtf=_mtf_budget(cfg, opt, lam_s, lam_w, np.array(r0s), t),
                 ensquared=_ensquared_energy(cfg, opt, lam_s, lam_w, np.array(r0s), t),
                 image=dict(pixels=img, mean=mean, target_fraction=field, **info))

@@ -594,6 +594,17 @@ Added after Phase 5 at the user's request; not a phase of the original prompt. D
   amber validity notice say so.
 * No guided scenario with clutter claims was written: any claim would rest on invented clutter statistics.
 
+## Target aspect and geometry view (2026-12-12)
+
+* `scene.target.aspect_deg` (default 0 = the head-on projection used before): the projected width and height now
+  follow the box orientation, `across = L sin a + W cos a`, `along = L cos a + W sin a`,
+  `h = along sin(depression) + H cos(depression)`. Hand-checked in `tests/test_geometry.py` (0, 45, 90 degrees).
+  The silhouette is the bounding rectangle; every face has the same material and temperature, so aspect changes
+  size only, not radiance (a hot exhaust or a cold side is not modelled yet).
+* Plot 8, "Camera and target geometry" (`engine.view_geometry`, `GeometryPlot.tsx`): side view with line of sight
+  and FOV wedge, plan view of the target at its aspect angle with a look-azimuth dial, and the field of view with
+  the target silhouette and its size in pixels. Flat-earth drawing, at the selected detail range.
+
 ## Risks
 
 | Risk | Mitigation |

@@ -79,6 +79,21 @@ export interface Budget {
   snr: number;
 }
 
+export interface Geometry {
+  range_km: number;
+  ground_range_m: number;
+  sensor_alt_m: number;
+  depression_deg: number;
+  look_azimuth_deg: number;
+  aspect_deg: number;
+  target: { length_m: number; width_m: number; height_m: number };
+  fov_h_deg: number;
+  fov_v_deg: number;
+  top: { corners: [number, number][]; target_xy: [number, number] };
+  footprint_m: { across: number; vertical_extent: number };
+  fov: { frac_w: number; frac_h: number; pix_w: number; pix_h: number; nx: number; ny: number };
+}
+
 export interface Detail {
   range_km: number;
   valid: boolean;
@@ -94,6 +109,7 @@ export interface Detail {
     apparent_background_W_m2_sr_um: number[];
     band: [number, number];
   };
+  geometry?: Geometry;
   budget?: Budget | null;
   mtf?: {
     xi_cyc_mrad: number[];
