@@ -64,11 +64,14 @@ export function SpectraPlot({ detail, band, limits, onBand, themeKey }: SpectraP
   cb.current = onBand;
   const lim = useRef(limits);
   lim.current = limits;
+  const faces = s?.target_faces ?? [];
+  const faceSig = faces.map((f) => `${f.name}:${f.weight.toFixed(3)}`).join(",");
   const radData = useMemo<uPlot.AlignedData>(
     () =>
       s
-        ? [s.lambda_um, s.target_W_m2_sr_um, s.background_W_m2_sr_um, s.apparent_target_W_m2_sr_um, s.apparent_background_W_m2_sr_um, s.path_W_m2_sr_um]
+        ? [s.lambda_um, s.target_W_m2_sr_um, s.background_W_m2_sr_um, s.apparent_target_W_m2_sr_um, s.apparent_background_W_m2_sr_um, s.path_W_m2_sr_um, ...faces.map((f) => f.W_m2_sr_um)]
         : [[], [], [], [], [], []],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [s],
   );
   const relData = useMemo<uPlot.AlignedData>(() => {
@@ -116,6 +119,7 @@ export function SpectraPlot({ detail, band, limits, onBand, themeKey }: SpectraP
       { label: "target at aperture", stroke: series(0), width: 1.5, dash: DASH[1], value: (_u, v) => fmt(v, 3) },
       { label: "background at aperture", stroke: series(1), width: 1.5, dash: DASH[1], value: (_u, v) => fmt(v, 3) },
       { label: "path radiance", stroke: series(2), width: 1.5, dash: DASH[2], value: (_u, v) => fmt(v, 3) },
+      ...faces.map((f, i) => ({ label: `target: ${f.name} (${fmt(100 * f.weight, 3)} %)`, stroke: series(3 + i), width: 1, dash: [2, 3], value: (_u: uPlot, v: number) => fmt(v, 3) })),
     ],
     hooks: { init: [(u) => attachEdgeDrag(u, () => bandRef.current, (e, v) => cb.current(e, v), () => lim.current)], drawClear: [edges] },
   });
@@ -143,12 +147,12 @@ export function SpectraPlot({ detail, band, limits, onBand, themeKey }: SpectraP
       csv={s ? csv : undefined}
       note={
         <>
-          Surface-leaving and at-aperture radiance; the shaded band is the cold filter (<b data-testid="band">{fmt(band[0], 3)}–{fmt(band[1], 3)} µm</b>). Drag either edge
+          Surface-leaving and at-aperture radiance (dotted: each visible face's weighted contribution to the target radiance; they add up to the target curve); the shaded band is the cold filter (<b data-testid="band">{fmt(band[0], 3)}–{fmt(band[1], 3)} µm</b>). Drag either edge
           to move it.
         </>
       }
     >
-      <Chart signature={`rad|${themeKey}`} build={buildRad} data={radData} height={220} ariaLabel="Spectral radiance of target, background and path" redrawKey={bandKey} />
+      <Chart signature={`rad|${themeKey}|${faceSig}`} build={buildRad} data={radData} height={220} ariaLabel="Spectral radiance of target, background and path" redrawKey={bandKey} />
       <Chart signature={`rel|${themeKey}`} build={buildRel} data={relData} height={150} ariaLabel="Path transmittance and system spectral response" redrawKey={bandKey} />
     </Panel>
   );

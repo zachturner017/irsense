@@ -246,6 +246,33 @@ clutter that set the actual false-alarm rate. The Gaussian threshold is still us
 optimistic. The default correlation length and exponent are placeholders. Measured clutter statistics of the
 scene of interest should replace them.
 
+## Target faces and hot spot (`engine.face_areas`, `engine.target_radiance_parts`)
+
+The target is a box (length L along its long axis, width W, height H). The aspect angle `a` is the angle between
+the long axis and the horizontal line of sight seen from above (0 = nose-on, 90 = broadside, 180 = tail-on) and
+`d` is the depression angle. A face of area A with outward normal n shows a projected area A max(0, n.s) to a sensor in
+direction s. By hand, for the four faces that can be seen:
+
+    nose  W H cos d max(cos a, 0)      tail  W H cos d max(-cos a, 0)
+    side  L H cos d |sin a|            top   L W sin d
+
+For a convex box their sum is the silhouette area (`tests/test_geometry.py` checks it against the convex hull of the
+projected vertices for 21 aspect/depression pairs). Nose-on, broadside and tail-on silhouettes are exactly the
+bounding rectangle `across x (along sin d + H cos d)`; oblique views are a hexagon, and the detection chain
+(which samples a rectangle) uses the equal-area rectangle, both sides scaled by sqrt(silhouette / bounding area).
+
+Each face can have its own material and a temperature offset from the target skin temperature, which is the only
+temperature the thermal model solves; the offsets are assumptions. The target radiance is the area-weighted mean of
+the visible faces' surface-leaving radiance. An optional **hot spot** of area A_h (capped at the end-face area) on the
+nose or tail is a grey body `L = eps_h B(T_h)` at its own absolute temperature; it replaces its own area on that end
+face and is visible only from that end. The hot spot has no reflected term and is not part of the skin-temperature
+responsivity or of the temperature-uncertainty ensemble.
+
+Not modelled: wings, rotors and other shapes (a box only), per-face solar heating and shadowing, plume gas
+emission (a band-selective, non-grey emitter that dominates real exhaust signatures), reflected light off
+one face onto another, and the angular (BRDF) dependence of face radiance. With default face settings every face is
+the target material at the skin temperature, and the result is identical to the single-surface target.
+
 ## Validity envelope (`validity.py`)
 
 Bounds are read from the shipped data files: the band-model wavenumber grid (fitted range) and the held-out

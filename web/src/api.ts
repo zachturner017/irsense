@@ -91,6 +91,9 @@ export interface Geometry {
   fov_v_deg: number;
   top: { corners: [number, number][]; target_xy: [number, number] };
   footprint_m: { across: number; vertical_extent: number };
+  faces: Record<string, number>;
+  silhouette_m2: number;
+  hotspot: { area_m2: number; face: string };
   fov: { frac_w: number; frac_h: number; pix_w: number; pix_h: number; nx: number; ny: number };
 }
 
@@ -108,6 +111,7 @@ export interface Detail {
     apparent_target_W_m2_sr_um: number[];
     apparent_background_W_m2_sr_um: number[];
     band: [number, number];
+    target_faces?: { name: string; weight: number; W_m2_sr_um: number[] }[];
   };
   geometry?: Geometry;
   budget?: Budget | null;

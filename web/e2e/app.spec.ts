@@ -468,3 +468,13 @@ test("geometry panel shows the target in the field of view and follows the aspec
   await waitFull(page, n);
   await expect.poll(async () => await px.textContent()).not.toBe(before);
 });
+
+test("hot spot shows up as a target face in the spectra plot when seen from behind", async ({ page }) => {
+  await ready(page);
+  await numBox(page, "scene.target.hotspot_area_m2").fill("0.3");
+  let n = await nRenders(page);
+  await numBox(page, "scene.target.aspect_deg").fill("170");
+  await waitFull(page, n);
+  await expect(page.locator("#panel-geometry")).toContainText("hot spot");
+  await expect(page.locator("#panel-spectra")).toContainText("hot spot");
+});

@@ -32,7 +32,7 @@ from .detector import Detector
 from .optics import Optics
 from . import nightsky as ns
 from .clutter import filtered_fraction
-from .radiometry import SpectralGrid, dL_dT_band, earth_sun_factor, make_grid, planck_photon_nu, solar_exo_irradiance_nu
+from .radiometry import SpectralGrid, planck_nu, dL_dT_band, earth_sun_factor, make_grid, planck_photon_nu, solar_exo_irradiance_nu
 from .sensor import peak_pixel_fraction, ttp_probability
 
 SKY_ELEV_TABLE = np.array([2.0, 5.0, 10.0, 20.0, 40.0, 90.0])
@@ -430,22 +430,96 @@ def sensor_figures_of_merit(cfg: Config, det: Detector, opt: Optics) -> dict:
     return fom
 
 
+def face_areas(cfg: Config, dep_deg: float) -> dict[str, float]:
+    """Visible projected area [m^2] of each face of the target box (and the hot spot) seen from the sensor.
+
+    The box has long axis L, width W, height H; the aspect angle a is between the long axis and the horizontal
+    line of sight (0 = nose-on, 180 = tail-on) and d is the depression angle.  A face of area A and outward
+    normal n shows A max(0, n . s) to a sensor in direction s, so (by hand): nose W H cos d max(cos a, 0), tail
+    W H cos d max(-cos a, 0), the near side L H cos d sin a, the top L W sin d.  A convex box's silhouette area is the
+    sum of these.  The hot spot (area A_h, capped at the end-face area) sits on one end face and replaces
+    its own area there.
+    """
+    t = cfg.scene.target
+    d, a = np.radians(float(dep_deg)), np.radians(t.aspect_deg)
+    cd, sd = np.cos(d), np.sin(d)
+    end = t.width_m * t.height_m
+    nose = end * cd * max(np.cos(a), 0.0)
+    tail = end * cd * max(-np.cos(a), 0.0)
+    out = dict(nose=nose, tail=tail, side=t.length_m * t.height_m * cd * abs(np.sin(a)), top=t.length_m * t.width_m * sd)
+    hot = 0.0
+    if t.hotspot_area_m2 > 0.0:
+        hot = min(t.hotspot_area_m2, end) * (nose / end if t.hotspot_face == "nose" else tail / end)
+        out[t.hotspot_face] -= hot
+    out["hotspot"] = hot
+    return out
+
+
+def _bounding_box_m(cfg: Config, dep_deg):
+    t = cfg.scene.target
+    d, a = np.radians(dep_deg), np.radians(t.aspect_deg)
+    across = t.length_m * abs(np.sin(a)) + t.width_m * abs(np.cos(a))
+    along = t.length_m * abs(np.cos(a)) + t.width_m * abs(np.sin(a))
+    return across, along * np.sin(d) + t.height_m * np.cos(d)
+
+
 def target_geometry(cfg: Config, dep_deg, R_km):
     """Projected target angular width, height [rad] and area [m^2] seen at depression ``dep_deg``.
 
-    The target is a box (length L along its long axis, width W, height H) whose long axis makes the aspect
-    angle a with the horizontal line of sight.  Seen from above its silhouette across the line of sight is
-    L sin a + W cos a; along it L cos a + W sin a.  Tilted down by the depression d, the image height is
-    (along-LOS extent) sin d + H cos d.  a = 0 is the head-on view used before the aspect control existed.
+    The silhouette of the box is a hexagon in general; the detection chain samples a rectangle, so the
+    bounding rectangle is shrunk to the *equal-area* rectangle (both sides times sqrt(silhouette / bounding
+    area)).  Nose-on and broadside views, and the default aspect 0, fill the bounding rectangle exactly
+    (fill = 1), so those are unchanged.
+    """
+    across, vert = _bounding_box_m(cfg, np.asarray(dep_deg, float))
+    dep = np.atleast_1d(np.asarray(dep_deg, float))
+    sil = np.array([sum(face_areas(cfg, x).values()) for x in dep])
+    fill = np.clip(sil / np.maximum(np.atleast_1d(across * vert), 1e-30), 0.0, 1.0)
+    fill = np.where(fill > 1 - 1e-9, 1.0, fill)
+    if np.ndim(dep_deg) == 0:
+        fill = float(fill[0])
+    k = np.sqrt(fill)
+    w = across * k / (np.asarray(R_km) * 1e3)
+    h = vert * k / (np.asarray(R_km) * 1e3)
+    return w, h, w * h * (np.asarray(R_km) * 1e3) ** 2
+
+
+def target_radiance_parts(cfg: Config, g, mat_tg, T_tg: float, ill, dep_deg: float, *, d_eps: float = 0.0, dT: float = 0.0):
+    """Surface-leaving radiance of the target as the area-weighted sum over its visible faces and hot spot.
+
+    Returns ``(L, parts)`` where ``parts`` lists ``dict(name, weight, L)`` (weights sum to 1).  Faces with the same
+    material and temperature offset are merged; with the defaults every face is the target material at the
+    skin temperature, and the result is exactly the single-surface radiance.  ``dT`` shifts every skin face
+    (not the hot spot); ``d_eps`` is the emissivity offset of the uncertainty ensemble.
     """
     t = cfg.scene.target
-    d = np.radians(dep_deg)
-    a = np.radians(t.aspect_deg)
-    across = t.length_m * np.sin(a) + t.width_m * np.cos(a)
-    along = t.length_m * np.cos(a) + t.width_m * np.sin(a)
-    w = across / (R_km * 1e3)
-    h = (along * np.sin(d) + t.height_m * np.cos(d)) / (R_km * 1e3)
-    return w, h, w * h * (R_km * 1e3) ** 2
+    areas = face_areas(cfg, dep_deg)
+    total = sum(areas.values())
+    groups: dict = {}
+    for name in ("nose", "tail", "side", "top"):
+        if areas[name] <= 0.0:
+            continue
+        f = getattr(t, name)
+        key = (f.material, f.delta_t_k)
+        groups.setdefault(key, [[], 0.0])
+        groups[key][0].append(name)
+        groups[key][1] += areas[name]
+    parts = []
+    for (mname, dtk), (names, area) in groups.items():
+        mat = mat_tg if mname == "same_as_target" else _with_emissivity_offset(resolve_material(cfg, mname), d_eps)
+        parts.append(dict(name="+".join(names), weight=area / total,
+                          L=sc.surface_leaving_radiance(g, mat, T_tg + dtk + dT, ill, dep_deg)))
+    if areas["hotspot"] > 0.0:
+        parts.append(dict(name="hot spot", weight=areas["hotspot"] / total,
+                          L=t.hotspot_emissivity * planck_nu(g.nu, t.hotspot_temperature_k)))
+    if len(parts) == 1:
+        return parts[0]["L"], [dict(parts[0], weight=1.0)]
+    L = sum(p["weight"] * p["L"] for p in parts)
+    return L, parts
+
+
+def target_radiance(cfg, g, mat_tg, T_tg, ill, dep_deg, **kw):
+    return target_radiance_parts(cfg, g, mat_tg, T_tg, ill, dep_deg, **kw)[0]
 
 
 def view_geometry(cfg: Config, R_km: float, dep_deg: float, ifov: float) -> dict:
@@ -464,6 +538,7 @@ def view_geometry(cfg: Config, R_km: float, dep_deg: float, ifov: float) -> dict
     c = np.array([0.0, ground])
     corners = [(c + sx * t.length_m / 2 * u + sy * t.width_m / 2 * v).tolist() for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
     tw, th, _ = target_geometry(cfg, dep_deg, R_km)
+    areas = face_areas(cfg, dep_deg)
     return dict(
         range_km=float(R_km), ground_range_m=float(ground), sensor_alt_m=p.altitude_agl_m,
         ground_elevation_m=p.ground_elevation_m, depression_deg=float(dep_deg), look_azimuth_deg=p.los_azimuth_deg,
@@ -471,6 +546,9 @@ def view_geometry(cfg: Config, R_km: float, dep_deg: float, ifov: float) -> dict
         fov_h_deg=float(np.degrees(fov_h)), fov_v_deg=float(np.degrees(fov_v)),
         top=dict(corners=corners, target_xy=c.tolist()),
         footprint_m=dict(across=float(tw * R_km * 1e3), vertical_extent=float(th * R_km * 1e3)),
+        faces={k: float(v) / max(sum(areas.values()), 1e-30) for k, v in areas.items()},
+        silhouette_m2=float(sum(areas.values())),
+        hotspot=dict(area_m2=float(t.hotspot_area_m2), face=t.hotspot_face),
         fov=dict(frac_w=float(tw / fov_h), frac_h=float(th / fov_v), pix_w=float(tw / ifov), pix_h=float(th / ifov),
                  nx=nx, ny=ny),
     )
@@ -529,7 +607,8 @@ def sensor_stage(cfg: Config, thermal: ThermalState, atmos: AtmosState, paths: l
 
     # surface-leaving radiance seen at each range's depression angle
     ills = [atmos.illumination(d) for d in dep]
-    Lt = np.stack([sc.surface_leaving_radiance(g, mat_tg, T_tg, il, d) for il, d in zip(ills, dep)])
+    d_eps = perturb.d_eps_tg if perturb is not None else 0.0
+    Lt = np.stack([target_radiance(cfg, g, mat_tg, T_tg, il, d, d_eps=d_eps) for il, d in zip(ills, dep)])
     Lb = np.stack([sc.surface_leaving_radiance(g, mat_bg, T_bg, il, d) for il, d in zip(ills, dep)])
     La_t, La_b = tau * Lt + Lp, tau * Lb + Lp
     band_w = det.S
@@ -603,8 +682,8 @@ def sensor_stage(cfg: Config, thermal: ThermalState, atmos: AtmosState, paths: l
         snr_full = (Nt - Nb) / np.hypot(det.noise(Nt, t, nfr).total, sig_c)
         # end-to-end responsivity: apparent signal change per K of target temperature
         dT = 0.5
-        Lt2 = np.stack([sc.surface_leaving_radiance(g, mat_tg, T_tg + dT, il, d) for il, d in zip(ills, dep)])
-        Lt1 = np.stack([sc.surface_leaving_radiance(g, mat_tg, T_tg - dT, il, d) for il, d in zip(ills, dep)])
+        Lt2 = np.stack([target_radiance(cfg, g, mat_tg, T_tg, il, d, d_eps=d_eps, dT=dT) for il, d in zip(ills, dep)])
+        Lt1 = np.stack([target_radiance(cfg, g, mat_tg, T_tg, il, d, d_eps=d_eps, dT=-dT) for il, d in zip(ills, dep)])
         rr = (det.rate_from_radiance(tau * Lt2 + Lp) - det.rate_from_radiance(tau * Lt1 + Lp)) * t
         out["resp_e_K"][idx] = F * rr
         out["resp_dl_K"][idx] = F * rr / det.lsb_e
@@ -784,7 +863,7 @@ def render_image(cfg: Config, thermal: ThermalState, atmos: AtmosState, R_km: fl
     dep = path.depression_deg
     T_bg, T_tg = thermal.temperatures(cfg, atmos.hour)
     ill = atmos.illumination(dep)
-    La_t = path.tau * sc.surface_leaving_radiance(g, thermal.tg, T_tg, ill, dep) + path.L_path
+    La_t = path.tau * target_radiance(cfg, g, thermal.tg, T_tg, ill, dep) + path.L_path
     La_b = path.tau * sc.surface_leaving_radiance(g, thermal.bg, T_bg, ill, dep) + path.L_path
     tw, th, area = target_geometry(cfg, dep, R_km)
     lam_s, lam_w = effective_wavelengths(g, det)
@@ -904,7 +983,7 @@ def detail(cfg: Config, R_km: float, *, seed: int = 1, thermal: ThermalState | N
     dep = path.depression_deg
     T_bg, T_tg = thermal.temperatures(cfg, atmos.hour)
     ill = atmos.illumination(dep)
-    Lt = sc.surface_leaving_radiance(g, thermal.tg, T_tg, ill, dep)
+    Lt, t_parts = target_radiance_parts(cfg, g, thermal.tg, T_tg, ill, dep)
     Lb = sc.surface_leaving_radiance(g, thermal.bg, T_bg, ill, dep)
     tau, Lp = path.tau, path.L_path
     lam = g.lam_um
@@ -914,7 +993,9 @@ def detail(cfg: Config, R_km: float, *, seed: int = 1, thermal: ThermalState | N
                    path_W_m2_sr_um=_per_um(Lp, lam)[order],
                    apparent_target_W_m2_sr_um=_per_um(tau * Lt + Lp, lam)[order],
                    apparent_background_W_m2_sr_um=_per_um(tau * Lb + Lp, lam)[order],
-                   band=[cfg.band.lambda_min_um, cfg.band.lambda_max_um])
+                   band=[cfg.band.lambda_min_um, cfg.band.lambda_max_um],
+                   target_faces=[dict(name=p_["name"], weight=float(p_["weight"]), W_m2_sr_um=_per_um(p_["weight"] * p_["L"], lam)[order])
+                                 for p_ in t_parts] if len(t_parts) > 1 else [])
     lam_s, lam_w = effective_wavelengths(g, det)
     r0s = [pp.fried_from_integral(path.turb_integral, l_) for l_ in lam_s]
     is_thermal = cfg.detector.kind == "thermal"

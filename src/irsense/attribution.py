@@ -97,7 +97,7 @@ def parts(cfg: Config, ranges_km, *, fidelity: str = "full", cancel=None) -> Par
     tau = np.stack([p.tau for p in paths])
     Lp = np.stack([p.L_path for p in paths])
     ills = [atmos.illumination(d) for d in dep]
-    Lt = np.stack([sc.surface_leaving_radiance(g, thermal.tg, T_tg, il, d) for il, d in zip(ills, dep)])
+    Lt = np.stack([engine.target_radiance(cfg, g, thermal.tg, T_tg, il, d) for il, d in zip(ills, dep)])
     Lb = np.stack([sc.surface_leaving_radiance(g, thermal.bg, T_bg, il, d) for il, d in zip(ills, dep)])
     tw, th, _ = engine.target_geometry(cfg, dep, R)
     t_est = det.integration_time_s(det.rate_from_radiance(tau * Lb + Lp))

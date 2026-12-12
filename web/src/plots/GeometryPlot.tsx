@@ -48,6 +48,18 @@ function Plan({ g }: { g: NonNullable<Detail["geometry"]> }) {
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Plan view of target orientation" className="geo">
       <title>Plan view</title>
       <polygon points={pts.map((p) => p.join(",")).join(" ")} fill={HOT} opacity={0.35} stroke={HOT} />
+      {(() => {
+        const mid = (i: number, j: number) => [(pts[i][0] + pts[j][0]) / 2, (pts[i][1] + pts[j][1]) / 2] as const;
+        const n = mid(0, 3), t = mid(1, 2);
+        const hot = g.hotspot.area_m2 > 0 ? (g.hotspot.face === "nose" ? n : t) : null;
+        return (
+          <>
+            <text x={n[0]} y={n[1]} fontSize={9} fill={MUTED} textAnchor="middle" dy={n[1] > cy ? 12 : -4}>nose</text>
+            <text x={t[0]} y={t[1]} fontSize={9} fill={MUTED} textAnchor="middle" dy={t[1] > cy ? 12 : -4}>tail</text>
+            {hot && <circle cx={hot[0]} cy={hot[1]} r={4} fill="var(--error)" />}
+          </>
+        );
+      })()}
       <line x1={cx} y1={H - 12} x2={cx} y2={cy + 66} stroke={ACCENT} strokeWidth={1.5} />
       <polygon points={`${cx - 4},${cy + 66} ${cx + 4},${cy + 66} ${cx},${cy + 56}`} fill={ACCENT} />
       <text x={cx + 8} y={H - 16} fontSize={10} fill={ACCENT}>to the target</text>
@@ -88,7 +100,7 @@ export function GeometryPlot({ detail }: { detail: Detail | undefined }) {
         g ? (
           <>
             Top: side view to scale (flat-earth drawing; the target is a marker). Bottom left: the target seen from above at its aspect angle (line of sight points up; the N dial shows the look azimuth {fmt(g.look_azimuth_deg, 3)}°).
-            Bottom right: the field of view with the target silhouette to scale ({fmt(g.footprint_m.across, 3)} m across by {fmt(g.footprint_m.vertical_extent, 3)} m in the image).
+            Visible faces (share of the silhouette): {Object.entries(g.faces).filter(([, v]) => v > 0.0005).map(([k, v]) => `${k.replace("hotspot", "hot spot")} ${fmt(100 * v, 3)} %`).join(", ")}. Bottom right: the field of view with the target silhouette to scale ({fmt(g.footprint_m.across, 3)} m across by {fmt(g.footprint_m.vertical_extent, 3)} m in the image).
           </>
         ) : (
           "Waiting for a result…"

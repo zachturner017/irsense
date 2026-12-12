@@ -168,6 +168,43 @@ class SiteCfg:
                                     typical=(0.0, 80.0), help="Moon elevation above the horizon (below 0 the moon gives no light).")
 
 
+SAME_AS_TARGET = "same_as_target"
+
+
+def _face_material(label: str, help_: str):
+    return ctl(SAME_AS_TARGET, group="scene", label=label, choices=MATERIAL_CHOICES,
+               help=help_ + " 'same_as_target' uses the target material above.")
+
+
+def _face_dt(label: str):
+    return ctl(0.0, group="scene", label=label, unit="K", min=-100.0, max=500.0, step=0.5, typical=(-5.0, 20.0),
+               help="Temperature of this face minus the target skin temperature (an assumption, not solved).")
+
+
+@dataclass
+class NoseCfg:
+    material: str = _face_material("Nose material", "Front end face (width × height).")
+    delta_t_k: float = _face_dt("Nose ΔT from skin")
+
+
+@dataclass
+class TailCfg:
+    material: str = _face_material("Tail material", "Rear end face (width × height).")
+    delta_t_k: float = _face_dt("Tail ΔT from skin")
+
+
+@dataclass
+class SideCfg:
+    material: str = _face_material("Side material", "Side faces (length × height).")
+    delta_t_k: float = _face_dt("Side ΔT from skin")
+
+
+@dataclass
+class TopCfg:
+    material: str = _face_material("Top material", "Top face (length × width), the only face seen from straight above.")
+    delta_t_k: float = _face_dt("Top ΔT from skin")
+
+
 @dataclass
 class TargetCfg:
     material: str = ctl("vehicle_paint", group="scene", label="Target material", choices=MATERIAL_CHOICES,
@@ -178,12 +215,27 @@ class TargetCfg:
                          step=0.1, typical=(0.5, 10.0), help="Size of the target box across its long axis.")
     height_m: float = ctl(2.5, group="scene", label="Target height", unit="m", min=0.0, exclusive_min=True, max=200.0,
                           step=0.1, typical=(0.5, 10.0), help="Height of the target box (the aim point is at mid-height).")
-    aspect_deg: float = ctl(0.0, group="scene", label="Target aspect angle", unit="deg", min=0.0, max=90.0, step=1,
-                            typical=(0.0, 90.0),
-                            help=("Angle between the target's long axis and the line of sight, seen from above: 0° = head-on or "
-                                  "tail-on (shows width × height), 90° = broadside (shows length × height). Changes the "
-                                  "projected size only; the surface temperature and material are the same on every face."),
-                            valid="Silhouette is the bounding rectangle of the box; no per-face temperature, shadowing or shape.")
+    aspect_deg: float = ctl(0.0, group="scene", label="Target aspect angle", unit="deg", min=0.0, max=180.0, step=1,
+                            typical=(0.0, 180.0),
+                            help=("Angle between the target's long axis and the line of sight, seen from above: 0° = nose-on "
+                                  "(shows width × height), 90° = broadside (shows length × height), 180° = tail-on. The visible "
+                                  "faces and their share of the silhouette follow from this angle and the depression angle."),
+                            valid="A box with up to four distinguishable faces and one hot spot; no wings, shadowing or real shape.")
+    nose: NoseCfg = ctl(group="scene", help="Front end face (width × height), seen from the nose side.", factory=NoseCfg)
+    tail: TailCfg = ctl(group="scene", help="Rear end face (width × height).", factory=TailCfg)
+    side: SideCfg = ctl(group="scene", help="Side faces (length × height).", factory=SideCfg)
+    top: TopCfg = ctl(group="scene", help="Top face (length × width); the only face seen when looking straight down.", factory=TopCfg)
+    hotspot_area_m2: float = ctl(0.0, group="scene", label="Hot spot area", unit="m²", min=0.0, max=100.0, step=0.01,
+                                 typical=(0.0, 1.0),
+                                 help=("Area of a hot patch (exhaust, nozzle or engine bay) on the end face chosen below; 0 = none. "
+                                       "Capped at the end-face area."),
+                                 valid="A grey-body patch of assumed temperature; plume gas emission (band-selective) is not modelled.")
+    hotspot_temperature_k: float = ctl(600.0, group="scene", label="Hot spot temperature", unit="K", min=200.0, max=3000.0,
+                                       step=5, typical=(350.0, 1000.0), help="Absolute temperature of the hot patch.")
+    hotspot_emissivity: float = ctl(0.9, group="scene", label="Hot spot emissivity", min=0.0, max=1.0, step=0.01,
+                                    typical=(0.5, 1.0), help="Grey emissivity of the hot patch (no reflection term).")
+    hotspot_face: str = ctl("tail", group="scene", label="Hot spot on", choices=["tail", "nose"],
+                            help="End face carrying the hot patch; it is visible only from that side.")
     temperature_mode: str = ctl("thermal", group="scene", label="Target thermal mode", choices=["thermal", "delta_t", "absolute"],
                                 help="thermal: skin energy balance; delta_t: fixed offset from background; absolute: fixed temperature.")
     delta_t_k: float = ctl(5.0, group="scene", label="Target ΔT", unit="K", min=-50.0, max=50.0, step=0.1,
@@ -410,6 +462,9 @@ class Config:
         names = material_names(self)
         _require(s.background in names, f"scene.background {s.background!r} is not a known material ({sorted(names)})")
         _require(s.target.material in names, f"scene.target.material {s.target.material!r} is not a known material ({sorted(names)})")
+        for fname in ("nose", "tail", "side", "top"):
+            fm = getattr(s.target, fname).material
+            _require(fm == SAME_AS_TARGET or fm in names, f"scene.target.{fname}.material {fm!r} is not a known material")
 
 
 def material_names(cfg: Config | None = None) -> list[str]:
@@ -509,7 +564,7 @@ def _check_field(path: str, md: dict | None, t, value, cfg) -> None:
         return
     choices = md.get("choices")
     if choices == MATERIAL_CHOICES:
-        choices = material_names(cfg)
+        choices = material_names(cfg) + ([SAME_AS_TARGET] if path.endswith(".material") and path != "scene.target.material" and path != "scene.background" else [])
     if isinstance(value, str):
         if choices is not None:
             _require(value in choices, f"{path} must be one of {choices}, not {value!r}")
@@ -559,7 +614,7 @@ def control_schema() -> dict:
         tname, nullable = _type_name(f.type, path)
         choices = md.pop("choices")
         if choices == MATERIAL_CHOICES:
-            choices = material_names()
+            choices = material_names() + ([SAME_AS_TARGET] if path not in ("scene.target.material", "scene.background") else [])
         if tname == "string" and choices is not None:
             tname = "enum"
         item = md.pop("item_schema")

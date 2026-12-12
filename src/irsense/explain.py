@@ -249,20 +249,25 @@ EXPLAINERS: dict[str, dict] = {
     ),
     "geometry": dict(
         title="Camera and target geometry at the detail range",
-        summary=("Where the camera, the line of sight and the target are, and how big the target appears in the "
-                 "field of view. It is the same projection the detection chain uses, so what is drawn is what is scored."),
+        summary=("Where the camera, the line of sight and the target are, which faces of the target box the camera "
+                 "sees, and how big the target appears in the field of view. It is the projection the detection chain "
+                 "uses, so what is drawn is what is scored."),
         equations=[
-            dict(tex=r"\begin{aligned}w &= \frac{L\sin a + W\cos a}{R}\\ h &= \frac{(L\cos a + W\sin a)\sin\delta + H\cos\delta}{R}\end{aligned}",
-                 note=("Angular width w and height h of the target box (length L, width W, height H) at slant range R, "
-                       "aspect angle a (0° head-on) and depression δ.")),
+            dict(tex=r"\begin{aligned}A_{nose} &= W H \cos\delta\,\max(\cos a, 0), & A_{tail} &= W H \cos\delta\,\max(-\cos a, 0)\\ A_{side} &= L H \cos\delta\,|\sin a|, & A_{top} &= L W \sin\delta\end{aligned}",
+                 note=("Visible projected area of each face of a box (length L, width W, height H) at aspect angle a "
+                       "(0° nose-on) and depression δ. Their sum is the silhouette area.")),
+            dict(tex=r"L_{tgt} = \sum_i \frac{A_i}{\sum_j A_j}\,L_i, \qquad L_{hot} = \varepsilon_h B(T_h)",
+                 note=("The target radiance is the area-weighted mean of its visible faces (each with its own material "
+                       "and temperature offset) and an optional grey-body hot spot.")),
             dict(tex=r"\mathrm{FOV} = 2\arctan\!\left(\frac{n\,p}{2f}\right)",
                  note="Field of view of n pixels of pitch p behind a focal length f, per axis."),
         ],
         keys=["platform.altitude_agl_m", "platform.depression_deg", "platform.los_azimuth_deg",
               "scene.target.length_m", "scene.target.width_m", "scene.target.height_m", "scene.target.aspect_deg",
-              "optics.focal_length_m", "detector.pitch_um", "detector.format_px"],
-        functions=["irsense.engine.view_geometry", "irsense.engine.target_geometry"],
-        confidence=["optics"],
+              "scene.target.hotspot_area_m2", "optics.focal_length_m", "detector.pitch_um", "detector.format_px"],
+        functions=["irsense.engine.view_geometry", "irsense.engine.target_geometry", "irsense.engine.face_areas",
+                   "irsense.engine.target_radiance_parts"],
+        confidence=["optics", "thermal"],
     ),
     "image": dict(
         title="Synthetic image at the detail range",
