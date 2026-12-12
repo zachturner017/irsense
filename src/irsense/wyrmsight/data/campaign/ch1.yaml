@@ -1,0 +1,125 @@
+# Chapter 1: The Heat of Wyrms. Slice one (game design doc, "Slice one: puzzle list").
+# Every PLACEHOLDER is set from engine runs by `irsense wyrmsight solve/freeze` (task 5); no text below may state a
+# direction (which band wins, when) until those runs confirm it.
+chapter:
+  id: ch1
+  number: 1
+  title: The Heat of Wyrms
+  beat: The guild learns that dragons glow in a light no eye sees.
+  plots:
+    irst: [pd, spectrum, shootout]
+    imager: [diurnal, pd]
+
+puzzles:
+  - id: ch1-p1-heat-seen
+    type: estimate
+    page: irst
+    title: Can Heat Be Seen?
+    mentor: alchemist
+    brief: >
+      A copper drake's scales sit at about 305 K. Before the guild grinds a single lens, estimate on the slate how much
+      of its heat-light falls in the Middle Glow (3–5 µm) and how much in the Far Glow (8–12 µm).
+    predict:
+      kind: choice
+      prompt: Which glow holds more of the drake's heat-light?
+      choices: [Middle Glow 3–5 µm, Far Glow 8–12 µm]
+    answer:
+      - id: mwir-share
+        kind: number
+        metric: band_emission_fraction
+        args: {lambda_min_um: 3.0, lambda_max_um: 5.0, temperature_k: 305.0}
+        prompt: Share of a 305 K blackbody's emission between 3 and 5 µm
+        tolerance: {rel: 0.25}      # game rule from the design doc ("within 25%"), not an engine number
+      - id: lwir-share
+        kind: number
+        metric: band_emission_fraction
+        args: {lambda_min_um: 8.0, lambda_max_um: 12.0, temperature_k: 305.0}
+        prompt: Share of a 305 K blackbody's emission between 8 and 12 µm
+        tolerance: {rel: 0.25}
+    hints:
+      - The emission curve of a warm body peaks where Wien's law puts it.
+      - Look at the spectrum plot.
+      - "Wien's law: λ_peak = 2898 µm·K / T."
+
+  - id: ch1-p2-brightest
+    type: choose
+    page: irst
+    title: Brightest Is Not Best
+    mentor: weather-scholar
+    brief: >
+      A copper drake crosses clear sky at noon, nose-on. Choose the glow-colour that sees it furthest. The whole crystal
+      changes with the glow, not just the filter.
+    use: [breed:copper-drake]
+    steps:
+      - {label: clear sky at noon, overrides: {site: {local_hour: 12.0}}}
+    unlocked:
+      - {preset: band, choices: [MWIR, LWIR]}
+    predict:
+      kind: choice
+      prompt: Which glow-colour sees the drake further against a clear noon sky?
+      choices: [MWIR, LWIR]
+    requirement:
+      - {metric: range_pd90_km, op: ">=", value: PLACEHOLDER}
+    stars: {margin: PLACEHOLDER}
+    locks: [band]
+    test:
+      reference_solution: {band: PLACEHOLDER}
+      must_fail: [{band: PLACEHOLDER}]
+
+  - id: ch1-p3-roosting
+    type: window
+    page: imager
+    title: The Roosting Drake
+    mentor: weather-scholar
+    brief: >
+      A copper drake roosts on a sunlit rock ledge through a summer day. Scrub through the hours and mark when it is
+      hardest to see against the rock.
+    use: [breed:copper-drake]
+    base:
+      scene: {background: concrete}     # the material list has no rock; concrete is the stand-in (PLAN.md W15)
+      platform: {ranges: {start_km: 2.0, stop_km: 150.0, num: 30, log: true}}   # the crossover guided scenario's sweep
+    steps:
+      - {label: the roost}
+    unlocked:
+      - {key: site.local_hour, min: 0.0, max: 24.0}
+    predict:
+      kind: choice
+      prompt: When is the roosting drake hardest to see?
+      choices: [dawn, midday, dusk, midnight]
+    answer:
+      - id: hardest-hours
+        kind: interval
+        metric: crossover_hours
+        step: the roost
+        unit: h
+        prompt: The hours when the drake and the rock are closest in temperature
+        tolerance: {abs: PLACEHOLDER}
+    debrief:
+      explain: [diurnal]
+
+  - id: ch1-proving
+    type: proving
+    page: irst
+    title: "The First Proving: Choose the Glow"
+    mentor: wing-marshal
+    brief: >
+      Riders patrol from noon until dusk. Lock the glow-colour that holds the drake at reach at both ends of the patrol,
+      and write down why.
+    use: [breed:copper-drake]
+    steps:
+      - {label: noon, overrides: {site: {local_hour: 12.0}}}
+      - {label: dusk, overrides: {site: {local_hour: 19.3}}}   # the crossover guided scenario's evening hour
+    unlocked:
+      - {preset: band, choices: [MWIR, LWIR]}
+    predict:
+      kind: choice
+      prompt: Which glow-colour holds the reach at dusk?
+      choices: [MWIR, LWIR]
+    requirement:
+      - {metric: range_pd90_km, op: ">=", value: PLACEHOLDER}
+    stars: {margin: PLACEHOLDER}
+    locks: [band]
+    reopened_by: [cr-steaming-south]
+    test:
+      reference_solution: {band: PLACEHOLDER}
+      must_fail: [{band: PLACEHOLDER}]

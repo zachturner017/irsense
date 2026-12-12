@@ -1,0 +1,17 @@
+# Change requests (game design doc, "Change requests"). Slice one has one, brought forward from Chapter 4.
+# Reading of when it fires: PLAN.md W13.
+requests:
+  - id: cr-steaming-south
+    title: The Aerie redeploys to the Steaming South
+    on_lock: ch1-proving
+    add_steps:
+      - proving: ch1-proving
+        steps:
+          - {label: Steaming South noon, use: [region:steaming-south], overrides: {site: {local_hour: 12.0}}}
+    reopens: [ch1-proving]
+    mentors: [weather-scholar, alchemist]
+    text: >
+      Sealed orders from the Wing Marshal: the Aerie redeploys to the Steaming South. Every Proving from now on includes
+      its warm, wet air. The Weather-Scholar and the Alchemist disagree about whether your glow-colour will hold.
+    pass_text: >
+      Your glow-colour holds the reach in the Steaming South too. The debrief shows why.

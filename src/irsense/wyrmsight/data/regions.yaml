@@ -1,0 +1,16 @@
+# Regions: atmospheres the campaign names. Inputs, not results. The Steaming South and Frostmarch values are the
+# guided scenarios' tropical and cold-dry cases (irsense/guided.py, _TROPICAL and _ARCTIC), so the game and the
+# explorer describe the same air.
+regions:
+  - id: steaming-south
+    name: The Steaming South
+    note: Tropical jungle coast; warm, wet air that drinks long-wave heat. Same air as guided.py _TROPICAL.
+    overrides:
+      irst: {atmosphere: {model: tropical, air_temp_c: 30.0, rh_pct: 85.0}}
+      imager: {atmosphere: {model: tropical, air_temp_c: 30.0, rh_pct: 85.0}}
+  - id: frostmarch
+    name: The Frostmarch
+    note: Subarctic highlands; cold, dry, clear air. Same air as guided.py _ARCTIC.
+    overrides:
+      irst: {atmosphere: {model: subarctic_winter, air_temp_c: -10.0, rh_pct: 60.0}}
+      imager: {atmosphere: {model: subarctic_winter, air_temp_c: -10.0, rh_pct: 60.0}}

@@ -1,0 +1,262 @@
+"""Wyrmsight content: every file loads, every reference resolves, every key exists, and broken content is reported
+with its file and line (technical doc, "Test strategy": test_content.py)."""
+import re
+import shutil
+from pathlib import Path
+
+import pytest
+
+from irsense import explain, guided
+from irsense.bands import BAND_PRESETS
+from irsense.wyrmsight import model as M
+from irsense.wyrmsight.cli import main as wyrmsight_main
+from irsense.wyrmsight.loader import (DATA_DIR, ContentError, candidate_overrides, check, content_hash, load_campaign,
+                                      page_config, page_controls)
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.fixture(scope="module")
+def campaign():
+    return load_campaign()
+
+
+# ----------------------------------------------------------------------------- the shipped content
+def test_shipped_content_has_no_errors():
+    c, issues = check()
+    assert c is not None
+    assert [str(i) for i in issues if i.level == "error"] == []
+    # warnings are placeholders only
+    assert all("PLACEHOLDER" in i.message for i in issues if i.level == "warning")
+
+
+def test_slice_one_shape(campaign):
+    """Chapters 1-2: six puzzles, two Provings, one change request (game design doc, "Slice one")."""
+    assert [ch.number for ch in campaign.chapters] == [1, 2]
+    ps = list(campaign.puzzles.values())
+    assert sum(not p.is_proving for p in ps) == 6
+    assert [p.id for p in ps if p.is_proving] == ["ch1-proving", "ch2-proving"]
+    assert list(campaign.requests) == ["cr-steaming-south"]
+    for ch in campaign.chapters:
+        assert ch.puzzles[-1] == ch.proving
+    assert campaign.puzzle_order() == list(campaign.puzzles)
+
+
+def test_unlocked_keys_and_presets_exist(campaign):
+    for p in campaign.puzzles.values():
+        for u in p.unlocked:
+            if u.key:
+                assert u.key in page_controls(p.page), (p.id, u.key)
+            else:
+                assert set(u.choices) <= {k for k, v in BAND_PRESETS.items() if v["enabled"]}, p.id
+
+
+def test_band_choice_applies_the_whole_preset(campaign):
+    """A band choice sets the detector family with the filter, never only the filter edges."""
+    p = campaign.puzzles["ch1-p2-brightest"]
+    for name in ("MWIR", "LWIR"):
+        ov = candidate_overrides(p, {"band": name})
+        assert ov == BAND_PRESETS[name]["overrides"]
+        cfg = page_config(p.page, guided.merge(p.base, ov))
+        assert cfg.band.lambda_min_um == BAND_PRESETS[name]["overrides"]["band"]["lambda_min_um"]
+        assert cfg.detector.qe_cut_off_um == BAND_PRESETS[name]["overrides"]["detector"]["qe_cut_off_um"]
+
+
+def test_numeric_candidate_sets_its_key(campaign):
+    p = campaign.puzzles["ch2-p3-climb"]
+    assert candidate_overrides(p, {"geometry.sensor_altitude_m": 4500.0}) == {"geometry": {"sensor_altitude_m": 4500.0}}
+
+
+def test_every_config_block_builds(campaign):
+    """Base plus each step builds a valid page config (the loader checks this; asserted here end to end)."""
+    for p in campaign.puzzles.values():
+        page_config(p.page, p.base)
+        for s in p.steps:
+            page_config(p.page, guided.merge(p.base, s.overrides))
+    for r in campaign.requests.values():
+        for a in r.add_steps:
+            target = campaign.puzzles[a.proving]
+            for s in a.steps:
+                page_config(target.page, guided.merge(target.base, s.overrides))
+
+
+def test_uses_resolve_into_overrides(campaign):
+    p = campaign.puzzles["ch2-p1-thirsty"]
+    south = next(s for s in p.steps if s.label == "Steaming South")
+    assert south.overrides == campaign.regions["steaming-south"].overrides["irst"]
+    assert p.base == campaign.breeds["copper-drake"].overrides["irst"]
+
+
+def test_regions_match_the_guided_scenarios(campaign):
+    """The game's Steaming South and Frostmarch are the explorer's humid-band air (one source of truth)."""
+    for rid, ref in (("steaming-south", guided._TROPICAL), ("frostmarch", guided._ARCTIC)):
+        for page in M.PAGES:
+            assert campaign.regions[rid].overrides[page] == ref
+
+
+def test_lexicon_keys_exist(campaign):
+    for e in campaign.lexicon:
+        kinds = [x for x in (e.key, e.preset, e.output) if x] + (["concept"] if e.concept else [])
+        assert len(kinds) == 1, e.term
+        if e.key:
+            pages = [e.page] if e.page else list(M.PAGES)
+            assert any(e.key in page_controls(pg) for pg in pages), e.term
+    glow = next(e for e in campaign.lexicon if e.term == "Glow-colour")
+    assert glow.preset == "band"                      # never the filter-edge keys
+
+
+def test_plot_ids_match_the_explorer():
+    assert set(M.PLOT_IDS["imager"]) == set(explain.EXPLAINERS)
+    src = (ROOT / "web" / "src" / "plots" / "IrstPlots.tsx").read_text()
+    comps = set(re.findall(r"export function Irst(\w+?)(?:Plot|Panel)\b", src))
+    assert {c.lower() for c in comps} == set(M.PLOT_IDS["irst"])
+
+
+def test_explain_keys_exist(campaign):
+    for p in campaign.puzzles.values():
+        assert set(p.debrief.explain) <= set(explain.EXPLAINERS), p.id
+
+
+def test_placeholders_are_listed(campaign):
+    ph = campaign.placeholders()
+    assert "requirement[0].value" in ph["ch1-p2-brightest"]
+    assert "test.reference_solution.band" in ph["ch1-p2-brightest"]
+    assert "ch1-p1-heat-seen" not in ph          # its tolerance is a game rule, stated in the design doc
+    for p in campaign.puzzles.values():
+        for r in p.requirement:
+            assert M.is_placeholder(r.value) or isinstance(r.value, float)
+
+
+def test_content_hash_is_stable_and_sensitive(tmp_path, campaign):
+    assert content_hash() == campaign.content_hash == content_hash(DATA_DIR)
+    d = _copy(tmp_path)
+    assert content_hash(d) == campaign.content_hash
+    (d / "campaign" / "ch1.yaml").write_text((d / "campaign" / "ch1.yaml").read_text() + "\n# edit\n")
+    assert content_hash(d) != campaign.content_hash
+
+
+def test_placeholder_sentinel():
+    assert M.PLACEHOLDER is M._Placeholder()
+    import copy, pickle
+    assert copy.deepcopy(M.PLACEHOLDER) is M.PLACEHOLDER
+    assert pickle.loads(pickle.dumps(M.PLACEHOLDER)) is M.PLACEHOLDER
+
+
+# ----------------------------------------------------------------------------- broken content is reported
+def _copy(tmp_path) -> Path:
+    d = tmp_path / "data"
+    shutil.copytree(DATA_DIR, d)
+    return d
+
+
+def _edit(d: Path, rel: str, old: str, new: str) -> None:
+    p = d / rel
+    s = p.read_text()
+    assert old in s, f"test setup: {old!r} not in {rel}"
+    p.write_text(s.replace(old, new, 1))
+
+
+def _errors(d: Path) -> list:
+    _c, issues = check(d)
+    return [i for i in issues if i.level == "error"]
+
+
+def _line_of(d: Path, rel: str, text: str) -> int:
+    return next(i for i, line in enumerate((d / rel).read_text().splitlines(), 1) if text in line)
+
+
+CH1, CH2, REQ = "campaign/ch1.yaml", "campaign/ch2.yaml", "campaign/requests.yaml"
+BROKEN = [
+    # (file, old, new, expected message fragment, line marker or None)
+    (CH1, "    mentor: alchemist\n", "    mentor: alchemist\n    colour: red\n", "unknown key 'colour'", "colour: red"),
+    (CH1, "{preset: band, choices: [MWIR, LWIR]}", "{preset: band, choices: [MWIR, VLWIR]}", "not an enabled band preset", None),
+    (CH1, "{key: site.local_hour, min: 0.0, max: 24.0}", "{key: site.hour, min: 0.0, max: 24.0}", "'site.hour' is not a control of the imager page", None),
+    (CH2, "{key: geometry.sensor_altitude_m, min: 100.0, max: 12000.0}", "{key: geometry.sensor_altitude_m, min: 100.0, max: 25000.0}",
+     "outside the schema's hard limits", None),
+    (CH2, "{key: geometry.sensor_altitude_m, min: 100.0, max: 12000.0}", "{key: geometry.sensor_altitude_m}",
+     "needs puzzle limits", None),
+    (CH1, "must_fail: [{band: PLACEHOLDER}]\n\n", "must_fail: [{band: SWIR}]\n\n", "fairness designs must be legal moves", None),
+    (CH2, "reference_solution: {geometry.sensor_altitude_m: PLACEHOLDER}", "reference_solution: {geometry.sensor_altitude_m: 50.0}",
+     "outside the puzzle limits", None),
+    (CH2, "{atmosphere: {fog_visibility_km: 0.3, fog_depth_m: 200.0}}", "{atmosphere: {fog_visibility_km: 0.3, fog_depth_m: -5.0}}",
+     "is not a valid irst configuration", "fog_depth_m: -5.0"),
+    (CH2, "{label: Frostmarch, use: [region:frostmarch]}\n    unlocked", "{label: Frostmarch, use: [region:glass-sea]}\n    unlocked",
+     "unknown region 'glass-sea'", None),
+    (CH1, "    reopened_by: [cr-steaming-south]\n", "", "does not list 'cr-steaming-south' in reopened_by", None),
+    (REQ, "reopens: [ch1-proving]", "reopens: [ch2-p3-climb]", "is played after 'ch1-proving'", None),
+    (REQ, "reopens: [ch1-proving]", "reopens: [ch1-p3-roosting]", "locks no decision", None),
+    (CH1, "  plots:\n    irst: [pd, spectrum, shootout]", "  plots:\n    irst: [pd, heatmap]", "'heatmap' is not a irst plot", None),
+    (CH1, "    debrief:\n      explain: [diurnal]", "    debrief:\n      explain: [contrast_vs_time]", "not an explain.py key", None),
+    (CH2, "    stars: {margin: PLACEHOLDER}\n    depends_on", "    stars: {margin: PLACEHOLDER, thrift: [1.0, 0.8, 0.6]}\n    depends_on",
+     "thrift stars need the SWaP-C economy", None),
+    (CH2, "    stars: {margin: PLACEHOLDER}\n    depends_on", "    stars: {margin: [1.3, 1.1, 1.6]}\n    depends_on",
+     "three increasing ratios", None),
+    (CH2, "    type: optimize\n", "    type: diagnose\n", "needs the limiting-factor verdict", None),
+    (CH2, "depends_on: [ch1-proving, ch2-p3-climb]", "depends_on: [ch1-proving, ch2-p4-later]", "unknown puzzle 'ch2-p4-later'", None),
+    (CH1, "  - id: ch1-p3-roosting\n", "  - id: ch1-p2-brightest\n", "duplicate puzzle id", None),
+    (CH1, "    brief: >\n      A copper drake crosses", "    brief: {story: no-such-text}\n    old_brief: >\n      A copper drake crosses",
+     "story text 'no-such-text' not found", None),
+    (CH2, "      - {metric: range_pd90_km, op: \">=\", value: PLACEHOLDER, steps: [Steaming South]}",
+     "      - {metric: range_pd90_km, op: \">=\", value: twenty, steps: [Steaming South]}", "expected a number or PLACEHOLDER", None),
+    (CH2, "steps: [Steaming South]}", "steps: [Glass Sea]}", "steps must list step labels", None),
+    (CH1, "metric: crossover_hours", "metric: range_pd90_cum_km", "not available on the imager page", None),
+    (CH1, "    debrief:\n      explain: [diurnal]", "    debrief:\n      misconceptions:\n        - {id: x, when: teatime, text: wrong}",
+     "'teatime' is not a prediction choice", None),
+    (CH1, "    locks: [band]\n    reopened_by", "    locks: [band, site.local_hour]\n    reopened_by", "locked but not unlocked", None),
+    ("breeds.yaml", "area_m2: 6.0", "area_m2: -6.0", "breed 'copper-drake' is not a valid irst configuration", None),
+    ("lexicon.yaml", "key: optics.cold_shield_efficiency", "key: optics.cold_shield", "is not a control of the", None),
+    ("lexicon.yaml", "{term: Heat-light, real: Thermal infrared radiance, concept: true}",
+     "{term: Heat-light, real: Thermal infrared radiance, concept: true, key: site.local_hour}", "exactly one of key", None),
+]
+
+
+# where an error is reported when it is not the edited file: the side that holds the dangling reference
+REPORTED_IN = {"does not list 'cr-steaming-south' in reopened_by": REQ}
+
+
+@pytest.mark.parametrize("rel,old,new,msg,marker", BROKEN, ids=[b[3][:40] for b in BROKEN])
+def test_broken_content_is_reported(tmp_path, rel, old, new, msg, marker):
+    d = _copy(tmp_path)
+    _edit(d, rel, old, new)
+    errs = _errors(d)
+    hits = [e for e in errs if msg in e.message]
+    assert hits, f"expected an error containing {msg!r}; got:\n" + "\n".join(map(str, errs))
+    assert any(e.file == REPORTED_IN.get(msg, rel) for e in hits), [str(e) for e in hits]
+    if marker:
+        assert any(e.line == _line_of(d, rel, marker) for e in hits), [str(e) for e in hits]
+    with pytest.raises(ContentError):
+        load_campaign(d)
+
+
+def test_invalid_yaml_reports_the_line(tmp_path):
+    d = _copy(tmp_path)
+    _edit(d, CH2, "    title: Valley Fog\n", "    title: [Valley Fog\n")
+    errs = _errors(d)
+    assert any(e.file == CH2 and "invalid YAML" in e.message and e.line for e in errs)
+
+
+def test_missing_file(tmp_path):
+    d = _copy(tmp_path)
+    (d / REQ).unlink()
+    assert any(e.file == REQ and "cannot read" in e.message for e in _errors(d))
+
+
+# ----------------------------------------------------------------------------- CLI
+def test_cli_check_ok(capsys):
+    assert wyrmsight_main(["check", "-q"]) == 0
+    out = capsys.readouterr().out
+    assert "0 error(s)" in out and "8 puzzles (2 Provings)" in out
+
+
+def test_cli_check_reports_errors(tmp_path, capsys):
+    d = _copy(tmp_path)
+    _edit(d, CH1, "    mentor: alchemist\n", "    mentor: wizard\n")
+    assert wyrmsight_main(["check", "--data", str(d)]) == 1
+    err = capsys.readouterr().err
+    assert f"{CH1}:{_line_of(d, CH1, 'mentor: wizard')}: error:" in err and "unknown mentor 'wizard'" in err
+
+
+def test_irsense_entry_point_dispatches(capsys):
+    from irsense.cli import main
+    assert main(["wyrmsight", "check", "-q"]) == 0
+    assert "0 error(s)" in capsys.readouterr().out

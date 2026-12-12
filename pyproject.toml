@@ -21,4 +21,4 @@ irsense = "irsense.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-irsense = ["data/*.npz"]
+irsense = ["data/*.npz", "wyrmsight/data/*.yaml", "wyrmsight/data/campaign/*.yaml", "wyrmsight/data/story/*.md"]

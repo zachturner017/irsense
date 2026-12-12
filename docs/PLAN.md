@@ -148,6 +148,56 @@ scalars. Same equations; agreement with the golden files is the check.
 9. **The explanation drawer is Phase 3.** Each panel carries one or two sentences on how to read it.
 10. **Swagger UI stays disabled** (it loads from a CDN); `/api/openapi.json` remains. Not vendored.
 
+### Wyrmsight slice one (from `docs/WYRMSIGHT_GAME_DESIGN.md` and `docs/WYRMSIGHT_TECHNICAL_DESIGN.md`)
+
+The technical doc is authoritative for modules, data formats, APIs and tests; where the two docs or the code disagree,
+the choice and its reason are recorded here.
+
+W1. **Doc location.** The brief names `docs/wyrmsight/`; the two design docs are in `docs/`. They stay where they are.
+W2. **Data paths.** The game doc puts campaign data at `src/irsense/wyrmsight/campaign/` and `wyrmsight/lexicon.yaml`;
+    the technical doc at `src/irsense/wyrmsight/data/`. The technical doc's layout is used.
+W3. **Layering vs the CLI.** `irsense wyrmsight ...` must be dispatched from `irsense/cli.py`, which lives in the engine
+    package. `cli.py` is an entry point, not physics: it imports `irsense.wyrmsight` lazily inside the command, as
+    `serve` imports `irsense_server`, and the layering test exempts it by name (and only it).
+W4. **`band` is a preset, not a schema key.** A choice applies the full `bands.BAND_PRESETS` overrides (band and
+    detector). Unlocked entries are either `{key: <schema key>}` or `{preset: band, choices: [...]}`; the content test
+    checks schema keys against the page schema and preset choices against `BAND_PRESETS`. The draft's
+    `must_fail: [{band: SWIR}]` lies outside its own `choices: [MWIR, LWIR]`; must-fail designs must be legal moves
+    (inside the unlocked choices and limits), so they fail on physics, not on the key check. The loader enforces that.
+W5. **Validity gate (task 4).** `irst.evaluate` always appends amber "assumption" notices (clutter, Gaussian tail,
+    grey-body source), so "any amber notice fails the step" would fail every IRST puzzle. The gate will use only the
+    envelope notices (`validity.check` output carried through `irst._irst_notices`), not the standing assumption tags.
+W6. **Config hash.** `provenance.provenance()` takes the imager `Config`; for the IRST page the server passes
+    `irst.to_imager_config(cfg)`, whose hash ignores IRST-only keys (source, detection, scan, clutter, background).
+    Ledger entries hash the page config itself (`cache.stable_hash(cfg.to_dict())`).
+W7. **No crossover on the IRST page.** The IRST source is a grey body at a fixed temperature, so the hour changes only
+    sun, sky and air profile, never the source's temperature. The draft schema example (`ch1-p3-dusk-band`, noon vs
+    dusk on the IRST page) cannot show a crossover; slice puzzle 1.3 uses the imager page as the game doc's table says.
+W8. **No IRST explainers.** `explain.EXPLAINERS` covers the imager plots only (`contrast_vs_time` in the draft is not a
+    key; `diurnal` is). IRST puzzles carry no `debrief.explain` keys until IRST explainers exist.
+W9. **Band changes are not separable.** `attribution.attribute` cannot swap stages across a band change (different
+    spectral grids) and reports only the total; band-choice debriefs (1.2, 2.1, the Chapter 1 Proving) will show the
+    total only. The redeploy request (atmosphere change at a fixed band) does separate.
+W10. **Requirement vocabulary.** The technical doc's requirements are absolute (`metric op value`). "Higher range of the
+    two bands" (1.2) is expressed as an absolute threshold that `solve` places between the bands; estimate puzzles
+    (1.1, 2.2) and the hour window (1.3) get an `answer` block (engine metric, tolerance) that the draft lacks.
+W11. **No economy in slice one.** The judge's thrift stars need `economy.py`, which no slice-one task builds, and none
+    of the slice's unlocked keys (band, hour, altitude) has a SWaP-C price. `stars.thrift` is optional and omitted.
+W12. **Decision identity.** Puzzles 1.2, 2.1 and the Chapter 1 Proving all unlock `band`. A ledger decision is
+    identified by its puzzle id; `locks` names the keys or presets that decision fixes.
+W13. **When the redeploy request fires.** The game doc fires it "as Chapter 2 opens" and judges it against the
+    Chapter 2 Proving, which has not been played yet; the technical doc re-runs only passed Provings. Reading used: the
+    request fires on the Chapter 1 Proving lock, adds a Steaming South step to that Proving and re-runs it (task 6).
+W14. **Fog needs a low path.** At the default IRST geometry (sensor and source at 8 km) the path never enters a 200 m
+    ground fog layer, so puzzle 2.2 sets a near-ground base geometry.
+W15. **Condition and breed inputs.** Region atmospheres and breed signatures are inputs, not results. They live in
+    `data/regions.yaml` (new; reuses the guided scenarios' tropical and subarctic values) and `data/breeds.yaml`, and
+    puzzles name them with `use:`. Breed numbers are the game doc's illustrative values. The imager-page drake keeps the
+    imager's thermal model (no fixed skin temperature), since puzzle 1.3 needs its temperature to cross the rock's.
+W16. **Placeholders.** Every requirement value, star threshold, tolerance and reference answer not yet set by
+    `solve`/`freeze` is the literal `PLACEHOLDER`. `check` lists them as warnings; the judge and the fairness tests
+    (tasks 4 and 5) refuse to grade a placeholder.
+
 ## Task list
 
 - [x] Phase 0: read code, golden snapshots, profile, this plan
@@ -690,3 +740,53 @@ Python 3.12 only on 3.13 (`requires-python` is now `>=3.12`, owner decision), an
 
 Owner decisions after the Phase 7 report: keep the AER-licensed LBLRTM-derived reference file in the public repository (as already
 recorded under Phase 4, with the AER notice and acknowledgement in `THIRD_PARTY.md`), and require Python 3.12 or newer.
+
+## Wyrmsight slice one
+
+Chapters 1–2 of Wyrmsight (six puzzles, two Provings, one change request), built in the order of the technical doc's
+"Slice-one work breakdown". Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W16 above.
+
+- [x] 1. Data model and loader (`model.py`, `loader.py`), `irsense wyrmsight check`; Ch 1–2 YAML with placeholders
+- [ ] 2. Ledger (`ledger.py`): replay, reopen, save format, share-link encoding
+- [ ] 3. IRST attribution in the engine (`irst_attribution.py`), confidence tag, layering test
+- [ ] 4. Judge (`judge.py`): metrics, validity gate, stars
+- [ ] 5. `solve` and `freeze` CLI; six puzzles and two Provings with engine-set values
+- [ ] 6. Change-request engine (`requests.py`) and the redeploy request
+- [ ] 7. API router (`wyrmsight_api.py`)
+- [ ] 8. Frontend: view, reducer, panels, `Controls` `allowKeys` prop, Lens toggle
+- [ ] 9. Persistence: autosave, save file, replay and regrade
+- [ ] 10. End-to-end and latency tests; story text pass; three-person playtest
+
+### Task 1 results: data model, loader, check (2026-12-12)
+
+Built:
+
+| Item | Where | Check |
+|---|---|---|
+| Frozen dataclasses: Campaign, Chapter, Puzzle (Provings are puzzles of type `proving`), ChangeRequest, Step, Unlocked, Requirement, AnswerItem, Stars, Debrief, FairnessTest, LexiconEntry, Breed, Region, Mentor; metric vocabulary; plot ids per page; the `PLACEHOLDER` sentinel | `src/irsense/wyrmsight/model.py` | `tests/wyrmsight/test_content.py` |
+| Loader: schema of every file (unknown keys refused), references, unlocked keys against the page schema, presets against `BAND_PRESETS`, puzzle limits inside the hard limits, every override block built into a page config, fairness designs as legal moves, explain keys, plot ids, lexicon keys, story references; every issue with file and line | `src/irsense/wyrmsight/loader.py` | 28 broken-content cases, each asserting the message (and the line where it matters) |
+| `irsense wyrmsight check [--data DIR] [-q]` | `src/irsense/wyrmsight/cli.py`, dispatched lazily from `irsense/cli.py` | CLI tests; exit 1 on errors |
+| Content: Chapters 1–2 (six puzzles, two Provings), the redeploy request, lexicon (31 terms), copper drake, Steaming South and Frostmarch | `src/irsense/wyrmsight/data/` | loads with 0 errors, 20 placeholder warnings |
+| Packaging | `pyproject.toml` package-data | a built wheel contains the data and loads the campaign from outside the source tree |
+
+Decisions made along the way:
+
+* A puzzle's `base` and each step's overrides are resolved at load time: `use:` entries (breeds, regions) first, then
+  the inline overrides. Steps and requirements refer to each other by step label.
+* Fairness designs (`reference_solution`, `must_fail`) are required only when a puzzle has unlocked controls and a
+  requirement. Answer-graded puzzles (1.1, 1.3, 2.2) are judged on the answer; 1.3's hour control is for exploring.
+* The answer metrics added to the technical doc's vocabulary: `band_emission_fraction` (pure radiometry, 1.1),
+  `range_pd90_ratio` between two steps (2.2) and `crossover_hours` on the imager page (1.3, answered as an interval).
+  Their computation is the judge's (task 4).
+* `diagnose` and `map` puzzles are refused by the loader with the engine work they wait for.
+* No misconception text and no direction-stating story text yet: every one would claim which band wins before an
+  engine run has said so. They are written in task 5 against solved values.
+* Scenario inputs chosen as an author (marked "authoring input" in the YAML): 2.2's near-ground geometry, 2.3's haze
+  (5 km visibility) and drake altitude (500 m), 1.3's concrete ledge. They are revisited when the puzzles are solved.
+
+Placeholders left (20): every requirement value and star threshold, 1.3's hour tolerance, 2.2's ratio tolerance, and
+every reference and must-fail design. 1.1's 25 % tolerance is the design doc's game rule, not an engine number.
+
+Tests: 47 new (`tests/wyrmsight/test_content.py`); full suite 549 passed, 5 skipped (was 502 passed, 5 skipped).
+No existing file's behaviour changed; `irsense/cli.py` gained the `wyrmsight` dispatch only.
+

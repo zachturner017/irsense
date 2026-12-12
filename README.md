@@ -10,6 +10,7 @@ irsense check configs/mwir_uav_baseline.yaml                     # validate + pr
 irsense validate                                                 # atmosphere vs held-out LBLRTM (--reference lowtran7 for the Phase 0 regression)
 irsense materials                                                # built-in ground/target materials
 irsense schema                                                   # control schema (JSON) for the web UI
+irsense wyrmsight check                                          # validate the Wyrmsight campaign content (docs/WYRMSIGHT_*.md)
 pytest                                                           # physics, golden-result, cache, latency, schema and API tests
 ```
 

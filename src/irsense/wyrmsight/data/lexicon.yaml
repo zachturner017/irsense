@@ -1,0 +1,37 @@
+# Guild term -> real concept -> config key (game design doc, "Lexicon"). Each entry has exactly one of:
+#   key: a control of the page (page: irst | imager; omitted = either page)
+#   preset: a preset family (a band choice applies the whole bands.BAND_PRESETS block, never only the filter edges)
+#   output: an engine metric (model.METRICS)
+#   concept: true, when no single key exists
+lexicon:
+  - {term: Wyrmsight, real: Infrared search-and-track sensor, concept: true, note: the whole IrstConfig}
+  - {term: Heat-light, real: Thermal infrared radiance, concept: true}
+  - {term: Glow-colour, real: Spectral band (Near / Middle / Far Glow = SWIR / MWIR / LWIR), preset: band}
+  - {term: Darkglass, real: Infrared optical material (germanium and others), key: optics.transmission}
+  - {term: Eye of the lens, real: Aperture diameter, key: optics.aperture_diameter_m}
+  - {term: Reach of the lens, real: Focal length, key: optics.focal_length_m}
+  - {term: Grinding true, real: Wavefront error, key: optics.wfe_rms_waves_at_band_center}
+  - {term: The lens's own warmth, real: Optics self-emission, key: optics.emissivity_total}
+  - {term: Heat-drinking crystal, real: Photon detector, concept: true, note: "the only detector kind the pages offer"}
+  - {term: Warming lattice, real: Microbolometer (thermal detector), concept: true, note: "not offered: both pages model photon detectors only (PLAN.md deviation 6)"}
+  - {term: Crystal grain, real: Pixel pitch, key: detector.pitch_um}
+  - {term: Crystal cup, real: Well capacity, key: detector.full_well_e}
+  - {term: Drinking time, real: Integration time, key: detector.integration_time_ms}
+  - {term: Frost engine, real: Stirling cryocooler, concept: true, note: "a SWaP-C item, not physics"}
+  - {term: Frost hood, real: Cold shield, key: optics.cold_shield_efficiency}
+  - {term: Wingbeat shiver, real: Line-of-sight jitter, key: optics.jitter_urad_rms}
+  - {term: Drift, real: Line-of-sight rate (smear), key: optics.los_rate_urad_s}
+  - {term: Gyre gimbal, real: Stabilization, concept: true, note: "sets jitter through the game layer"}
+  - {term: Sky-sweep, real: Search pattern, key: scan.mode, page: irst}
+  - {term: Sky-drink, real: Atmospheric transmittance, concept: true, note: engine output}
+  - {term: Sky-glow, real: Path radiance, concept: true, note: engine output}
+  - {term: False wyrm, real: False alarm, key: detection.false_alarms_per_hour, page: irst}
+  - {term: Second sighting, real: M-of-N confirmation, key: detection.confirm_m, page: irst}
+  - {term: Stacking glances, real: Frame integration, key: detection.frames_integrated, page: irst}
+  - {term: Cloud-ghosts, real: Cloud and sea clutter, key: clutter.clutter_rms_fraction, page: irst}
+  - {term: The dragon's heat-mark, real: Target radiant intensity, key: source.temperature_k, page: irst}
+  - {term: Scale-sheen, real: Target emissivity, key: source.emissivity, page: irst}
+  - {term: Flicker, real: Target intensity fluctuation, key: source.fluctuation, page: irst}
+  - {term: The crossing hour, real: Thermal crossover, key: site.local_hour}
+  - {term: Patrol altitude, real: Sensor altitude, key: geometry.sensor_altitude_m, page: irst}
+  - {term: Sighting reach, real: Detection range at Pd 0.9, output: range_pd90_km}

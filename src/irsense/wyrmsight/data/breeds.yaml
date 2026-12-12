@@ -1,0 +1,12 @@
+# Dragon breeds as target presets. Values are the game design doc's illustrative starting parameters
+# ("Dragon breeds as target signature classes"): game assumptions, not measurements.
+breeds:
+  - id: copper-drake
+    name: Copper drake
+    note: >
+      Warm-blooded baseline target. IRST page: grey body at 305 K, emissivity 0.9, 6 m² nose-on. Imager page: a box
+      3 m wide and 2 m high (6 m² nose-on) and 20 m long (40 m² broadside at 2 m height); its skin temperature comes
+      from the imager's thermal model, not a fixed 305 K, so it can cross the background's temperature (PLAN.md W15).
+    overrides:
+      irst: {source: {temperature_k: 305.0, emissivity: 0.9, area_m2: 6.0}}
+      imager: {scene: {target: {width_m: 3.0, height_m: 2.0, length_m: 20.0, aspect_deg: 0.0}}}

@@ -21,10 +21,18 @@ def main(argv=None) -> int:
     sub.add_parser("materials", help="list built-in ground/target materials")
     sub.add_parser("init", help="write an example config to stdout")
     sub.add_parser("schema", help="print the control schema (JSON) the web UI is generated from")
+    w = sub.add_parser("wyrmsight", help="Wyrmsight campaign tooling: check (run 'irsense wyrmsight -h')", add_help=False)
+    w.add_argument("args", nargs=argparse.REMAINDER)
     sv = sub.add_parser("serve", help="run the web app / API server (needs the 'web' extra)")
     sv.add_argument("--host", default="127.0.0.1", help="bind address (default 127.0.0.1: this machine only)")
     sv.add_argument("--port", type=int, default=8000)
-    a = ap.parse_args(argv)
+    args = sys.argv[1:] if argv is None else list(argv)
+    if args[:1] == ["wyrmsight"]:
+        # Entry point, not physics: the game layer is imported here only, lazily (PLAN.md W3). Dispatched before parsing
+        # so its own options (-h included) reach its parser.
+        from .wyrmsight.cli import main as wyrmsight_main
+        return wyrmsight_main(args[1:])
+    a = ap.parse_args(args)
 
     from .config import Config
     if a.cmd == "run":

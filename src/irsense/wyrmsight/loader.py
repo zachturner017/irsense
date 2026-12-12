@@ -1,0 +1,836 @@
+"""Read and validate the Wyrmsight campaign data (YAML and markdown under ``data/``) into :mod:`.model` objects.
+
+Every problem is reported as an :class:`Issue` with its file and line, so ``irsense wyrmsight check`` can list them all
+at once. Errors make :func:`load_campaign` raise :class:`ContentError`; warnings (values still ``PLACEHOLDER``) do not.
+
+What is checked: the schema of every file (unknown keys refused), references between chapters, puzzles, Provings,
+change requests, mentors, breeds and regions; every unlocked key against the page's control schema and every preset
+choice against ``bands.BAND_PRESETS``; every override block (base, steps, breeds, regions) by building the page
+config with it, so a value the explorer would refuse is refused here; puzzle limits inside the schema's hard limits;
+reference and must-fail designs as legal moves; plot ids, explainer keys and lexicon keys.
+"""
+from __future__ import annotations
+
+import copy
+import hashlib
+from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from ..bands import BAND_PRESETS
+from ..guided import merge
+from . import model as M
+
+DATA_DIR = Path(__file__).resolve().parent / "data"
+CAMPAIGN_FILE = "campaign.yaml"
+
+
+# ----------------------------------------------------------------------------- issues
+@dataclass(frozen=True)
+class Issue:
+    level: str          # "error" | "warning"
+    file: str
+    line: int | None
+    path: str
+    message: str
+
+    def __str__(self) -> str:
+        where = f"{self.file}:{self.line}" if self.line else self.file
+        return f"{where}: {self.level}: {self.path + ': ' if self.path else ''}{self.message}"
+
+
+class ContentError(ValueError):
+    def __init__(self, issues: list[Issue]):
+        self.issues = issues
+        errs = [i for i in issues if i.level == "error"]
+        super().__init__(f"{len(errs)} error(s) in Wyrmsight content:\n" + "\n".join(str(i) for i in errs))
+
+
+# ----------------------------------------------------------------------------- page schemas and presets
+PRESETS = {"band": {k: v for k, v in BAND_PRESETS.items() if v["enabled"]}}
+
+
+@lru_cache(maxsize=None)
+def page_controls(page: str) -> dict[str, dict]:
+    """Control-schema entries of a page, by key (the same schema the explorer's controls are generated from)."""
+    if page == "irst":
+        from ..irst_config import irst_control_schema
+        controls = irst_control_schema()["controls"]
+    else:
+        from ..config import control_schema
+        controls = control_schema()["controls"]
+    return {c["key"]: c for c in controls}
+
+
+def page_config(page: str, overrides: dict | None = None):
+    """The page's default config with ``overrides`` applied and validated (raises ``ValueError``)."""
+    if page == "irst":
+        from ..irst_config import IrstConfig
+        return IrstConfig().with_overrides(copy.deepcopy(overrides or {}))
+    from ..config import Config
+    return Config().with_overrides(copy.deepcopy(overrides or {}))
+
+
+def preset_overrides(family: str, name: str) -> dict:
+    """The full override block of a preset (a band choice sets band and detector together)."""
+    return copy.deepcopy(PRESETS[family][name]["overrides"])
+
+
+def _set_path(d: dict, dotted: str, value: Any) -> None:
+    *head, last = dotted.split(".")
+    for k in head:
+        d = d.setdefault(k, {})
+    d[last] = value
+
+
+def candidate_overrides(puzzle: M.Puzzle, candidate: dict) -> dict:
+    """Overrides for a candidate design: presets expanded to their full blocks, keys set by path (presets first)."""
+    out: dict = {}
+    by_id = puzzle.unlocked_by_id()
+    for uid, v in candidate.items():
+        if by_id[uid].preset:
+            out = merge(out, preset_overrides(by_id[uid].preset, v))
+    for uid, v in candidate.items():
+        if by_id[uid].key:
+            _set_path(out, by_id[uid].key, v)
+    return out
+
+
+def candidate_problems(puzzle: M.Puzzle, candidate: dict) -> list[str]:
+    """Why a candidate is not a legal move for ``puzzle`` (empty when it is). PLACEHOLDER values are skipped."""
+    out = []
+    by_id = puzzle.unlocked_by_id()
+    for uid, v in candidate.items():
+        u = by_id.get(uid)
+        if u is None:
+            out.append(f"'{uid}' is not unlocked in this puzzle")
+            continue
+        if M.is_placeholder(v):
+            continue
+        if u.choices is not None and v not in u.choices:
+            out.append(f"{uid} = {v!r} is not one of {list(u.choices)}")
+        if u.key and isinstance(v, (int, float)) and not isinstance(v, bool):
+            if (u.min is not None and v < u.min) or (u.max is not None and v > u.max):
+                out.append(f"{uid} = {v} is outside the puzzle limits [{u.min}, {u.max}]")
+    return out
+
+
+# ----------------------------------------------------------------------------- YAML with line numbers
+def _line_index(text: str) -> dict[tuple, int]:
+    """Map from a key path (tuple of keys and list indices) to its 1-based line in the YAML text."""
+    idx: dict[tuple, int] = {}
+
+    def walk(node, path):
+        idx[path] = node.start_mark.line + 1
+        if isinstance(node, yaml.MappingNode):
+            for k, v in node.value:
+                walk(v, path + (k.value,))
+                idx.setdefault(path + (k.value,), k.start_mark.line + 1)
+        elif isinstance(node, yaml.SequenceNode):
+            for i, v in enumerate(node.value):
+                walk(v, path + (i,))
+    root = yaml.compose(text, Loader=yaml.SafeLoader)
+    if root is not None:
+        walk(root, ())
+    return idx
+
+
+class _Ctx:
+    """Issue collector bound to the file being read."""
+
+    def __init__(self, data_dir: Path):
+        self.data_dir = data_dir
+        self.issues: list[Issue] = []
+        self.file = ""
+        self.lines: dict[tuple, int] = {}
+
+    def read(self, rel: str) -> Any:
+        p = self.data_dir / rel
+        self.file = rel
+        try:
+            text = p.read_text(encoding="utf-8")
+        except OSError as e:
+            self.lines = {}
+            self.error((), f"cannot read file ({e.strerror})")
+            return None
+        try:
+            self.lines = _line_index(text)
+            return yaml.safe_load(text)
+        except yaml.YAMLError as e:
+            self.lines = {}
+            mark = getattr(e, "problem_mark", None)
+            self.issues.append(Issue("error", rel, mark.line + 1 if mark else None, "", f"invalid YAML: {e}"))
+            return None
+
+    def _line(self, path: tuple) -> int | None:
+        for i in range(len(path), -1, -1):
+            if path[:i] in self.lines:
+                return self.lines[path[:i]]
+        return None
+
+    def error(self, path: tuple, msg: str) -> None:
+        self.issues.append(Issue("error", self.file, self._line(path), _fmt(path), msg))
+
+    def warn(self, path: tuple, msg: str) -> None:
+        self.issues.append(Issue("warning", self.file, self._line(path), _fmt(path), msg))
+
+    def where(self, path: tuple) -> str:
+        line = self._line(path)
+        return f"{self.file}:{line}" if line else self.file
+
+
+def _fmt(path: tuple) -> str:
+    s = ""
+    for p in path:
+        s += f"[{p}]" if isinstance(p, int) else (f".{p}" if s else str(p))
+    return s
+
+
+# ----------------------------------------------------------------------------- small readers
+def _mapping(ctx: _Ctx, d: Any, path: tuple, required: set, optional: set) -> dict | None:
+    if not isinstance(d, dict):
+        ctx.error(path, f"expected a mapping, got {type(d).__name__}")
+        return None
+    for k in sorted(required - d.keys()):
+        ctx.error(path, f"missing key '{k}'")
+    for k in sorted(d.keys() - required - optional, key=str):
+        ctx.error(path + (k,), f"unknown key '{k}'")
+    return d
+
+
+def _str(ctx, d, k, path, default=None, required=True) -> str | None:
+    v = d.get(k, default)
+    if v is None and not required:
+        return None
+    if not isinstance(v, str) or not v.strip():
+        ctx.error(path + (k,), "expected a non-empty string")
+        return default if isinstance(default, str) else ""
+    return v
+
+
+def _str_list(ctx, d, k, path) -> tuple[str, ...]:
+    v = d.get(k) or []
+    if not isinstance(v, list) or not all(isinstance(x, str) for x in v):
+        ctx.error(path + (k,), "expected a list of strings")
+        return ()
+    return tuple(v)
+
+
+def _value(ctx, v, path, *, positive=False) -> Any:
+    """A number or the PLACEHOLDER token (warned)."""
+    if v == M.PLACEHOLDER_TOKEN:
+        ctx.warn(path, "PLACEHOLDER: to be set from engine runs (solve/freeze)")
+        return M.PLACEHOLDER
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        ctx.error(path, f"expected a number or {M.PLACEHOLDER_TOKEN}, got {v!r}")
+        return M.PLACEHOLDER
+    if positive and v <= 0:
+        ctx.error(path, "must be positive")
+    return float(v)
+
+
+def _text(ctx, v, path) -> M.Text:
+    if isinstance(v, str) and v.strip():
+        return M.Text(v.strip())
+    if isinstance(v, dict) and set(v) == {"story"} and isinstance(v["story"], str):
+        p = ctx.data_dir / "story" / f"{v['story']}.md"
+        if not p.is_file():
+            ctx.error(path, f"story text '{v['story']}' not found (expected story/{v['story']}.md)")
+            return M.Text("", v["story"])
+        return M.Text(p.read_text(encoding="utf-8").strip(), v["story"])
+    ctx.error(path, "expected text, or {story: <id>}")
+    return M.Text("")
+
+
+def _overrides(ctx, page, d, path, what) -> dict:
+    if d is None:
+        return {}
+    if not isinstance(d, dict):
+        ctx.error(path, "expected a mapping of config overrides")
+        return {}
+    try:
+        page_config(page, d)
+    except (ValueError, TypeError, KeyError) as e:
+        ctx.error(path, f"{what} is not a valid {page} configuration: {e}")
+    return d
+
+
+# ----------------------------------------------------------------------------- library files
+def _read_library(ctx: _Ctx, rel: str, kind: str, cls) -> dict:
+    data = ctx.read(rel)
+    out: dict = {}
+    if data is None:
+        return out
+    if not isinstance(data, dict) or set(data) != {kind}:
+        ctx.error((), f"expected a single top-level key '{kind}'")
+        return out
+    for i, e in enumerate(data[kind] or []):
+        path = (kind, i)
+        if _mapping(ctx, e, path, {"id", "name", "note", "overrides"}, set()) is None:
+            continue
+        ov = e.get("overrides")
+        if not isinstance(ov, dict) or not ov or not set(ov) <= set(M.PAGES):
+            ctx.error(path + ("overrides",), f"expected overrides per page ({', '.join(M.PAGES)})")
+            ov = {}
+        for page, block in ov.items():
+            _overrides(ctx, page, block, path + ("overrides", page), f"{kind[:-1]} '{e.get('id')}'")
+        if e.get("id") in out:
+            ctx.error(path + ("id",), f"duplicate id '{e['id']}'")
+        out[e.get("id")] = cls(id=_str(ctx, e, "id", path), name=_str(ctx, e, "name", path),
+                               note=_str(ctx, e, "note", path), overrides=ov)
+    return out
+
+
+def _read_lexicon(ctx: _Ctx, rel: str) -> tuple[M.LexiconEntry, ...]:
+    data = ctx.read(rel)
+    if data is None:
+        return ()
+    if not isinstance(data, dict) or set(data) != {"lexicon"}:
+        ctx.error((), "expected a single top-level key 'lexicon'")
+        return ()
+    out, terms = [], set()
+    for i, e in enumerate(data["lexicon"] or []):
+        path = ("lexicon", i)
+        if _mapping(ctx, e, path, {"term", "real"}, {"key", "preset", "concept", "output", "page", "note"}) is None:
+            continue
+        kinds = [k for k in ("key", "preset", "concept", "output") if e.get(k)]
+        if len(kinds) != 1:
+            ctx.error(path, "exactly one of key, preset, concept: true or output is required")
+        page = e.get("page")
+        if page is not None and page not in M.PAGES:
+            ctx.error(path + ("page",), f"page must be one of {M.PAGES}")
+            page = None
+        if e.get("key"):
+            pages = [page] if page else list(M.PAGES)
+            if not any(e["key"] in page_controls(p) for p in pages):
+                ctx.error(path + ("key",), f"'{e['key']}' is not a control of the {' or '.join(pages)} page")
+        if e.get("preset") and e["preset"] not in PRESETS:
+            ctx.error(path + ("preset",), f"unknown preset family '{e['preset']}'")
+        if e.get("output") and e["output"] not in M.METRICS:
+            ctx.error(path + ("output",), f"unknown engine output '{e['output']}' (metric vocabulary: {sorted(M.METRICS)})")
+        term = _str(ctx, e, "term", path)
+        if term in terms:
+            ctx.error(path + ("term",), f"duplicate term '{term}'")
+        terms.add(term)
+        out.append(M.LexiconEntry(term=term, real=_str(ctx, e, "real", path), key=e.get("key"), preset=e.get("preset"),
+                                  concept=bool(e.get("concept")), output=e.get("output"), page=page, note=e.get("note")))
+    return tuple(out)
+
+
+# ----------------------------------------------------------------------------- puzzles
+_PUZZLE_REQUIRED = {"id", "type", "page", "title", "mentor", "brief", "predict"}
+_PUZZLE_OPTIONAL = {"use", "base", "unlocked", "steps", "answer", "requirement", "stars", "debrief", "locks",
+                    "depends_on", "reopened_by", "hints", "test"}
+
+
+def _resolve_uses(ctx, lib, page, uses, path) -> dict:
+    out: dict = {}
+    for i, u in enumerate(uses):
+        kind, _, name = u.partition(":")
+        table = lib.get(kind)
+        if table is None or not name:
+            ctx.error(path + (i,), f"'{u}' must be breed:<id> or region:<id>")
+            continue
+        item = table.get(name)
+        if item is None:
+            ctx.error(path + (i,), f"unknown {kind} '{name}'")
+            continue
+        if page not in item.overrides:
+            ctx.error(path + (i,), f"{kind} '{name}' has no overrides for the {page} page")
+            continue
+        out = merge(out, copy.deepcopy(item.overrides[page]))
+    return out
+
+
+def _read_steps(ctx, lib, page, raw, path) -> tuple[M.Step, ...]:
+    if raw is None:
+        return ()
+    if not isinstance(raw, list):
+        ctx.error(path, "expected a list of steps")
+        return ()
+    steps, labels = [], set()
+    for i, s in enumerate(raw):
+        sp = path + (i,)
+        if _mapping(ctx, s, sp, {"label"}, {"use", "overrides"}) is None:
+            continue
+        label = _str(ctx, s, "label", sp)
+        if label in labels:
+            ctx.error(sp + ("label",), f"duplicate step label '{label}'")
+        labels.add(label)
+        uses = _str_list(ctx, s, "use", sp)
+        ov = merge(_resolve_uses(ctx, lib, page, uses, sp + ("use",)),
+                   _overrides(ctx, page, s.get("overrides"), sp + ("overrides",), f"step '{label}'"))
+        steps.append(M.Step(label=label, uses=uses, overrides=ov))
+    return tuple(steps)
+
+
+def _read_unlocked(ctx, page, raw, path) -> tuple[M.Unlocked, ...]:
+    out, ids = [], set()
+    controls = page_controls(page)
+    for i, u in enumerate(raw or []):
+        up = path + (i,)
+        if _mapping(ctx, u, up, set(), {"key", "preset", "choices", "min", "max"}) is None:
+            continue
+        key, preset = u.get("key"), u.get("preset")
+        if bool(key) == bool(preset):
+            ctx.error(up, "exactly one of key or preset is required")
+            continue
+        choices = u.get("choices")
+        if choices is not None and (not isinstance(choices, list) or len(choices) < 2):
+            ctx.error(up + ("choices",), "choices must list at least two values")
+            choices = None
+        lo, hi = u.get("min"), u.get("max")
+        if preset:
+            if preset not in PRESETS:
+                ctx.error(up + ("preset",), f"unknown preset family '{preset}' (known: {sorted(PRESETS)})")
+            else:
+                if choices is None:
+                    ctx.error(up, "a preset needs choices")
+                for j, c in enumerate(choices or []):
+                    if c not in PRESETS[preset]:
+                        ctx.error(up + ("choices", j), f"'{c}' is not an enabled {preset} preset ({sorted(PRESETS[preset])})")
+            if lo is not None or hi is not None:
+                ctx.error(up, "min and max do not apply to a preset")
+        else:
+            c = controls.get(key)
+            if c is None:
+                ctx.error(up + ("key",), f"'{key}' is not a control of the {page} page")
+            else:
+                if c["type"] == "enum":
+                    for j, v in enumerate(choices or []):
+                        if v not in c["choices"]:
+                            ctx.error(up + ("choices", j), f"'{v}' is not a value of {key} ({c['choices']})")
+                elif c["type"] in ("float", "int"):
+                    if choices is not None:
+                        ctx.error(up + ("choices",), "a numeric control takes min and max, not choices")
+                    for name, v in (("min", lo), ("max", hi)):
+                        if v is None:
+                            ctx.error(up, f"a numeric control needs puzzle limits (missing {name})")
+                        elif isinstance(v, bool) or not isinstance(v, (int, float)):
+                            ctx.error(up + (name,), "expected a number")
+                        else:
+                            hmin, hmax = c.get("min"), c.get("max")
+                            if (hmin is not None and (v < hmin or (v == hmin and c.get("exclusive_min")))) or (hmax is not None and v > hmax):
+                                ctx.error(up + (name,), f"{v} is outside the schema's hard limits [{hmin}, {hmax}] for {key}")
+                    if isinstance(lo, (int, float)) and isinstance(hi, (int, float)) and lo >= hi:
+                        ctx.error(up, "min must be below max")
+                else:
+                    ctx.error(up + ("key",), f"{key} has type {c['type']}; only numeric and enum controls can be unlocked")
+        uid = key or preset
+        if uid in ids:
+            ctx.error(up, f"'{uid}' is unlocked twice")
+        ids.add(uid)
+        out.append(M.Unlocked(key=key, preset=preset, choices=tuple(choices) if choices else None,
+                              min=float(lo) if isinstance(lo, (int, float)) else None,
+                              max=float(hi) if isinstance(hi, (int, float)) else None))
+    return tuple(out)
+
+
+def _read_args(ctx, metric, raw, path, step_labels) -> dict:
+    want = set(M.METRICS[metric]["args"])
+    args = raw or {}
+    if not isinstance(args, dict):
+        ctx.error(path, "expected a mapping of metric arguments")
+        return {}
+    if set(args) != want:
+        ctx.error(path, f"{metric} takes arguments {sorted(want) or 'none'}, got {sorted(args) or 'none'}")
+    if metric == "range_pd90_ratio":
+        for k in ("num", "den"):
+            if k in args and args[k] not in step_labels:
+                ctx.error(path + (k,), f"'{args[k]}' is not a step label of this puzzle")
+    else:
+        for k, v in args.items():
+            if isinstance(v, bool) or not isinstance(v, (int, float)):
+                ctx.error(path + (k,), "expected a number")
+    return dict(args)
+
+
+def _read_prediction(ctx, raw, path) -> M.Prediction:
+    if _mapping(ctx, raw, path, {"kind", "prompt"}, {"choices", "unit"}) is None:
+        return M.Prediction("choice", M.Text(""))
+    kind = raw.get("kind")
+    if kind not in M.PREDICTION_KINDS:
+        ctx.error(path + ("kind",), f"kind must be one of {M.PREDICTION_KINDS}")
+    choices = raw.get("choices")
+    if kind == "direction" and choices is None:
+        choices = ["up", "down", "about the same"]
+    if kind in ("choice", "direction") and (not isinstance(choices, list) or len(choices) < 2):
+        ctx.error(path + ("choices",), "a choice prediction needs at least two choices")
+        choices = None
+    if kind == "number" and choices is not None:
+        ctx.error(path + ("choices",), "a number prediction takes no choices")
+    return M.Prediction(kind=kind, prompt=_text(ctx, raw.get("prompt"), path + ("prompt",)),
+                        choices=tuple(choices) if choices else None, unit=raw.get("unit"))
+
+
+def _read_puzzle(ctx, lib, raw, path, chapter_no, mentors) -> M.Puzzle | None:
+    if _mapping(ctx, raw, path, _PUZZLE_REQUIRED, _PUZZLE_OPTIONAL) is None:
+        return None
+    pid = _str(ctx, raw, "id", path)
+    ptype = raw.get("type")
+    if ptype not in M.PUZZLE_TYPES:
+        ctx.error(path + ("type",), f"type must be one of {M.PUZZLE_TYPES}")
+    elif ptype in M.UNSUPPORTED_TYPES:
+        ctx.error(path + ("type",), f"'{ptype}' puzzles cannot be graded yet: {M.UNSUPPORTED_TYPES[ptype]}")
+    page = raw.get("page")
+    if page not in M.PAGES:
+        ctx.error(path + ("page",), f"page must be one of {M.PAGES}")
+        return None
+    mentor = _str(ctx, raw, "mentor", path)
+    if mentor not in mentors:
+        ctx.error(path + ("mentor",), f"unknown mentor '{mentor}'")
+
+    uses = _str_list(ctx, raw, "use", path)
+    base = merge(_resolve_uses(ctx, lib, page, uses, path + ("use",)),
+                 _overrides(ctx, page, raw.get("base"), path + ("base",), "base"))
+    try:
+        page_config(page, base)
+    except (ValueError, TypeError, KeyError) as e:
+        ctx.error(path + ("base",), f"base with its uses is not a valid {page} configuration: {e}")
+    unlocked = _read_unlocked(ctx, page, raw.get("unlocked"), path + ("unlocked",))
+    steps = _read_steps(ctx, lib, page, raw.get("steps"), path + ("steps",))
+    labels = {s.label for s in steps}
+    for s, i in zip(steps, range(len(steps))):
+        try:
+            page_config(page, merge(base, s.overrides))
+        except (ValueError, TypeError, KeyError) as e:
+            ctx.error(path + ("steps", i), f"base plus step '{s.label}' is not a valid {page} configuration: {e}")
+
+    reqs = []
+    for i, r in enumerate(raw.get("requirement") or []):
+        rp = path + ("requirement", i)
+        if _mapping(ctx, r, rp, {"metric", "op", "value"}, {"args", "steps"}) is None:
+            continue
+        metric = r.get("metric")
+        if metric not in M.REQUIREMENT_METRICS:
+            ctx.error(rp + ("metric",), f"'{metric}' is not a requirement metric ({list(M.REQUIREMENT_METRICS)})")
+            continue
+        if page not in M.METRICS[metric]["pages"]:
+            ctx.error(rp + ("metric",), f"{metric} is not available on the {page} page")
+        if r.get("op") not in M.OPS:
+            ctx.error(rp + ("op",), f"op must be one of {M.OPS}")
+        rsteps = r.get("steps")
+        if rsteps is not None:
+            if not isinstance(rsteps, list) or not all(x in labels for x in rsteps):
+                ctx.error(rp + ("steps",), f"steps must list step labels of this puzzle ({sorted(labels)})")
+                rsteps = None
+        reqs.append(M.Requirement(metric=metric, op=r.get("op"), value=_value(ctx, r.get("value"), rp + ("value",)),
+                                  args=_read_args(ctx, metric, r.get("args"), rp + ("args",), labels),
+                                  steps=tuple(rsteps) if rsteps else None))
+
+    answers, aids = [], set()
+    for i, a in enumerate(raw.get("answer") or []):
+        ap = path + ("answer", i)
+        if _mapping(ctx, a, ap, {"id", "kind", "metric", "prompt", "tolerance"}, {"args", "step", "unit"}) is None:
+            continue
+        metric = a.get("metric")
+        if metric not in M.METRICS:
+            ctx.error(ap + ("metric",), f"unknown metric '{metric}'")
+            continue
+        if page not in M.METRICS[metric]["pages"]:
+            ctx.error(ap + ("metric",), f"{metric} is not available on the {page} page")
+        if a.get("kind") not in M.ANSWER_KINDS:
+            ctx.error(ap + ("kind",), f"kind must be one of {M.ANSWER_KINDS}")
+        if (metric == "crossover_hours") != (a.get("kind") == "interval"):
+            ctx.error(ap + ("kind",), "crossover_hours is answered as an interval; other metrics as a number")
+        step = a.get("step")
+        if M.METRICS[metric]["scope"] == "step":
+            if step not in labels:
+                ctx.error(ap + ("step",), f"{metric} is computed per step: name one of {sorted(labels)}")
+        elif step is not None:
+            ctx.error(ap + ("step",), f"{metric} does not take a step")
+        tol = a.get("tolerance")
+        tp = ap + ("tolerance",)
+        if _mapping(ctx, tol, tp, set(), {"rel", "abs"}) is None or not tol:
+            ctx.error(tp, "tolerance needs rel or abs")
+            tolerance = M.Tolerance()
+        else:
+            tolerance = M.Tolerance(**{k: _value(ctx, v, tp + (k,), positive=True) for k, v in tol.items()})
+        aid = _str(ctx, a, "id", ap)
+        if aid in aids:
+            ctx.error(ap + ("id",), f"duplicate answer id '{aid}'")
+        aids.add(aid)
+        answers.append(M.AnswerItem(id=aid, kind=a.get("kind"), metric=metric, prompt=_text(ctx, a.get("prompt"), ap + ("prompt",)),
+                                    tolerance=tolerance, args=_read_args(ctx, metric, a.get("args"), ap + ("args",), labels),
+                                    step=step, unit=a.get("unit")))
+
+    st = raw.get("stars") or {}
+    sp = path + ("stars",)
+    stars = M.Stars()
+    if _mapping(ctx, st, sp, set(), {"margin", "thrift"}) is not None:
+        if "thrift" in st:
+            ctx.error(sp + ("thrift",), "thrift stars need the SWaP-C economy, which slice one does not build (PLAN.md W11)")
+        mg = st.get("margin")
+        if mg == M.PLACEHOLDER_TOKEN:
+            ctx.warn(sp + ("margin",), "PLACEHOLDER: to be set from engine runs (solve/freeze)")
+            stars = M.Stars(margin=M.PLACEHOLDER)
+        elif mg is not None:
+            if (not isinstance(mg, list) or len(mg) != 3 or not all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in mg)
+                    or not (1.0 <= mg[0] < mg[1] < mg[2])):
+                ctx.error(sp + ("margin",), "margin takes three increasing ratios, the first at least 1")
+            else:
+                stars = M.Stars(margin=tuple(float(x) for x in mg))
+
+    db = raw.get("debrief") or {}
+    dp = path + ("debrief",)
+    predict = _read_prediction(ctx, raw.get("predict"), path + ("predict",))
+    debrief = M.Debrief()
+    if _mapping(ctx, db, dp, set(), {"explain", "misconceptions"}) is not None:
+        explain = _str_list(ctx, db, "explain", dp)
+        if explain and page == "irst":
+            ctx.error(dp + ("explain",), "the IRST page has no explainers in explain.py yet (PLAN.md W8)")
+        else:
+            from ..explain import EXPLAINERS
+            for j, k in enumerate(explain):
+                if k not in EXPLAINERS:
+                    ctx.error(dp + ("explain", j), f"'{k}' is not an explain.py key ({sorted(EXPLAINERS)})")
+        mis = []
+        for j, m in enumerate(db.get("misconceptions") or []):
+            mp = dp + ("misconceptions", j)
+            if _mapping(ctx, m, mp, {"id", "text"}, {"when"}) is None:
+                continue
+            when = m.get("when")
+            if when is not None and predict.choices is not None and when not in predict.choices:
+                ctx.error(mp + ("when",), f"'{when}' is not a prediction choice ({list(predict.choices)})")
+            mis.append(M.Misconception(id=_str(ctx, m, "id", mp), text=_text(ctx, m.get("text"), mp + ("text",)), when=when))
+        debrief = M.Debrief(explain=explain, misconceptions=tuple(mis))
+
+    hints = tuple(_text(ctx, h, path + ("hints", i)) for i, h in enumerate(raw.get("hints") or []))
+    if len(hints) > 3:
+        ctx.error(path + ("hints",), "at most three hint tiers")
+
+    locks = _str_list(ctx, raw, "locks", path)
+    uids = {u.id for u in unlocked}
+    for j, k in enumerate(locks):
+        if k not in uids:
+            ctx.error(path + ("locks", j), f"'{k}' is locked but not unlocked in this puzzle")
+
+    tr = raw.get("test") or {}
+    tp = path + ("test",)
+    test = M.FairnessTest()
+    if _mapping(ctx, tr, tp, set(), {"reference_solution", "must_fail"}) is not None:
+        def cand(c, cp):
+            if not isinstance(c, dict) or not c:
+                ctx.error(cp, "expected a design: a mapping of unlocked key or preset to a value")
+                return {}
+            out = {}
+            for k, v in c.items():
+                if v == M.PLACEHOLDER_TOKEN:
+                    ctx.warn(cp + (k,), "PLACEHOLDER: to be set from engine runs (solve/freeze)")
+                    v = M.PLACEHOLDER
+                out[k] = v
+            return out
+        ref = cand(tr["reference_solution"], tp + ("reference_solution",)) if "reference_solution" in tr else None
+        mf = tuple(cand(c, tp + ("must_fail", j)) for j, c in enumerate(tr.get("must_fail") or []))
+        test = M.FairnessTest(reference_solution=ref, must_fail=mf)
+
+    p = M.Puzzle(id=pid, chapter=chapter_no, type=ptype, page=page, title=_str(ctx, raw, "title", path), mentor=mentor,
+                 brief=_text(ctx, raw.get("brief"), path + ("brief",)), uses=uses, base=base, unlocked=unlocked, steps=steps,
+                 predict=predict, answer=tuple(answers), requirement=tuple(reqs), stars=stars, debrief=debrief, locks=locks,
+                 depends_on=_str_list(ctx, raw, "depends_on", path), reopened_by=_str_list(ctx, raw, "reopened_by", path),
+                 hints=hints, test=test, source=ctx.where(path))
+
+    # rules by type
+    if ptype == "estimate":
+        if unlocked:
+            ctx.error(path + ("unlocked",), "an estimate puzzle unlocks no controls (the slate only)")
+        if not answers:
+            ctx.error(path, "an estimate puzzle needs an answer block")
+    elif ptype in ("choose", "optimize", "trade", "proving") and not reqs:
+        ctx.error(path, f"a {ptype} puzzle needs a requirement")
+    elif ptype == "window" and not (reqs or answers):
+        ctx.error(path, "a window puzzle needs a requirement or an answer block")
+    if ptype == "choose" and (len(unlocked) != 1 or unlocked[0].choices is None):
+        ctx.error(path + ("unlocked",), "a choose puzzle unlocks exactly one control with choices")
+    if ptype == "optimize" and not any(u.key and u.choices is None for u in unlocked):
+        ctx.error(path + ("unlocked",), "an optimize puzzle unlocks at least one numeric control")
+    if (reqs or any(M.METRICS[a.metric]["scope"] != "pure" for a in answers)) and not steps:
+        ctx.error(path, "a puzzle judged by the engine needs at least one step")
+    if unlocked and reqs:          # answer-only puzzles grade the answer; their controls are for exploring
+        if test.reference_solution is None:
+            ctx.error(tp, "a puzzle with unlocked controls and a requirement needs test.reference_solution")
+        if not test.must_fail:
+            ctx.error(tp, "a puzzle with unlocked controls and a requirement needs at least one test.must_fail design")
+    elif (test.reference_solution is not None or test.must_fail) and not reqs:
+        ctx.error(tp, "fairness designs need a requirement to be judged against")
+    for where, c in ([("reference_solution", test.reference_solution)] if test.reference_solution else []) + \
+                    [(f"must_fail[{j}]", c) for j, c in enumerate(test.must_fail)]:
+        for prob in candidate_problems(p, c):
+            ctx.error(tp, f"{where}: {prob} (fairness designs must be legal moves, PLAN.md W4)")
+        if not candidate_problems(p, c) and not any(M.is_placeholder(v) for v in c.values()):
+            try:
+                page_config(page, merge(base, candidate_overrides(p, c)))
+            except (ValueError, TypeError, KeyError) as e:
+                ctx.error(tp, f"{where} is not a valid {page} configuration: {e}")
+    return p
+
+
+# ----------------------------------------------------------------------------- chapters and requests
+def _read_chapter(ctx, lib, rel, mentors) -> tuple[M.Chapter | None, list[M.Puzzle]]:
+    data = ctx.read(rel)
+    if data is None or _mapping(ctx, data, (), {"chapter", "puzzles"}, set()) is None:
+        return None, []
+    ch = data["chapter"]
+    if _mapping(ctx, ch, ("chapter",), {"id", "number", "title", "beat"}, {"plots"}) is None:
+        return None, []
+    number = ch.get("number")
+    if not isinstance(number, int) or isinstance(number, bool) or number < 1:
+        ctx.error(("chapter", "number"), "expected a positive integer")
+        number = 0
+    plots = ch.get("plots") or {}
+    if not isinstance(plots, dict) or not set(plots) <= set(M.PAGES):
+        ctx.error(("chapter", "plots"), f"expected plot ids per page ({', '.join(M.PAGES)})")
+        plots = {}
+    for page, ids in plots.items():
+        for j, pid in enumerate(ids or []):
+            if pid not in M.PLOT_IDS[page]:
+                ctx.error(("chapter", "plots", page, j), f"'{pid}' is not a {page} plot ({list(M.PLOT_IDS[page])})")
+    puzzles = []
+    if not isinstance(data["puzzles"], list) or not data["puzzles"]:
+        ctx.error(("puzzles",), "expected a non-empty list of puzzles")
+    else:
+        for i, raw in enumerate(data["puzzles"]):
+            p = _read_puzzle(ctx, lib, raw, ("puzzles", i), number, mentors)
+            if p is not None:
+                puzzles.append(p)
+    provings = [p for p in puzzles if p.type == "proving"]
+    if len(provings) != 1 or (puzzles and puzzles[-1].type != "proving"):
+        ctx.error(("puzzles",), "a chapter has exactly one Proving, and it comes last")
+    chapter = M.Chapter(id=_str(ctx, ch, "id", ("chapter",)), number=number, title=_str(ctx, ch, "title", ("chapter",)),
+                        beat=_text(ctx, ch.get("beat"), ("chapter", "beat")), puzzles=tuple(p.id for p in puzzles),
+                        proving=provings[0].id if provings else "", plots={k: tuple(v or ()) for k, v in plots.items()},
+                        source=rel)
+    return chapter, puzzles
+
+
+def _read_requests(ctx, lib, rel, puzzles: dict, mentors) -> dict:
+    data = ctx.read(rel)
+    out: dict = {}
+    if data is None:
+        return out
+    if not isinstance(data, dict) or set(data) != {"requests"}:
+        ctx.error((), "expected a single top-level key 'requests'")
+        return out
+    order = list(puzzles)
+    for i, r in enumerate(data["requests"] or []):
+        path = ("requests", i)
+        if _mapping(ctx, r, path, {"id", "title", "on_lock", "reopens", "mentors", "text", "pass_text"}, {"add_steps"}) is None:
+            continue
+        rid = _str(ctx, r, "id", path)
+        on_lock = r.get("on_lock")
+        if on_lock not in puzzles:
+            ctx.error(path + ("on_lock",), f"unknown puzzle '{on_lock}'")
+        adds = []
+        for j, a in enumerate(r.get("add_steps") or []):
+            ap = path + ("add_steps", j)
+            if _mapping(ctx, a, ap, {"proving", "steps"}, set()) is None:
+                continue
+            target = puzzles.get(a.get("proving"))
+            if target is None or not target.is_proving:
+                ctx.error(ap + ("proving",), f"'{a.get('proving')}' is not a Proving")
+                continue
+            steps = _read_steps(ctx, lib, target.page, a.get("steps"), ap + ("steps",))
+            clash = {s.label for s in steps} & {s.label for s in target.steps}
+            if clash:
+                ctx.error(ap + ("steps",), f"step labels already used by {target.id}: {sorted(clash)}")
+            adds.append(M.AddSteps(proving=target.id, steps=steps))
+        reopens = _str_list(ctx, r, "reopens", path)
+        if not 1 <= len(reopens) <= 2:
+            ctx.error(path + ("reopens",), "a change request reopens one or two decisions")
+        for j, pid in enumerate(reopens):
+            p = puzzles.get(pid)
+            if p is None:
+                ctx.error(path + ("reopens", j), f"unknown puzzle '{pid}'")
+                continue
+            if not p.locks:
+                ctx.error(path + ("reopens", j), f"'{pid}' locks no decision, so it cannot be reopened")
+            if on_lock in puzzles and order.index(pid) > order.index(on_lock):
+                ctx.error(path + ("reopens", j), f"'{pid}' is played after '{on_lock}', so it is not locked when the request fires")
+            if rid not in p.reopened_by:
+                ctx.error(path + ("reopens", j), f"'{pid}' does not list '{rid}' in reopened_by")
+        ms = _str_list(ctx, r, "mentors", path)
+        for j, m in enumerate(ms):
+            if m not in mentors:
+                ctx.error(path + ("mentors", j), f"unknown mentor '{m}'")
+        if rid in out:
+            ctx.error(path + ("id",), f"duplicate request id '{rid}'")
+        out[rid] = M.ChangeRequest(id=rid, title=_str(ctx, r, "title", path), on_lock=on_lock, add_steps=tuple(adds),
+                                   reopens=reopens, mentors=ms, text=_text(ctx, r.get("text"), path + ("text",)),
+                                   pass_text=_text(ctx, r.get("pass_text"), path + ("pass_text",)), source=ctx.where(path))
+    return out
+
+
+def content_hash(data_dir: Path = DATA_DIR) -> str:
+    """SHA-256 over every content file (relative path and bytes), in path order."""
+    h = hashlib.sha256()
+    for p in sorted(x for x in data_dir.rglob("*") if x.is_file() and x.suffix in (".yaml", ".md")):
+        h.update(p.relative_to(data_dir).as_posix().encode() + b"\0" + p.read_bytes() + b"\0")
+    return h.hexdigest()
+
+
+# ----------------------------------------------------------------------------- entry points
+def check(data_dir: str | Path | None = None) -> tuple[M.Campaign | None, list[Issue]]:
+    """Load and validate everything; returns the campaign (None if the top file is unusable) and every issue."""
+    data_dir = Path(data_dir) if data_dir is not None else DATA_DIR
+    ctx = _Ctx(data_dir)
+    top = ctx.read(CAMPAIGN_FILE)
+    if top is None or _mapping(ctx, top, (), {"id", "version", "title", "chapters", "requests", "lexicon", "breeds",
+                                               "regions", "mentors"}, set()) is None:
+        return None, ctx.issues
+    mentors = {}
+    for i, m in enumerate(top.get("mentors") or []):
+        if _mapping(ctx, m, ("mentors", i), {"id", "name", "role"}, set()) is not None:
+            if m["id"] in mentors:
+                ctx.error(("mentors", i, "id"), f"duplicate mentor '{m['id']}'")
+            mentors[m["id"]] = M.Mentor(id=m["id"], name=m["name"], role=m["role"])
+    chapter_files = top.get("chapters") or []
+    ident = dict(id=_str(ctx, top, "id", ()), version=str(top.get("version")), title=_str(ctx, top, "title", ()))
+    libs = {k: top.get(k) for k in ("requests", "lexicon", "breeds", "regions")}
+
+    lib = dict(breed=_read_library(ctx, libs["breeds"], "breeds", M.Breed),
+               region=_read_library(ctx, libs["regions"], "regions", M.Region))
+    lexicon = _read_lexicon(ctx, libs["lexicon"])
+    chapters, puzzles = [], {}
+    for rel in chapter_files:
+        ch, ps = _read_chapter(ctx, lib, rel, mentors)
+        if ch is None:
+            continue
+        chapters.append(ch)
+        for p in ps:
+            if p.id in puzzles:
+                ctx.issues.append(Issue("error", rel, None, p.id, f"duplicate puzzle id (also at {puzzles[p.id].source})"))
+            puzzles[p.id] = p
+    nums = [c.number for c in chapters]
+    if nums != list(range(1, len(nums) + 1)):
+        ctx.issues.append(Issue("error", CAMPAIGN_FILE, None, "chapters", f"chapters must be numbered 1, 2, ... in order (got {nums})"))
+    requests = _read_requests(ctx, lib, libs["requests"], puzzles, mentors)
+
+    # cross references that need every puzzle
+    order = list(puzzles)
+    for p in puzzles.values():
+        file, line = (p.source.rsplit(":", 1) + [None])[:2]
+        for d in p.depends_on:
+            if d not in puzzles:
+                ctx.issues.append(Issue("error", file, int(line) if line else None, f"{p.id}.depends_on", f"unknown puzzle '{d}'"))
+            elif order.index(d) >= order.index(p.id):
+                ctx.issues.append(Issue("error", file, int(line) if line else None, f"{p.id}.depends_on", f"'{d}' is not played before '{p.id}'"))
+        for r in p.reopened_by:
+            if r not in requests:
+                ctx.issues.append(Issue("error", file, int(line) if line else None, f"{p.id}.reopened_by", f"unknown change request '{r}'"))
+            elif p.id not in requests[r].reopens:
+                ctx.issues.append(Issue("error", file, int(line) if line else None, f"{p.id}.reopened_by", f"'{r}' does not reopen '{p.id}'"))
+
+    campaign = M.Campaign(**ident, chapters=tuple(chapters), puzzles=puzzles, requests=requests, mentors=mentors,
+                          breeds=lib["breed"], regions=lib["region"], lexicon=lexicon, content_hash=content_hash(data_dir))
+    return campaign, ctx.issues
+
+
+def load_campaign(data_dir: str | Path | None = None) -> M.Campaign:
+    """The validated campaign; raises :class:`ContentError` listing every error (warnings are allowed)."""
+    campaign, issues = check(data_dir)
+    if campaign is None or any(i.level == "error" for i in issues):
+        raise ContentError(issues)
+    return campaign

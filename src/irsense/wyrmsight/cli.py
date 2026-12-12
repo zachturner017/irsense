@@ -1,0 +1,33 @@
+"""``irsense wyrmsight <command>``: content tooling for the campaign (technical doc, "Content pipeline and tooling").
+
+Slice one so far: ``check``. ``solve``, ``freeze``, ``play-test`` and ``export`` arrive with tasks 5, 6 and 9.
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="irsense wyrmsight", description="Wyrmsight campaign tooling")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("check", help="load all campaign content and report every error and placeholder, with file and line")
+    c.add_argument("--data", default=None, help="content directory (default: the packaged campaign)")
+    c.add_argument("-q", "--quiet", action="store_true", help="list errors only; count the placeholders")
+    a = ap.parse_args(argv)
+
+    if a.cmd == "check":
+        from .loader import check
+        campaign, issues = check(a.data)
+        errors = [i for i in issues if i.level == "error"]
+        warnings = [i for i in issues if i.level == "warning"]
+        for i in errors + ([] if a.quiet else warnings):
+            print(i, file=sys.stderr if i.level == "error" else sys.stdout)
+        if campaign is not None:
+            n_p = sum(len(ch.puzzles) for ch in campaign.chapters)
+            print(f"{campaign.title} {campaign.version}: {len(campaign.chapters)} chapters, {n_p} puzzles "
+                  f"({sum(p.is_proving for p in campaign.puzzles.values())} Provings), {len(campaign.requests)} change requests, "
+                  f"{len(campaign.lexicon)} lexicon terms; content {campaign.content_hash[:12]}")
+        print(f"{len(errors)} error(s), {len(warnings)} placeholder warning(s)")
+        return 1 if errors or campaign is None else 0
+    return 2
