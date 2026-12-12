@@ -216,6 +216,24 @@ W20. **IRST attribution stages.** The technical doc lists six (source intensity,
 W21. **IRST attribution is not exposed on the IRST page yet.** The technical doc says it should be usable from the IRST
     page too. The function is general (`irst_attribution.attribute(old, new)`), but no endpoint or chip was added: the
     brief keeps existing views unchanged in slice one. A `POST /api/irst/attribute` can come with task 7 if wanted.
+W22. **The default IRST geometry is outside the validity envelope.** With the sensor and source both at 8 km and the
+    sweep to 200 km, `validity.check` (renamed for the IRST page) gives two envelope notices: the level path is checked
+    as a slant path at 0° (validated 2.5–68.8°) and the sweep passes the longest validated path (194.8 km). The judge's
+    gate (W5) therefore fails any requirement step at the defaults. Content must put requirement steps inside the
+    envelope (a test geometry with the sensor at 9 km, the source at 3 km and the sweep to 150 km passes); whether a
+    level air-to-air path should count as validated is a `validity.py` question, left alone because the engine does
+    not change for the game. Decide in task 5.
+W23. **MVP order (owner, 2026-12-12).** After task 3 the owner asked for an MVP with puzzle 1.1 playable. Tasks 4, 7 and 8
+    were built only as far as 1.1 needs (judge core, four endpoints, a minimal view); solve/freeze (task 5) was not
+    needed for 1.1, whose only number is the design doc's 25 % tolerance and whose answers are computed by the engine at
+    grading time. Additions the docs lack: `predict.resolve` (the engine decides which prediction was right:
+    `largest_answer` for 1.1); a failed estimate shows only which way each answer is off, and the engine's number and
+    working appear once every answer is within tolerance, so a retry is still an estimate; insight stars are a game rule
+    (one for finishing, one for a right prediction, one for using no hints); `POST /lock` grades the design again instead
+    of trusting a verdict sent by the browser and takes the save, not a pre-built entry.
+W24. **Not in the MVP view.** The Lens toggle, plots, the `Controls` `allowKeys` prop, save-file upload and the share
+    link in the UI are not built yet (1.1 has no controls or plots). The view is reached only at `/?view=wyrmsight`: no
+    link was added to the imager or IRST top bars, so existing views are unchanged.
 
 ## Task list
 
@@ -768,11 +786,11 @@ Chapters 1–2 of Wyrmsight (six puzzles, two Provings, one change request), bui
 - [x] 1. Data model and loader (`model.py`, `loader.py`), `irsense wyrmsight check`; Ch 1–2 YAML with placeholders
 - [x] 2. Ledger (`ledger.py`): replay, reopen, save format, share-link encoding
 - [x] 3. IRST attribution in the engine (`irst_attribution.py`), confidence tag, layering test
-- [ ] 4. Judge (`judge.py`): metrics, validity gate, stars
+- [~] 4. Judge (`judge.py`): metrics, validity gate, stars (core done for the MVP; `crossover_hours`, economy rules pending)
 - [ ] 5. `solve` and `freeze` CLI; six puzzles and two Provings with engine-set values
 - [ ] 6. Change-request engine (`requests.py`) and the redeploy request
-- [ ] 7. API router (`wyrmsight_api.py`)
-- [ ] 8. Frontend: view, reducer, panels, `Controls` `allowKeys` prop, Lens toggle
+- [~] 7. API router (`wyrmsight_api.py`) (campaign, puzzle, judge, lock; preview, replay, export and codex pending)
+- [~] 8. Frontend: view, reducer, panels, `Controls` `allowKeys` prop, Lens toggle (MVP view for estimate puzzles)
 - [ ] 9. Persistence: autosave, save file, replay and regrade
 - [ ] 10. End-to-end and latency tests; story text pass; three-person playtest
 
@@ -864,4 +882,18 @@ technical doc's 10 s background budget for request ranking, and over the 2 s jud
 an atmosphere change; the judge (task 4) should compute it after the verdict, as the explorer does with its chip.
 
 Tests: 28 new; full suite 613 passed, 5 skipped.
+
+### MVP results: puzzle 1.1 playable (2026-12-12)
+
+Asked for by the owner after task 3 (W23). Open `irsense serve`, then `http://127.0.0.1:8000/?view=wyrmsight`.
+
+| Item | Where | Check |
+|---|---|---|
+| Judge core: placeholder refusal, candidate legality, ledger replay plus base, step evaluation on both pages, validity gate (W5, W22), requirements with `beyond`/`never` bounds, worst-case margin, slate answers against engine numbers, prediction resolved by the engine, margin and insight stars, misconception for a wrong prediction, the engine's working; debrief attribution as a separate call | `src/irsense/wyrmsight/judge.py` | `tests/wyrmsight/test_judge.py` (27): band fraction against adaptive quadrature to 1e-6 and its limits (whole curve 1, additive), 1.1's claims (8–12 µm share larger, peak near 9.5 µm), tolerance edges, the reveal rule, refusals, range-status bounds, an engine-backed requirement with the gate failing at the default geometry and passing inside the envelope, determinism with the engine in the loop |
+| Engine number for 1.1: share of a 305 K blackbody in 3–5 µm = 1.43 %, in 8–12 µm = 26.7 % | `judge.band_emission_fraction` (`radiometry.planck_nu`, Simpson, Stefan–Boltzmann total) | as above |
+| API: `GET /api/wyrmsight/campaign`, `GET /puzzle/{id}` (no misconception text or answers), `POST /judge`, `POST /lock` (re-grades, refuses a fail, requires a rationale, advances the position) | `src/irsense_server/wyrmsight_api.py`, mounted in `create_app` through the IRST compute slots | `tests/wyrmsight/test_wyrmsight_api.py` (12) |
+| View: brief, mandatory prediction (frozen once committed), slate with percent inputs, a calculator without `eval` (constants and functions), three hint tiers, test-fire, debrief (pass/fail, engine numbers when passed, misconception, KaTeX Real-physics panel, insight stars), lock with a one-line reason, ledger panel, autosave to browser storage, download save, start over; puzzles not yet gradeable show "being set from engine runs" | `web/src/wyrmsight/` (lazy chunk, 13 kB; `App.tsx` gained the `?view=wyrmsight` branch) | reducer and calculator tests under plain Node (`node --experimental-strip-types src/wyrmsight/state.test.ts`, 8); `web/e2e/wyrmsight.spec.ts` (3): the whole 1.1 loop including a miss, a revise, a hint, the lock and resume after reload, plus axe-core WCAG A/AA in light and dark |
+
+Existing views: the full Playwright suite passes (35 tests, including the imager and IRST latency and axe checks); the CSP
+and dependencies are unchanged; `web/dist/` rebuilt and committed. Full pytest: 652 passed, 5 skipped.
 

@@ -26,6 +26,7 @@ spin-up if needed) and then at full fidelity.
 ```
 pip install -e '.[web,dev]'          # or, pinned: pip install -r requirements-lock.txt && pip install --no-deps -e '.[web]'
 irsense serve                        # http://127.0.0.1:8000  (binds to this machine only)
+                                     # the Wyrmsight game (prototype, puzzle 1.1): http://127.0.0.1:8000/?view=wyrmsight
 ```
 
 The built frontend is committed in `web/dist/`, so no Node.js is needed to run it. It works fully

@@ -1,0 +1,307 @@
+"""The judge: turns a candidate design (or a slate answer) into a verdict (technical doc, "Judge and grading").
+
+A pure function of (campaign content, ledger, candidate, answers, prediction, engine version): the same inputs always give
+the same verdict. Steps for one puzzle:
+
+1. Refuse to grade anything still ``PLACEHOLDER`` (PLAN.md W16).
+2. Replay the ledger to the puzzle's page and apply the puzzle's ``base``; reject a candidate that touches a key outside
+   ``unlocked`` or leaves the puzzle's limits; build the config with the page's own validation.
+3. Economy design rules: none in slice one (PLAN.md W11); ``imposed`` is reported empty.
+4. Evaluate each step (``irst.evaluate``, or ``engine.evaluate`` and ``headline`` on the imager page).
+5. Validity gate: an envelope notice on a requirement-bearing step fails the puzzle ("outside what the model was built
+   for"). Only envelope notices count (``validity.check``, renamed for the IRST page), not the IRST page's standing
+   assumption tags (PLAN.md W5).
+6. Check every requirement on every step it names; a ``beyond`` range is a lower bound and a ``never`` range an upper
+   bound (the shortest range), and a requirement passes only if it holds over that whole interval (the rule
+   ``guided.check`` uses). The margin is the worst ratio of achieved to required.
+7. Grade slate answers against the engine's own number with the puzzle's tolerance.
+8. Stars: margin from the puzzle's thresholds; insight from the prediction and hints (a game rule, see :func:`insight_stars`).
+9. Debrief: the misconception text matching a wrong prediction, explainer keys, the engine's working for answers.
+
+The stage attribution for the debrief is computed separately (:func:`attribution`), after the verdict, because an
+atmosphere change takes longer than the verdict's two-second budget.
+"""
+from __future__ import annotations
+
+import copy
+import math
+
+import numpy as np
+
+from .. import __version__
+from ..cache import stable_hash
+from ..guided import merge
+from ..radiometry import SIGMA, planck_nu
+from . import model as M
+from .ledger import Ledger
+from .loader import candidate_overrides, candidate_problems, page_config
+
+BAND_FRACTION_STEP_CM = 0.25        # wavenumber step of the band-emission integral (converged to < 1e-6 relative)
+
+
+class JudgeError(ValueError):
+    """The request cannot be graded (an illegal move, a placeholder, or content the engine cannot evaluate)."""
+
+
+# ----------------------------------------------------------------------------- engine numbers
+def band_emission_fraction(lambda_min_um: float, lambda_max_um: float, temperature_k: float) -> float:
+    """Share of a blackbody's total emission between two wavelengths: ∫ B_ν dν over the band / (σ T⁴ / π).
+
+    ``radiometry.planck_nu`` integrated with Simpson's rule on a 0.25 cm⁻¹ grid; the total is Stefan-Boltzmann.
+    """
+    from scipy.integrate import simpson
+    lo, hi = 1e4 / lambda_max_um, 1e4 / lambda_min_um
+    n = max(int(math.ceil((hi - lo) / BAND_FRACTION_STEP_CM)), 2) | 1      # odd number of samples
+    nu = np.linspace(lo, hi, n)
+    return float(simpson(planck_nu(nu, temperature_k), x=nu) / (SIGMA * temperature_k ** 4 / math.pi))
+
+
+def _interp_log(r, y, at_km):
+    r, y = np.asarray(r, float), np.asarray(y, float)
+    ok = np.isfinite(y)
+    r, y = r[ok], y[ok]
+    if r.size == 0 or not (r[0] <= at_km <= r[-1]):
+        raise JudgeError(f"{at_km} km is outside the step's range sweep")
+    return float(np.interp(np.log(at_km), np.log(r), y))
+
+
+def evaluate_step(page: str, cfg) -> dict:
+    """Engine metrics of one step: range crossings with their status, plus the page's other metrics."""
+    if page == "irst":
+        from .. import irst, validity
+        r = irst.evaluate(cfg)
+        h = r["headline"]
+        notices = irst._irst_notices(validity.check(irst.to_imager_config(cfg)))
+        return dict(ranges_km=list(r["ranges_km"]), snr=list(r["snr"]), range_pd90_km=h["r90"], range_pd50_km=h["r50"],
+                    range_pd90_cum_km=h["r90_cum"], false_alarms_per_hour=h["far_check_per_hour"],
+                    revisit_s=r["scan"]["revisit_s"], envelope_notices=notices)
+    from .. import engine, validity
+    res = engine.evaluate(cfg)
+    h = engine.headline(res)
+    wf = np.asarray(res["well_fill"], float)
+    return dict(ranges_km=[float(x) for x in res.range_km], snr=[None if not np.isfinite(x) else float(x) for x in res["snr"]],
+                range_pd90_km=h["range_pd90"], range_pd50_km=h["range_pd50"],
+                well_fill_max=float(np.nanmax(wf)) if np.isfinite(wf).any() else None,
+                envelope_notices=validity.check(cfg) + validity.result_notices(res))
+
+
+def _interval(metric: str, value, step: dict) -> tuple[float, float] | None:
+    """What a step's metric is known to lie in: a range crossing's status widens it to a bound."""
+    if metric in ("range_pd90_km", "range_pd50_km", "range_pd90_cum_km"):
+        if value["status"] == "within":
+            return (value["value_km"], value["value_km"])
+        if value["status"] == "beyond":
+            return (value["value_km"], math.inf)
+        return (0.0, float(step["ranges_km"][0]))          # never: Pd < level already at the shortest range
+    return None if value is None else (float(value), float(value))
+
+
+def _metric(metric: str, args: dict, step: dict):
+    if metric == "snr_at_km":
+        snr = [np.nan if v is None else v for v in step["snr"]]
+        return _interp_log(step["ranges_km"], snr, float(args["at_km"]))
+    if metric not in step:
+        raise JudgeError(f"{metric} is not available on this page")
+    return step[metric]
+
+
+def _holds(op: str, iv: tuple[float, float], req: float) -> bool:
+    lo, hi = iv
+    return {">=": lo >= req, ">": lo > req, "<=": hi <= req, "<": hi < req}[op]
+
+
+def _ratio(op: str, iv: tuple[float, float], req: float) -> float:
+    """Achieved over required in the requirement's direction (worst end of the interval); > 1 means room to spare."""
+    lo, hi = iv
+    if op in (">=", ">"):
+        return lo / req if req else math.inf
+    return req / hi if hi > 0 else math.inf
+
+
+# ----------------------------------------------------------------------------- stars and predictions
+def margin_stars(thresholds, margin: float | None) -> int:
+    if thresholds is None or margin is None:
+        return 0
+    return sum(margin >= t for t in thresholds)
+
+
+def insight_stars(prediction_correct: bool | None, hints_used: int) -> int:
+    """Game rule (not physics): one star for finishing, one for a correct prediction, one for using no hints."""
+    return 1 + int(bool(prediction_correct)) + int(hints_used == 0)
+
+
+def resolve_prediction(puzzle: M.Puzzle, answers_ref: dict) -> str | None:
+    """The correct prediction choice, decided by engine numbers (``predict.resolve``), or None when not resolvable."""
+    r = puzzle.predict.resolve
+    if r is None:
+        return None
+    if r["kind"] == "largest_answer":
+        best = max(r["map"].items(), key=lambda kv: answers_ref[kv[1]])
+        return best[0]
+    return None
+
+
+# ----------------------------------------------------------------------------- the verdict
+def puzzle_config(campaign: M.Campaign, ledger: Ledger, puzzle: M.Puzzle, candidate: dict | None = None) -> dict:
+    """Overrides of the design under test: ledger replay, then the puzzle's base, then the candidate."""
+    ov = merge(ledger.overrides(puzzle.page), copy.deepcopy(puzzle.base))
+    return merge(ov, candidate_overrides(puzzle, candidate or {}))
+
+
+def _check_gradeable(puzzle: M.Puzzle) -> None:
+    ph = [p for p in puzzle.placeholders() if not p.startswith("test.")]
+    if ph:
+        raise JudgeError(f"{puzzle.id} cannot be graded yet: {', '.join(ph)} still PLACEHOLDER (set by solve/freeze)")
+
+
+def judge(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: dict | None = None,
+          answers: dict | None = None, prediction=None, hints_used: int = 0, extra_steps: tuple = ()) -> dict:
+    """Verdict for ``puzzle_id``. ``answers`` maps answer ids to the player's numbers (an interval is [lo, hi]);
+    ``prediction`` is the player's committed prediction; ``extra_steps`` are steps a change request added."""
+    puzzle = campaign.puzzles.get(puzzle_id)
+    if puzzle is None:
+        raise JudgeError(f"unknown puzzle {puzzle_id!r}")
+    _check_gradeable(puzzle)
+    candidate = dict(candidate or {})
+    answers = dict(answers or {})
+    probs = candidate_problems(puzzle, candidate) + [f"{k} is a placeholder" for k, v in candidate.items() if M.is_placeholder(v)]
+    if probs:
+        raise JudgeError("; ".join(probs))
+    if not isinstance(hints_used, int) or hints_used < 0:
+        raise JudgeError("hints_used must be a non-negative integer")
+    _check_prediction(puzzle, prediction)
+
+    overrides = puzzle_config(campaign, ledger, puzzle, candidate)
+    try:
+        cfg = page_config(puzzle.page, overrides)
+    except (ValueError, TypeError, KeyError) as e:
+        raise JudgeError(f"the design is not a valid {puzzle.page} configuration: {e}") from None
+
+    steps = tuple(puzzle.steps) + tuple(extra_steps)
+    need_steps = bool(puzzle.requirement) or any(M.METRICS[a.metric]["scope"] != "pure" for a in puzzle.answer)
+    step_results: dict[str, dict] = {}
+    if need_steps:
+        for s in steps:
+            step_results[s.label] = evaluate_step(puzzle.page, page_config(puzzle.page, merge(overrides, s.overrides)))
+
+    # requirements and the validity gate
+    req_out, gate, margin = [], [], None
+    for r in puzzle.requirement:
+        labels = r.steps or tuple(s.label for s in steps)
+        for label in labels:
+            st = step_results[label]
+            for n in st["envelope_notices"]:
+                gate.append(dict(step=label, keys=n["keys"], reason=n["reason"]))
+            value = _metric(r.metric, r.args, st)
+            iv = _interval(r.metric, value, st)
+            ok = iv is not None and _holds(r.op, iv, r.value)
+            ratio = _ratio(r.op, iv, r.value) if iv is not None else 0.0
+            margin = ratio if margin is None else min(margin, ratio)
+            req_out.append(dict(metric=r.metric, op=r.op, required=r.value, step=label, value=value, passed=bool(ok),
+                                ratio=ratio))
+
+    # slate answers
+    ans_out, ref = [], {}
+    for a in puzzle.answer:
+        ref[a.id] = _answer_reference(a, step_results)
+    for a in puzzle.answer:
+        given = answers.get(a.id)
+        ok, err = _answer_ok(a, given, ref[a.id])
+        ans_out.append(dict(id=a.id, metric=a.metric, given=given, passed=ok,
+                            off=None if ok or err is None else ("high" if err > 0 else "low"),
+                            tolerance={k: v for k, v in (("rel", a.tolerance.rel), ("abs", a.tolerance.abs)) if v is not None}))
+    all_answers_ok = all(a["passed"] for a in ans_out)
+    for a, out in zip(puzzle.answer, ans_out):
+        # the engine's number and working are revealed once every answer is within tolerance; until then the slate
+        # says only which way an answer is off, so a retry is still an estimate
+        out["reference"] = ref[a.id] if all_answers_ok else None
+        out["working"] = _working(a, ref[a.id]) if all_answers_ok else None
+    unknown = set(answers) - {a.id for a in puzzle.answer}
+    if unknown:
+        raise JudgeError(f"unknown answer ids: {sorted(unknown)}")
+
+    passed = all(r["passed"] for r in req_out) and all_answers_ok and not gate
+    correct_choice = resolve_prediction(puzzle, ref)
+    pred_correct = None if correct_choice is None or prediction is None else prediction == correct_choice
+    stars = dict(margin=margin_stars(puzzle.stars.margin, margin) if passed else 0,
+                 insight=insight_stars(pred_correct, hints_used) if passed else 0)
+    mis = [dict(id=m.id, text=m.text.text) for m in puzzle.debrief.misconceptions
+           if pred_correct is False and (m.when is None or m.when == prediction)]
+    cfg_hash = stable_hash(cfg.to_dict())
+    return dict(
+        puzzle=puzzle.id, page=puzzle.page, passed=bool(passed), margin=margin, stars=stars, requirements=req_out,
+        answers=ans_out, validity_gate=gate, imposed=[],
+        prediction=dict(kind=puzzle.predict.kind, value=prediction, correct=pred_correct, answer=correct_choice),
+        debrief=dict(misconceptions=mis, explain=list(puzzle.debrief.explain)),
+        steps={k: {m: v for m, v in st.items() if m not in ("snr", "ranges_km", "envelope_notices")} for k, st in step_results.items()},
+        entry=dict(puzzle=puzzle.id, design=candidate, prediction=dict(kind=puzzle.predict.kind, value=prediction, correct=pred_correct),
+                   result=dict(passed=bool(passed), margin=margin, stars=stars), hints_used=hints_used),
+        provenance=dict(model_version=__version__, content_hash=campaign.content_hash, config_hash=cfg_hash))
+
+
+def _check_prediction(puzzle: M.Puzzle, prediction) -> None:
+    if prediction is None:
+        raise JudgeError("a prediction is required before the design is judged (predict before you see)")
+    p = puzzle.predict
+    if p.choices is not None and prediction not in p.choices:
+        raise JudgeError(f"prediction {prediction!r} is not one of {list(p.choices)}")
+    if p.kind == "number" and (isinstance(prediction, bool) or not isinstance(prediction, (int, float)) or not math.isfinite(prediction)):
+        raise JudgeError("a number prediction must be a finite number")
+
+
+def _answer_reference(a: M.AnswerItem, steps: dict):
+    if a.metric == "band_emission_fraction":
+        return band_emission_fraction(a.args["lambda_min_um"], a.args["lambda_max_um"], a.args["temperature_k"])
+    if a.metric == "range_pd90_ratio":
+        num, den = steps[a.args["num"]]["range_pd90_km"], steps[a.args["den"]]["range_pd90_km"]
+        if num["status"] != "within" or den["status"] != "within":
+            raise JudgeError(f"{a.id}: both steps need a Pd 0.9 crossing inside the sweep (content bug)")
+        return num["value_km"] / den["value_km"]
+    raise JudgeError(f"{a.id}: the {a.metric} answer is not implemented yet")
+
+
+def _answer_ok(a: M.AnswerItem, given, ref: float) -> tuple[bool, float | None]:
+    if given is None:
+        return False, None
+    if a.kind != "number" or isinstance(given, bool) or not isinstance(given, (int, float)) or not math.isfinite(given):
+        raise JudgeError(f"answer {a.id} must be a finite number")
+    err = float(given) - ref
+    tol = 0.0
+    if a.tolerance.rel is not None:
+        tol = max(tol, a.tolerance.rel * abs(ref))
+    if a.tolerance.abs is not None:
+        tol = max(tol, a.tolerance.abs)
+    return bool(abs(err) <= tol), err
+
+
+def _working(a: M.AnswerItem, ref: float) -> dict:
+    if a.metric == "band_emission_fraction":
+        lo, hi, T = a.args["lambda_min_um"], a.args["lambda_max_um"], a.args["temperature_k"]
+        return dict(
+            equation=r"f = \frac{\int_{\nu_1}^{\nu_2} B_\nu(T)\,d\nu}{\sigma T^4/\pi}",
+            steps=[f"Band {lo:g}–{hi:g} µm is {1e4 / hi:.1f}–{1e4 / lo:.1f} cm⁻¹.",
+                   f"Planck radiance B_ν(T) at T = {T:g} K integrated over that band (radiometry.planck_nu, Simpson's rule).",
+                   f"Total radiance of a blackbody: σT⁴/π = {SIGMA * T ** 4 / math.pi:.2f} W m⁻² sr⁻¹ (Stefan–Boltzmann).",
+                   f"Wien peak: 2897.8 µm·K / {T:g} K = {2897.77 / T:.2f} µm.",
+                   f"Share in band: {ref * 100:.2f} %."],
+            functions=["irsense.radiometry.planck_nu", "irsense.wyrmsight.judge.band_emission_fraction"])
+    return {}
+
+
+# ----------------------------------------------------------------------------- debrief attribution (after the verdict)
+def attribution(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, candidate: dict | None = None) -> dict:
+    """What moved the range from the current locked design to the candidate, by stage, at the puzzle's first step.
+
+    IRST page: :func:`irsense.irst_attribution.attribute`; imager page: :func:`irsense.attribution.attribute`.
+    """
+    puzzle = campaign.puzzles[puzzle_id]
+    if not puzzle.steps:
+        return dict(separable=False, reason="this puzzle has no engine step", stages=[])
+    step = puzzle.steps[0].overrides
+    old = page_config(puzzle.page, merge(puzzle_config(campaign, ledger, puzzle), step))
+    new = page_config(puzzle.page, merge(puzzle_config(campaign, ledger, puzzle, candidate), step))
+    if puzzle.page == "irst":
+        from ..irst_attribution import attribute
+    else:
+        from ..attribution import attribute
+    return attribute(old, new)

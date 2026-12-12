@@ -21,6 +21,7 @@ Endpoints (all JSON unless noted)::
     DELETE /api/sweep/{job_id}          cancel a running sweep
     GET|POST /api/export/{csv|yaml}     config in (query parameter ``config`` as JSON, or JSON body) -> file
     POST /api/import/yaml               YAML config text -> {config, dropped}; validated, scenarios dropped
+    /api/wyrmsight/*                    the Wyrmsight game (wyrmsight_api.py)
 
 Every request is validated by :meth:`irsense.config.Config.validate`, the same validation the CLI
 uses, plus API limits (no server-side file paths, capped range points and sweep sizes).
@@ -614,6 +615,10 @@ def create_app(static_dir: str | Path | None = None) -> FastAPI:
         return dict(config=d, dropped=dropped)
 
     # ------------------------------------------------------------------ frontend
+    # the Wyrmsight game: same body limit and error format, grading through the IRST compute slots
+    from .wyrmsight_api import make_router
+    app.include_router(make_router(_json_body, irst_compute, ApiError))
+
     static = Path(static_dir) if static_dir else _asset_dir(Path(__file__).resolve().parents[2] / "web" / "dist", "dist")
     if (static / "index.html").exists():
         from fastapi.staticfiles import StaticFiles

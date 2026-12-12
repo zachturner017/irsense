@@ -23,6 +23,8 @@ puzzles:
       kind: choice
       prompt: Which glow holds more of the drake's heat-light?
       choices: [Middle Glow 3–5 µm, Far Glow 8–12 µm]
+      resolve:          # the engine decides: the choice whose answer is larger is correct
+        largest_answer: {"Middle Glow 3–5 µm": mwir-share, "Far Glow 8–12 µm": lwir-share}
     answer:
       - id: mwir-share
         kind: number
@@ -36,6 +38,14 @@ puzzles:
         args: {lambda_min_um: 8.0, lambda_max_um: 12.0, temperature_k: 305.0}
         prompt: Share of a 305 K blackbody's emission between 8 and 12 µm
         tolerance: {rel: 0.25}
+    debrief:
+      misconceptions:
+        # claim checked in tests/wyrmsight/test_judge.py (test_ch1_p1_claims): the 8-12 um share is the larger
+        - id: hot-means-short
+          when: Middle Glow 3–5 µm
+          text: >
+            The Middle Glow is where hot things shine, like a forge or a flame. A drake at 305 K is only warm: its
+            emission peaks near 9.5 µm, in the Far Glow, and the 3–5 µm band catches only the short-wave tail of the curve.
     hints:
       - The emission curve of a warm body peaks where Wien's law puts it.
       - Look at the spectrum plot.

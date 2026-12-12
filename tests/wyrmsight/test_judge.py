@@ -1,0 +1,182 @@
+"""Judge: determinism, answers against the engine's numbers, requirement bounds, the validity gate, refusals."""
+import dataclasses
+import math
+
+import numpy as np
+import pytest
+from scipy.integrate import quad
+
+from irsense.radiometry import SIGMA, planck_nu
+from irsense.wyrmsight import judge as J
+from irsense.wyrmsight import model as M
+from irsense.wyrmsight.ledger import Ledger
+from irsense.wyrmsight.loader import load_campaign
+
+P11 = "ch1-p1-heat-seen"
+MW, LW = "Middle Glow 3–5 µm", "Far Glow 8–12 µm"
+
+
+@pytest.fixture(scope="module")
+def camp():
+    return load_campaign()
+
+
+def ref(lo, hi, T=305.0):
+    return J.band_emission_fraction(lo, hi, T)
+
+
+# ----------------------------------------------------------------------------- the engine number for 1.1
+def test_band_fraction_matches_adaptive_quadrature():
+    for lo, hi, T in ((3.0, 5.0, 305.0), (8.0, 12.0, 305.0), (3.4, 5.0, 900.0), (1.0, 2.5, 1200.0)):
+        q = quad(lambda n: float(planck_nu(np.array([n]), T)[0]), 1e4 / hi, 1e4 / lo, limit=400, epsabs=0, epsrel=1e-12)[0]
+        assert ref(lo, hi, T) == pytest.approx(q / (SIGMA * T ** 4 / math.pi), rel=1e-6)
+
+
+def test_band_fraction_limits():
+    assert ref(0.5, 2000.0) == pytest.approx(1.0, abs=2e-4)                 # the whole curve is σT⁴/π
+    assert ref(3.0, 4.0) + ref(4.0, 5.0) == pytest.approx(ref(3.0, 5.0), rel=1e-6)   # additive in the band
+    assert ref(8.0, 12.0, 400.0) != ref(8.0, 12.0, 305.0)
+
+
+def test_ch1_p1_claims(camp):
+    """The story's claims for 1.1, checked like guided-scenario claims: the 8–12 µm share is the larger one, and a
+    305 K body peaks near 9.5 µm (the misconception text and the brief say so)."""
+    mw, lw = ref(3.0, 5.0), ref(8.0, 12.0)
+    assert lw > mw
+    assert 9.0 < 2897.77 / 305.0 < 10.0
+    lam = np.linspace(2.0, 30.0, 28001)
+    B_lam = planck_nu(1e4 / lam, 305.0) * 1e4 / lam ** 2                     # per µm
+    assert 9.4 < lam[np.argmax(B_lam)] < 9.6
+    p = camp.puzzles[P11]
+    assert p.predict.resolve == {"kind": "largest_answer", "map": {MW: "mwir-share", LW: "lwir-share"}}
+    assert [m.when for m in p.debrief.misconceptions] == [MW]
+
+
+# ----------------------------------------------------------------------------- 1.1 verdicts
+def j11(camp, mw, lw, prediction=LW, hints=0):
+    return J.judge(camp, Ledger(), P11, answers={"mwir-share": mw, "lwir-share": lw}, prediction=prediction, hints_used=hints)
+
+
+def test_good_estimate_passes_and_reveals_the_working(camp):
+    v = j11(camp, 0.015, 0.25)
+    assert v["passed"] and v["validity_gate"] == [] and v["requirements"] == []
+    assert [a["reference"] for a in v["answers"]] == [ref(3, 5), ref(8, 12)]
+    assert all(a["working"]["steps"] for a in v["answers"])
+    assert v["prediction"] == {"kind": "choice", "value": LW, "correct": True, "answer": LW}
+    assert v["stars"] == {"margin": 0, "insight": 3} and v["debrief"]["misconceptions"] == []
+    assert v["entry"]["design"] == {} and v["entry"]["result"]["passed"]
+
+
+def test_tolerance_edges(camp):
+    mw, lw = ref(3, 5), ref(8, 12)
+    assert j11(camp, mw * 1.249, lw * 0.751)["passed"]
+    v = j11(camp, mw * 1.26, lw)
+    assert not v["passed"] and v["answers"][0]["off"] == "high" and v["answers"][1]["passed"]
+    assert j11(camp, mw, lw * 0.74)["answers"][1]["off"] == "low"
+
+
+def test_failed_estimate_hides_the_engine_number(camp):
+    v = j11(camp, 0.30, 0.02, prediction=MW)
+    assert not v["passed"]
+    assert all(a["reference"] is None and a["working"] is None for a in v["answers"])
+    assert [a["off"] for a in v["answers"]] == ["high", "low"]
+    assert v["stars"] == {"margin": 0, "insight": 0}
+
+
+def test_wrong_prediction_gets_the_misconception(camp):
+    v = j11(camp, 0.015, 0.25, prediction=MW, hints=2)
+    assert v["passed"] and v["prediction"]["correct"] is False and v["prediction"]["answer"] == LW
+    assert [m["id"] for m in v["debrief"]["misconceptions"]] == ["hot-means-short"]
+    assert v["stars"]["insight"] == 1
+
+
+def test_missing_answer_fails(camp):
+    v = J.judge(camp, Ledger(), P11, answers={"mwir-share": 0.015}, prediction=LW)
+    assert not v["passed"] and v["answers"][1]["given"] is None
+
+
+def test_verdicts_are_deterministic(camp):
+    assert j11(camp, 0.015, 0.25) == j11(camp, 0.015, 0.25)
+    assert j11(camp, 0.015, 0.25)["provenance"]["config_hash"] == j11(camp, 0.02, 0.3)["provenance"]["config_hash"]
+
+
+@pytest.mark.parametrize("kw,msg", [
+    (dict(prediction=None), "prediction is required"),
+    (dict(prediction="Near Glow"), "not one of"),
+    (dict(candidate={"band": "LWIR"}), "not unlocked"),
+    (dict(answers={"mwir-share": "lots"}), "finite number"),
+    (dict(answers={"mwir-share": float("nan")}), "finite number"),
+    (dict(answers={"swir-share": 0.1}), "unknown answer ids"),
+    (dict(hints_used=-1), "hints_used"),
+])
+def test_refusals(camp, kw, msg):
+    args = dict(answers={"mwir-share": 0.015, "lwir-share": 0.25}, prediction=LW)
+    args.update(kw)
+    with pytest.raises(J.JudgeError, match=msg):
+        J.judge(camp, Ledger(), P11, **args)
+
+
+def test_placeholders_are_never_graded(camp):
+    with pytest.raises(J.JudgeError, match="still PLACEHOLDER"):
+        J.judge(camp, Ledger(), "ch1-p2-brightest", candidate={"band": "LWIR"}, prediction="LWIR")
+    with pytest.raises(J.JudgeError, match="unknown puzzle"):
+        J.judge(camp, Ledger(), "ch9", prediction="x")
+
+
+# ----------------------------------------------------------------------------- requirement bounds
+@pytest.mark.parametrize("status,value,op,req,holds", [
+    ("within", 30.0, ">=", 25.0, True), ("within", 20.0, ">=", 25.0, False),
+    ("beyond", 30.0, ">=", 25.0, True),       # a lower bound proves ">="
+    ("beyond", 20.0, ">=", 25.0, False),      # ... but cannot prove more than it says
+    ("beyond", 20.0, "<=", 25.0, False),      # and never proves "<="
+    ("never", None, ">=", 5.0, False),        # never fails a reach requirement
+    ("never", None, "<=", 25.0, True),        # Pd < 0.9 already at 10 km: the range is below 10 km
+])
+def test_range_status_bounds(status, value, op, req, holds):
+    step = {"ranges_km": [10.0, 200.0]}
+    iv = J._interval("range_pd90_km", dict(status=status, value_km=value), step)
+    assert J._holds(op, iv, req) is holds
+
+
+def test_margin_ratio_and_stars():
+    assert J._ratio(">=", (30.0, 30.0), 25.0) == pytest.approx(1.2)
+    assert J._ratio("<=", (20.0, 20.0), 25.0) == pytest.approx(1.25)
+    assert J.margin_stars((1.1, 1.3, 1.6), 1.2) == 1 and J.margin_stars((1.1, 1.3, 1.6), 1.7) == 3
+    assert J.margin_stars(None, 2.0) == 0 and J.insight_stars(None, 0) == 2
+
+
+def _with_numbers(camp, pid, value, **steps_ov):
+    """A copy of the campaign whose puzzle has a test requirement value (not content: content values come from freeze)."""
+    p = camp.puzzles[pid]
+    reqs = tuple(dataclasses.replace(r, value=value) for r in p.requirement)
+    p2 = dataclasses.replace(p, requirement=reqs, stars=M.Stars(margin=(1.1, 1.3, 1.6)), **steps_ov)
+    return dataclasses.replace(camp, puzzles={**camp.puzzles, pid: p2})
+
+
+def test_requirement_verdict_and_validity_gate(camp):
+    """Engine-backed requirement on an IRST step. The default IRST geometry (sensor and source at 8 km, sweep to
+    200 km) is outside the validated envelope (level path; longest validated path 194.8 km), so the gate fails it
+    even when the range is met (PLAN.md W22); a geometry inside the envelope passes."""
+    c = _with_numbers(camp, "ch1-p2-brightest", 1.0)
+    v = J.judge(c, Ledger(), "ch1-p2-brightest", candidate={"band": "MWIR"}, prediction="MWIR")
+    assert all(r["passed"] for r in v["requirements"]) and v["validity_gate"] and not v["passed"]
+    inside = M.Step(label="inside", uses=(), overrides={"site": {"local_hour": 12.0},
+                    "geometry": {"sensor_altitude_m": 9000.0, "source_altitude_m": 3000.0, "range_stop_km": 150.0}})
+    c = _with_numbers(camp, "ch1-p2-brightest", 1.0, steps=(inside,))
+    v = J.judge(c, Ledger(), "ch1-p2-brightest", candidate={"band": "MWIR"}, prediction="MWIR")
+    assert v["validity_gate"] == [], v["validity_gate"]
+    r = v["requirements"][0]
+    assert v["passed"] and r["passed"] and v["margin"] == pytest.approx(r["ratio"])
+    rng = v["steps"]["inside"]["range_pd90_km"]
+    assert r["ratio"] == pytest.approx(rng["value_km"] / 1.0)
+    assert v["stars"]["margin"] == 3
+    v2 = J.judge(c, Ledger(), "ch1-p2-brightest", candidate={"band": "MWIR"}, prediction="MWIR")
+    assert v2 == v                                                     # deterministic with the engine in the loop
+    high = _with_numbers(camp, "ch1-p2-brightest", 1e4, steps=(inside,))
+    assert not J.judge(high, Ledger(), "ch1-p2-brightest", candidate={"band": "MWIR"}, prediction="MWIR")["passed"]
+
+
+def test_debrief_attribution_runs(camp):
+    a = J.attribution(camp, Ledger(), "ch2-p3-climb", {"geometry.sensor_altitude_m": 4000.0})
+    assert a["separable"] and any(s["changed"] for s in a["stages"])
+    assert J.attribution(camp, Ledger(), P11)["separable"] is False

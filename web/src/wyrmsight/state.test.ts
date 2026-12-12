@@ -1,0 +1,79 @@
+// Run: node --experimental-strip-types src/wyrmsight/state.test.ts   (no test framework needed)
+import assert from "node:assert/strict";
+import { initial, percentToFraction, reduce, type Event, type LoopState } from "./state.ts";
+import { calc } from "./calc.ts";
+
+const run = (s: LoopState, ...es: Event[]) => es.reduce(reduce, s);
+let n = 0;
+function t(name: string, f: () => void) {
+  f();
+  n++;
+  console.log(`ok ${n} ${name}`);
+}
+
+t("predict is mandatory before design", () => {
+  let s = run(initial("p"), { type: "toPredict" }, { type: "commitPrediction" });
+  assert.equal(s.phase, "predict");
+  s = run(s, { type: "predict", value: "LWIR" }, { type: "commitPrediction" });
+  assert.equal(s.phase, "design");
+});
+
+t("prediction frozen once design starts", () => {
+  const s = run(initial("p"), { type: "toPredict" }, { type: "predict", value: "A" }, { type: "commitPrediction" }, { type: "predict", value: "B" });
+  assert.equal(s.prediction, "A");
+});
+
+t("fail returns to design with the slate kept; pass can lock", () => {
+  let s = run(initial("p"), { type: "toPredict" }, { type: "predict", value: "A" }, { type: "commitPrediction" },
+    { type: "answer", id: "x", text: "5" }, { type: "testfire" }, { type: "verdict", verdict: { passed: false } });
+  assert.equal(s.phase, "debrief");
+  assert.equal(run(s, { type: "lock" }).phase, "debrief");          // a failed design cannot be locked
+  s = run(s, { type: "revise" });
+  assert.equal(s.phase, "design");
+  assert.equal(s.answers.x, "5");
+  s = run(s, { type: "testfire" }, { type: "verdict", verdict: { passed: true } }, { type: "revise" });
+  assert.equal(s.phase, "debrief");                                   // a pass is not revised
+  s = run(s, { type: "lock" }, { type: "locked" });
+  assert.equal(s.phase, "done");
+});
+
+t("errors return to the phase that made the call", () => {
+  let s = run(initial("p"), { type: "toPredict" }, { type: "predict", value: "A" }, { type: "commitPrediction" }, { type: "testfire" },
+    { type: "error", message: "boom" });
+  assert.equal(s.phase, "design");
+  assert.equal(s.error, "boom");
+  s = run(s, { type: "testfire" }, { type: "verdict", verdict: { passed: true } }, { type: "lock" }, { type: "error", message: "x" });
+  assert.equal(s.phase, "debrief");
+});
+
+t("hints count up to the number of tiers", () => {
+  const s = run(initial("p"), { type: "toPredict" }, { type: "predict", value: "A" }, { type: "commitPrediction" },
+    { type: "hint", max: 3 }, { type: "hint", max: 3 }, { type: "hint", max: 3 }, { type: "hint", max: 3 });
+  assert.equal(s.hintsShown, 3);
+  assert.equal(run(initial("p"), { type: "hint", max: 3 }).hintsShown, 0);   // not before design
+});
+
+t("events out of order are ignored", () => {
+  const s0 = initial("p");
+  for (const e of [{ type: "testfire" }, { type: "lock" }, { type: "locked" }, { type: "revise" }, { type: "answer", id: "a", text: "1" }] as Event[])
+    assert.deepEqual(reduce(s0, e), s0);
+});
+
+t("percent parsing", () => {
+  assert.equal(percentToFraction("1.5"), 0.015);
+  assert.equal(percentToFraction(" 26,7 "), 0.267);
+  assert.equal(percentToFraction("2e1"), 0.2);
+  for (const bad of ["", "abc", "1.2.3", "5%", "Infinity"]) assert.equal(percentToFraction(bad), null);
+});
+
+t("slate calculator", () => {
+  assert.equal(calc("1 + 2*3"), 7);
+  assert.equal(calc("2^3^2"), 512);
+  assert.equal(calc("-(2+3)*2"), -10);
+  assert.ok(Math.abs(calc("2897.8/305") - 9.5009) < 1e-3);
+  assert.ok(Math.abs(calc("sigma*305^4/pi") - 156.19) < 0.01);
+  assert.equal(calc("sqrt(16)+ln(e)"), 5);
+  for (const bad of ["", "1+", "foo", "2*(3", "1 2", "alert(1)"]) assert.throws(() => calc(bad));
+});
+
+console.log(`${n} tests passed`);

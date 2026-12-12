@@ -1,0 +1,34 @@
+/* Wyrmsight view: the app's own palette and system fonts. */
+.ws { min-height: 100%; display: flex; flex-direction: column; }
+.ws-top { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--surface-1); border-bottom: 1px solid var(--border); }
+.ws-top h1 { font-size: 16px; margin: 0 8px 0 0; }
+.ws-pos { color: var(--text-secondary); }
+.ws-grow { flex: 1; }
+.ws-main { display: grid; grid-template-columns: minmax(0, 760px) 280px; gap: 16px; padding: 16px; justify-content: center; align-items: start; }
+.ws-card, .ws-ledger { background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+.ws-card h2 { margin: 0 0 4px; font-size: 18px; }
+.ws-mentor { margin: 0 0 8px; color: var(--text-secondary); }
+.ws-brief { font-size: 14px; line-height: 1.5; }
+.ws-predict, .ws-slate, .ws-debrief, .ws-lock { margin: 14px 0 0; border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; }
+.ws-predict legend { font-weight: 600; padding: 0 4px; }
+.ws-choice { display: block; margin: 4px 0; }
+.ws-slate h3, .ws-debrief h3, .ws-ledger h3 { margin: 0 0 8px; font-size: 14px; }
+.ws-answer { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 6px 0; }
+.ws-input input { width: 90px; }
+.ws-calc { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+.ws-calc input { flex: 1; }
+.ws-calc output { min-width: 110px; font-variant-numeric: tabular-nums; }
+.ws-note { color: var(--text-secondary); font-size: 12px; }
+.ws-hint { margin: 4px 0; padding: 4px 8px; border-left: 3px solid var(--accent); }
+.ws-hints { margin: 8px 0; }
+button.primary { background: var(--accent-fill); color: #fff; border-color: var(--accent); margin-top: 8px; }
+.ws-debrief.pass { border-left: 4px solid var(--series-6); }
+.ws-debrief.fail { border-left: 4px solid var(--error); }
+.ws-misconception { padding: 6px 8px; background: var(--page); border-radius: 4px; }
+.ws-physics summary { cursor: pointer; font-weight: 600; }
+.ws-tex { overflow-x: auto; }
+.ws-lock label { display: flex; flex-direction: column; gap: 4px; }
+.ws-lock input { width: 100%; }
+.ws-ledger ol { padding-left: 18px; margin: 0; }
+.ws-ledger li { margin-bottom: 6px; }
+@media (max-width: 1100px) { .ws-main { grid-template-columns: 1fr; } }

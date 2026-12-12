@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { downloadExport, fetchExplain, fetchGuided, fetchPresets, fetchSchema, importYaml, Stream } from "./api";
 import type { BandPreset, Cfg, DetailReq, Ensemble, ExplainData, GuidedScenario, HeadlineSpread, Json, Notice, Payload, Preset, Schema } from "./api";
 import { Controls } from "./Controls";
@@ -50,8 +50,13 @@ function useThemeKey(): string {
   return dark ? "dark" : "light";
 }
 
+// The Wyrmsight game is its own chunk, loaded only on /?view=wyrmsight.
+const WyrmsightApp = lazy(() => import("./wyrmsight/WyrmsightApp").then((m) => ({ default: m.WyrmsightApp })));
+
 export function App() {
-  if (new URLSearchParams(location.search).get("view") === "irst") return <IrstApp />;
+  const view = new URLSearchParams(location.search).get("view");
+  if (view === "irst") return <IrstApp />;
+  if (view === "wyrmsight") return <Suspense fallback={<p role="status">Loading…</p>}><WyrmsightApp /></Suspense>;
   return <ImagerApp />;
 }
 

@@ -448,8 +448,8 @@ def _read_args(ctx, metric, raw, path, step_labels) -> dict:
     return dict(args)
 
 
-def _read_prediction(ctx, raw, path) -> M.Prediction:
-    if _mapping(ctx, raw, path, {"kind", "prompt"}, {"choices", "unit"}) is None:
+def _read_prediction(ctx, raw, path, answer_ids=()) -> M.Prediction:
+    if _mapping(ctx, raw, path, {"kind", "prompt"}, {"choices", "unit", "resolve"}) is None:
         return M.Prediction("choice", M.Text(""))
     kind = raw.get("kind")
     if kind not in M.PREDICTION_KINDS:
@@ -462,8 +462,22 @@ def _read_prediction(ctx, raw, path) -> M.Prediction:
         choices = None
     if kind == "number" and choices is not None:
         ctx.error(path + ("choices",), "a number prediction takes no choices")
+    resolve = None
+    rv = raw.get("resolve")
+    if rv is not None:
+        rp = path + ("resolve",)
+        if not isinstance(rv, dict) or len(rv) != 1 or next(iter(rv)) not in M.RESOLVE_KINDS:
+            ctx.error(rp, f"resolve takes one of {M.RESOLVE_KINDS}")
+        else:
+            rkind, mp = next(iter(rv.items()))
+            if not isinstance(mp, dict) or set(mp) != set(choices or ()):
+                ctx.error(rp + (rkind,), "map every prediction choice to an answer id")
+            elif not set(mp.values()) <= set(answer_ids):
+                ctx.error(rp + (rkind,), f"answer ids must be among {sorted(answer_ids)}")
+            else:
+                resolve = dict(kind=rkind, map=dict(mp))
     return M.Prediction(kind=kind, prompt=_text(ctx, raw.get("prompt"), path + ("prompt",)),
-                        choices=tuple(choices) if choices else None, unit=raw.get("unit"))
+                        choices=tuple(choices) if choices else None, unit=raw.get("unit"), resolve=resolve)
 
 
 def _read_puzzle(ctx, lib, raw, path, chapter_no, mentors) -> M.Puzzle | None:
@@ -576,7 +590,7 @@ def _read_puzzle(ctx, lib, raw, path, chapter_no, mentors) -> M.Puzzle | None:
 
     db = raw.get("debrief") or {}
     dp = path + ("debrief",)
-    predict = _read_prediction(ctx, raw.get("predict"), path + ("predict",))
+    predict = _read_prediction(ctx, raw.get("predict"), path + ("predict",), answer_ids=aids)
     debrief = M.Debrief()
     if _mapping(ctx, db, dp, set(), {"explain", "misconceptions"}) is not None:
         explain = _str_list(ctx, db, "explain", dp)

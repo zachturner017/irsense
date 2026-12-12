@@ -1,0 +1,147 @@
+"""Wyrmsight API under /api/wyrmsight (technical doc, "API endpoints").
+
+The server keeps nothing about the player: every call that needs the design carries the save game, and the browser owns
+it. Grading runs through the IRST page's compute slots (two at a time, then a short queue, then 429).
+
+    GET  /api/wyrmsight/campaign        chapters and puzzle summaries, mentors, lexicon, content hash, a new save
+    GET  /api/wyrmsight/puzzle/{id}     brief, prediction form, slate answers, unlocked controls, hint tiers
+    POST /api/wyrmsight/judge           {save, puzzle, candidate?, answers?, prediction, hints_used?} -> verdict
+    POST /api/wyrmsight/lock            same body plus rationale -> {save, verdict, requests}; refused unless it passes
+
+``lock`` grades the design again rather than trusting a verdict sent by the browser, so a save only ever holds passed
+decisions. Change requests (``requests``) arrive with task 6; the list is empty until then.
+"""
+from __future__ import annotations
+
+from functools import lru_cache
+from typing import Any, Awaitable, Callable
+
+from fastapi import APIRouter, HTTPException, Request
+
+from irsense.wyrmsight import judge as J
+from irsense.wyrmsight import ledger as L
+from irsense.wyrmsight import model as M
+from irsense.wyrmsight.loader import load_campaign, page_controls
+
+MAX_RATIONALE = 500
+
+
+@lru_cache(maxsize=1)
+def campaign() -> M.Campaign:
+    return load_campaign()
+
+
+def _text(t: M.Text | None) -> str | None:
+    return None if t is None else t.text
+
+
+def puzzle_summary(p: M.Puzzle) -> dict:
+    return dict(id=p.id, chapter=p.chapter, title=p.title, type=p.type, page=p.page, mentor=p.mentor,
+                gradeable=not [x for x in p.placeholders() if not x.startswith("test.")])
+
+
+def puzzle_public(p: M.Puzzle) -> dict:
+    """What the player may see before judging (no misconception text, no prediction resolution, no fairness designs)."""
+    controls = page_controls(p.page)
+    unlocked = []
+    for u in p.unlocked:
+        e = dict(id=u.id, key=u.key, preset=u.preset, choices=list(u.choices) if u.choices else None, min=u.min, max=u.max)
+        if u.key:
+            e["control"] = controls[u.key]
+        unlocked.append(e)
+    return dict(**puzzle_summary(p), brief=_text(p.brief),
+                predict=dict(kind=p.predict.kind, prompt=_text(p.predict.prompt),
+                             choices=list(p.predict.choices) if p.predict.choices else None, unit=p.predict.unit),
+                answer=[dict(id=a.id, kind=a.kind, metric=a.metric, prompt=_text(a.prompt), unit=a.unit,
+                             tolerance={k: v for k, v in (("rel", a.tolerance.rel), ("abs", a.tolerance.abs))
+                                        if v is not None and not M.is_placeholder(v)}) for a in p.answer],
+                unlocked=unlocked, steps=[s.label for s in p.steps], hints=[_text(h) for h in p.hints],
+                locks=list(p.locks), placeholders=p.placeholders())
+
+
+def make_router(json_body: Callable[[Request], Awaitable[dict]], compute: Callable[..., Awaitable[Any]],
+                api_error: type[Exception]) -> APIRouter:
+    r = APIRouter(prefix="/api/wyrmsight")
+
+    def parse_save(raw) -> M.SaveGame:
+        try:
+            return L.save_from_dict(raw, campaign())
+        except L.LedgerError as e:
+            raise api_error(f"save: {e}") from None
+
+    def parse_common(body: dict) -> dict:
+        pid = body.get("puzzle")
+        if not isinstance(pid, str) or pid not in campaign().puzzles:
+            raise api_error(f"unknown puzzle {pid!r}")
+        for k in ("candidate", "answers"):
+            if body.get(k) is not None and not isinstance(body[k], dict):
+                raise api_error(f"{k} must be an object")
+        hints = body.get("hints_used", 0)
+        if isinstance(hints, bool) or not isinstance(hints, int):
+            raise api_error("hints_used must be an integer")
+        return dict(candidate=body.get("candidate") or {}, answers=body.get("answers") or {},
+                    prediction=body.get("prediction"), hints_used=hints)
+
+    async def run_judge(save: M.SaveGame, pid: str, kw: dict) -> dict:
+        try:
+            return await compute(J.judge, campaign(), L.Ledger(save.ledger), pid, **kw)
+        except J.JudgeError as e:
+            raise api_error(str(e)) from None
+
+    @r.get("/campaign")
+    def get_campaign():
+        c = campaign()
+        return dict(id=c.id, version=c.version, title=c.title, content_hash=c.content_hash,
+                    chapters=[dict(id=ch.id, number=ch.number, title=ch.title, beat=_text(ch.beat), proving=ch.proving,
+                                   puzzles=[puzzle_summary(c.puzzles[pid]) for pid in ch.puzzles]) for ch in c.chapters],
+                    mentors={m.id: dict(name=m.name, role=m.role) for m in c.mentors.values()},
+                    lexicon=[dict(term=e.term, real=e.real, key=e.key, preset=e.preset, output=e.output, page=e.page)
+                             for e in c.lexicon],
+                    new_save=L.save_to_dict(L.new_save(c)))
+
+    @r.get("/puzzle/{pid}")
+    def get_puzzle(pid: str):
+        p = campaign().puzzles.get(pid)
+        if p is None:
+            raise HTTPException(404, f"unknown puzzle {pid!r}")
+        return puzzle_public(p)
+
+    @r.post("/judge")
+    async def post_judge(request: Request):
+        body = await json_body(request)
+        save = parse_save(body.get("save"))
+        kw = parse_common(body)
+        return await run_judge(save, body["puzzle"], kw)
+
+    @r.post("/lock")
+    async def post_lock(request: Request):
+        body = await json_body(request)
+        save = parse_save(body.get("save"))
+        kw = parse_common(body)
+        rationale = body.get("rationale")
+        if not isinstance(rationale, str) or not rationale.strip():
+            raise api_error("a one-line rationale is required to lock a decision")
+        if len(rationale) > MAX_RATIONALE:
+            raise api_error(f"rationale over {MAX_RATIONALE} characters")
+        pid = body["puzzle"]
+        verdict = await run_judge(save, pid, kw)
+        if not verdict["passed"]:
+            raise api_error("only a design that passes can be locked")
+        c = campaign()
+        e = verdict["entry"]
+        try:
+            led = L.Ledger(save.ledger).lock(c.puzzles[pid], kw["candidate"], rationale=rationale.strip(),
+                                             prediction=e["prediction"], result=e["result"], hints_used=kw["hints_used"],
+                                             campaign=c)
+        except L.LedgerError as ex:
+            raise api_error(str(ex)) from None
+        order = c.puzzle_order()
+        i = order.index(pid)
+        nxt = order[i + 1] if i + 1 < len(order) else None
+        position = dict(chapter=c.puzzles[nxt].chapter if nxt else c.puzzles[pid].chapter, puzzle=nxt,
+                        state="brief" if nxt else "lock")
+        new = M.SaveGame(campaign=save.campaign, engine=save.engine, ledger=led.entries, player=save.player,
+                         position=position, pending_requests=save.pending_requests)
+        return dict(save=L.save_to_dict(new), verdict=verdict, requests=[])
+
+    return r

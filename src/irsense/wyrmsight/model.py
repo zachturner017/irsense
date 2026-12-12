@@ -16,6 +16,7 @@ PUZZLE_TYPES = ("choose", "window", "optimize", "diagnose", "estimate", "trade",
 # Types the game design lists but whose grading needs engine work that is not done yet (game doc, "New physics needed").
 UNSUPPORTED_TYPES = {"diagnose": "needs the limiting-factor verdict", "map": "needs the 2D design-space sweep"}
 PREDICTION_KINDS = ("choice", "direction", "number")
+RESOLVE_KINDS = ("largest_answer",)
 OPS = (">=", "<=", ">", "<")
 
 # Metric vocabulary (technical doc, "Judge and grading"). scope: "step" is computed for each step's result,
@@ -105,6 +106,7 @@ class Prediction:
     prompt: Text
     choices: tuple | None = None
     unit: str | None = None
+    resolve: dict | None = None      # how the engine decides the correct choice: {kind: largest_answer, map: {choice: answer id}}
 
 
 @dataclass(frozen=True)
