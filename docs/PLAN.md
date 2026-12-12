@@ -606,6 +606,22 @@ Added after Phase 5 at the user's request; not a phase of the original prompt. D
   and FOV wedge, plan view of the target at its aspect angle with a look-azimuth dial, and the field of view with
   the target silhouette and its size in pixels. Flat-earth drawing, at the selected detail range.
 
+## Generic UAV-class presets (2026-12-12)
+
+`configs/uav_class_{small,medium,large}.yaml`, each with nose-on, broadside and tail-on scenarios, so nine more
+entries in the preset menu. They are **generic classes, not any named aircraft**, and every file says so in its
+first line. Dimensions, skin heating, hot-patch size and temperature, and the sensors are my assumptions
+(listed in each file's header); none comes from a measurement or a datasheet.
+
+* small multirotor class: 0.45 x 0.45 x 0.15 m body, uncooled LWIR sensor at 600 m;
+* medium fixed-wing class: 3.0 x 0.6 x 0.5 m fuselage, 450 K exhaust patch, MWIR at 3000 m;
+* large fixed-wing class: 11 x 1.4 x 1.5 m fuselage, 600 K grey exhaust patch, MWIR at 4000 m.
+
+The sweeps stay inside the validated envelope (no validity notices; tested). Known limits: the box is the
+fuselage only (no wings or rotors, so silhouettes are too small, most of all from above), the target sits at ground
+level over the background (an aircraft against sky is not supported), exhaust is grey-body (no plume band emission),
+and the sensors were chosen so that Pd falls inside the sweep, not to represent a fielded system.
+
 ## Risks
 
 | Risk | Mitigation |

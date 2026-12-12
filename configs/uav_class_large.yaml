@@ -1,0 +1,32 @@
+# GENERIC large fixed-wing, turboprop/turbofan-class UAV target. ILLUSTRATIVE: not any specific aircraft.
+# Assumed (none of these is a measured value): a box 11 x 1.4 x 1.5 m for the fuselage only (wings are not
+# modelled); painted skin; 60 W/m2 internal heating; a 0.12 m2 grey-body exhaust patch at 600 K on the tail (real
+# exhaust plumes emit in bands, mainly CO2 near 4.3 um, which a grey patch does not capture). The target is
+# placed at ground level over the background: an aircraft against sky is not supported.
+name: Generic large fixed-wing UAV class, MWIR
+band: {name: MWIR, lambda_min_um: 3.4, lambda_max_um: 5.0}
+platform: {altitude_agl_m: 4000, mode: fixed_altitude, ranges: {start_km: 4.4, stop_km: 90, num: 24, log: true}}
+atmosphere: {model: midlatitude_summer, air_temp_c: 25, air_temp_swing_k: 12, rh_pct: 45, visibility_km: 23, wind_ms: 3}
+site: {lat_deg: 33.0, day_of_year: 180, local_hour: 14.0}
+scene:
+  background: grass
+  target:
+    material: vehicle_paint
+    length_m: 11.0
+    width_m: 1.4
+    height_m: 1.5
+    aspect_deg: 90
+    temperature_mode: thermal
+    skin_heat_capacity_j_m2k: 15000
+    internal_heat_w_m2: 60
+    hotspot_area_m2: 0.12
+    hotspot_temperature_k: 600
+    hotspot_emissivity: 0.9
+    hotspot_face: tail
+optics: {aperture_diameter_m: 0.04, focal_length_m: 0.25, transmission: 0.85, wfe_rms_waves_at_band_center: 0.07, jitter_urad_rms: 3}
+detector: {kind: photon, pitch_um: 15, qe_peak: 0.75, qe_cut_off_um: 5.3, integration_time_ms: auto, full_well_e: 1.0e7, read_noise_e: 40, dark_current_e_s: 2.0e4}
+processing: {frames_integrated: 1, pfa_per_pixel: 1.0e-6, task_v50: 3.0}
+scenarios:
+  - {name: nose-on, scene: {target: {aspect_deg: 0}}}
+  - {name: broadside, scene: {target: {aspect_deg: 90}}}
+  - {name: tail-on (exhaust patch visible), scene: {target: {aspect_deg: 180}}}
