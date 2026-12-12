@@ -12,11 +12,24 @@ def _modules(cfg):
 
 def test_envelope_read_from_data_files():
     env = validity.envelope()
-    v = np.load(DATA_DIR / "lowtran_validation.npz")
-    assert env["n_paths"] == v["itype"].size
-    assert env["altitude_km"] == (float(v["h1"].min()), float(v["h1"].max()))
+    v = np.load(DATA_DIR / "lblrtm_validation.npz")
+    assert env["reference"] == "LBLRTM" and env["n_paths"] == v["kind"].size
+    assert env["altitude_km"] == (float(min(v["h1"].min(), v["h2"][v["kind"] == "air"].min())),
+                                  float(max(v["h1"].max(), v["h2"][v["kind"] == "air"].max())))
     nu = np.load(DATA_DIR / "molecular_band_model.npz")["nu"]
     assert np.isclose(env["band_um"][0], 1e4 / nu.max())
+
+
+def test_envelope_without_the_lblrtm_file_is_the_lowtran7_one(monkeypatch):
+    monkeypatch.setattr(validity, "lblrtm_reference", lambda: None)
+    validity.envelope.cache_clear()
+    try:
+        env = validity.envelope()
+        v = np.load(DATA_DIR / "lowtran_validation.npz")
+        assert env["n_paths"] == v["itype"].size and env["altitude_km"] == (float(v["h1"].min()), float(v["h1"].max()))
+    finally:
+        monkeypatch.undo()
+        validity.envelope.cache_clear()
 
 
 def test_default_config_is_inside_the_envelope():
@@ -30,11 +43,20 @@ def test_altitude_outside_validation():
     assert any("platform.altitude_agl_m" in n["keys"] and n["level"] == "amber" for n in notes)
 
 
-def test_band_outside_fit():
-    lo = validity.envelope()["band_um"][0]
-    cfg = Config().with_overrides({"band": {"lambda_min_um": lo - 0.05}})
-    notes = [n for n in validity.check(cfg) if "MolecularBandModel" in n["module"]]
-    assert notes and notes[0]["keys"] == ["band.lambda_min_um"]
+def test_band_outside_fit(monkeypatch):
+    # The shipped model reaches below the control's own limit, so use the narrower Phase 0 fit.
+    from irsense import atmosphere as atm
+    monkeypatch.setattr(validity, "lblrtm_reference", lambda: None)
+    with atm.use_band_model(atm.LOWTRAN7_BAND_MODEL_FILE):
+        validity.envelope.cache_clear()
+        try:
+            lo = validity.envelope()["band_um"][0]
+            cfg = Config().with_overrides({"band": {"lambda_min_um": lo - 0.05}})
+            notes = [n for n in validity.check(cfg) if "MolecularBandModel" in n["module"]]
+            assert notes and notes[0]["keys"] == ["band.lambda_min_um"]
+        finally:
+            validity.envelope.cache_clear()
+    validity.envelope.cache_clear()
 
 
 def test_wfe_beyond_approximation():
@@ -96,7 +118,8 @@ def test_envelope_uses_lblrtm_bounds_when_the_file_exists(lbl, fake_ref):
 
 def test_range_beyond_the_longest_validated_path_is_flagged_only_against_lblrtm(lbl, fake_ref):
     cfg = Config().with_overrides({"platform": {"ranges": {"stop_km": 200.0}}})
-    assert not any("sweep goes to" in n["reason"] for n in validity.check(cfg))             # LOWTRAN7 case
+    lbl(None)                                                                                # LOWTRAN7 case
+    assert not any("sweep goes to" in n["reason"] for n in validity.check(cfg))
     lbl(fake_ref())
     notes = validity.check(cfg)
     assert any("sweep goes to" in n["reason"] and "150" in n["reason"] and "LBLRTM" in n["reason"]
@@ -117,6 +140,6 @@ def test_engine_grid_follows_the_band_models_fitted_range(monkeypatch):
     from irsense import atmosphere as atm
     from irsense import engine
     cfg = Config().with_overrides({"band": {"lambda_min_um": 2.0, "lambda_max_um": 2.4}})
-    assert engine.grid_bounds(cfg)[1] == 5010.0                       # shipped model stops at 5010 cm^-1
-    monkeypatch.setattr(atm, "band_model_range", lambda: (710.0, 11090.0))
     assert engine.grid_bounds(cfg)[1] == pytest.approx(1e4 / 1.7, abs=5.0)   # 2.0 um minus the 0.3 um margin
+    with atm.use_band_model(atm.LOWTRAN7_BAND_MODEL_FILE):
+        assert engine.grid_bounds(cfg)[1] == 5010.0                   # the Phase 0 model stops at 5010 cm^-1

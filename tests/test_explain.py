@@ -59,8 +59,9 @@ def test_explainer_references_exist(plot):
 
 
 def test_confidence_numbers_come_from_the_validation_run():
-    from irsense.validation import run_validation
-    v = run_validation()
+    from irsense.validation import evaluate_lblrtm, load_lblrtm_reference
+    v = evaluate_lblrtm(load_lblrtm_reference())
+    explain.validation_summary.cache_clear()
     c = explain.confidence()["transmittance"]["text"]
     assert f"{v['bands']['MWIR 3-5 um']['rms']:.3f}" in c
     assert f"{v['bands']['LWIR 8-12 um']['rms']:.3f}" in c
@@ -81,8 +82,20 @@ def test_confidence_tag_names_the_lblrtm_reference_and_missed_bands_when_install
         explain.validation_summary.cache_clear()
 
 
-def test_confidence_tag_falls_back_to_lowtran7_without_the_file():
+def test_confidence_tag_falls_back_to_lowtran7_without_the_file(monkeypatch):
+    from irsense import explain, validation
+    monkeypatch.setattr(validation, "load_lblrtm_reference", lambda *a, **k: None)
+    explain.validation_summary.cache_clear()
+    try:
+        t = explain.confidence()["transmittance"]
+        assert "LOWTRAN7" in t["label"] and "miss their target" not in t["text"]
+    finally:
+        monkeypatch.undo()
+        explain.validation_summary.cache_clear()
+
+
+def test_confidence_tag_names_lblrtm_by_default():
     from irsense import explain
     explain.validation_summary.cache_clear()
     t = explain.confidence()["transmittance"]
-    assert "LOWTRAN7" in t["label"] and "miss their target" not in t["text"]
+    assert "LBLRTM" in t["label"] and "miss their target" not in t["text"]

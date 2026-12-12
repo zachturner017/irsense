@@ -12,7 +12,7 @@ from .config import Config, SCHEMA_VERSION
 
 @lru_cache(maxsize=1)
 def data_file_hashes() -> dict[str, str]:
-    """SHA-256 of every data file the model reads (the LOWTRAN7 fit, AFGL profiles, validation set)."""
+    """SHA-256 of every data file the model reads (the LBLRTM fit and its Phase 0 predecessor, AFGL profiles, validation set)."""
     return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(DATA_DIR.glob("*.npz"))}
 
 

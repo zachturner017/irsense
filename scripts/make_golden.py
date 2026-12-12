@@ -20,7 +20,8 @@ from irsense.config import Config  # noqa: E402
 from irsense.performance import Scenario  # noqa: E402
 
 CONFIGS = ["mwir_uav_baseline", "lwir_microbolometer", "mwir_uav_dusk_stress"]
-GOLDEN_DIR = ROOT / "tests" / "golden"
+GOLDEN_DIR = ROOT / "tests" / "golden"                  # Phase 0, LOWTRAN7-fitted model
+GOLDEN_LBLRTM_DIR = ROOT / "tests" / "golden_lblrtm"    # Phase 4, LBLRTM-fitted model (the shipped one)
 
 
 def scenario_configs(cfg: Config) -> dict[str, Config]:
@@ -49,12 +50,20 @@ def snapshot(cfg: Config) -> dict:
 
 
 def main() -> None:
-    GOLDEN_DIR.mkdir(parents=True, exist_ok=True)
-    for name in CONFIGS:
-        cfg = Config.from_yaml(ROOT / "configs" / f"{name}.yaml")
-        snap = {n: snapshot(c) for n, c in scenario_configs(cfg).items()}
-        (GOLDEN_DIR / f"{name}.json").write_text(json.dumps(snap, indent=1, sort_keys=True) + "\n")
-        print(f"wrote tests/golden/{name}.json ({len(snap)} scenarios)")
+    """``make_golden.py`` rewrites the Phase 4 (shipped model) set; ``--phase0`` the LOWTRAN7 one."""
+    from irsense import atmosphere as atm
+    phase0 = "--phase0" in sys.argv
+    out = GOLDEN_DIR if phase0 else GOLDEN_LBLRTM_DIR
+    out.mkdir(parents=True, exist_ok=True)
+    with (atm.use_band_model(atm.LOWTRAN7_BAND_MODEL_FILE) if phase0 else _nullcontext()):
+        for name in CONFIGS:
+            cfg = Config.from_yaml(ROOT / "configs" / f"{name}.yaml")
+            snap = {n: snapshot(c) for n, c in scenario_configs(cfg).items()}
+            (out / f"{name}.json").write_text(json.dumps(snap, indent=1, sort_keys=True) + "\n")
+            print(f"wrote {out.relative_to(ROOT)}/{name}.json ({len(snap)} scenarios)")
+
+
+from contextlib import nullcontext as _nullcontext  # noqa: E402
 
 
 if __name__ == "__main__":

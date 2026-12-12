@@ -1,12 +1,15 @@
-"""Atmospheric state, path geometry, and the LOWTRAN7-trained molecular band model.
+"""Atmospheric state, path geometry, and the LBLRTM-fitted molecular band model.
 
 Molecular absorption
 --------------------
 The molecular transmittance is a *path-integrated statistical band model*
 (Goody random band + Curtis-Godson scaling for inhomogeneous paths) whose
-per-bin parameters were fitted to LOWTRAN7 output (20 cm^-1 resolution) over
-the six AFGL reference atmospheres, horizontal/slant/zenith paths and
-altitudes 0-12 km (see ``scripts/build_lowtran_data.py``).  Because the
+per-bin parameters were fitted to LBLRTM line-by-line transmittances (AER line
+file v3.9, MT_CKD 4.3; band-mean on a 20 cm^-1 grid, 0.9-14 um) over horizontal,
+slant, up-looking and air-to-air paths in the six AFGL atmospheres and perturbed
+surface states (``scripts/lblrtm/cases.py``, ``scripts/fit_band_model.py``;
+held-out numbers in docs/VALIDATION.md).  The Phase 0 fit to LOWTRAN7 is kept as
+``molecular_band_model_lowtran7.npz`` (``scripts/build_lowtran_data.py``).  Because the
 parameters multiply *physical absorber amounts* integrated along the actual
 path, surface temperature / humidity / pressure overrides and arbitrary slant
 geometries are handled without re-running a radiative-transfer code.
@@ -288,7 +291,7 @@ def band_model_range() -> tuple[float, float]:
 
 
 class MolecularBandModel:
-    """LOWTRAN7-trained molecular transmittance on the 20 cm^-1 LOWTRAN grid."""
+    """LBLRTM-fitted molecular transmittance on a 20 cm^-1 band grid."""
 
     def __init__(self, params: dict | None = None):
         p = params or _band_params()

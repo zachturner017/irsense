@@ -295,7 +295,7 @@ relative size only; unit toggles (K/°C, km/nmi, W/photons), the A/B split view 
 web-app section of the prompt are not built (not in the Phase 3 list); no explicit "explain" for the validity
 chip's red state beyond the existing refusal on the control.
 
-## Phase 4 plan: atmosphere refit against LBLRTM (written 2026-12-11; steps 0-2 done, step 4 machinery and step 5 wiring done; refit pending)
+## Phase 4 plan: atmosphere refit against LBLRTM (written 2026-12-11; done 2026-12-12, report below)
 
 **Deviation from the prompt (decided with the user).** The prompt trains and validates against LOWTRAN7.
 LOWTRAN7 is itself a 20 cm⁻¹ band model, so fitting to it caps accuracy at its own. Phase 4 uses
@@ -405,6 +405,53 @@ LBLRTM). They run against whichever band model is the default, so they also guar
 additivity of LBLRTM output and the single-line area check are in `tests/test_lblrtm_harness.py`. The
 plan's "Beer-Lambert additivity of the model" is not tested: a Goody band model is not multiplicative over
 legs by construction, so that test would be wrong.
+
+**Refit result (2026-12-12).** Training: 936 LBLRTM paths (`scripts/fit_band_model.py`, 12 s on 4 cores); held-out
+scoring on val (576), val_long (46 of 48; LBLRTM refused 2, recorded as `.skip`) and val_perturbed (72) = 694
+paths, none used in the fit. The fitted file is `src/irsense/data/molecular_band_model.npz` (520 bins, 710-11090
+cm^-1 = 0.9-14 um); the Phase 0 fit stays as `molecular_band_model_lowtran7.npz`. All six bands meet their targets
+(table in docs/VALIDATION.md, generated from the data files). Where the margin is thin: LWIR 8-12 um on
+up-looking paths (rms 0.0325 on that class, above the 0.03 band target though the pooled band is 0.0154) and on the
+long cold paths (val_long rms 0.0231 in 8-12 um, 0.0296 in 8-14 um against the 0.03 target). Those are the first
+places to look if a later change loosens the fit. Targets were not changed and no band was dropped from the envelope.
+
+Effect on the engine (default config, range sweep 1-300 km, other settings at their defaults; before = Phase 0
+LOWTRAN7 fit, after = LBLRTM fit):
+
+| Band | Atmosphere | Pd 0.9 before | Pd 0.9 after | Pd 0.5 before | Pd 0.5 after |
+|---|---|---|---|---|---|
+| MWIR | midlat summer | 93.1 km | 101.4 km | 101.8 km | 116.1 km |
+| MWIR | tropical | 67.3 km | 70.8 km | 74.0 km | 76.4 km |
+| MWIR | subarctic winter | 132.2 km | 148.4 km | 152.6 km | 167.2 km |
+| LWIR | midlat summer | 61.0 km | 61.8 km | 65.0 km | 69.5 km |
+| LWIR | tropical | 25.3 km | 28.9 km | 26.9 km | 31.1 km |
+| LWIR | subarctic winter | 193.3 km | 196.3 km | 206.4 km | 208.1 km |
+
+Ranges rise by 1-15 % because LBLRTM is more transmissive than LOWTRAN7 in the MWIR (measured earlier: LOWTRAN7 vs
+LBLRTM bias +0.015 to +0.031 in the 3.7-4.2 um window). The cause was not separated (line data, continuum, or LOWTRAN7's
+own band-model error).
+
+Guided scenarios: three claims were re-checked and changed because the model's numbers moved, not because the
+physics argument changed. humid-band: cold dry air now passes 150 km in both bands, so the sweep is 2-300 km and the
+claim (LWIR at least as far as MWIR in cold dry air) holds with LWIR 182 km against MWIR 152 km. frames-fpn: 16 frames
+add 14.5 % at 0.1 % FPN (was 1.7 %), so "under 10 %" became "under 20 %". pfa: the 10,000-fold Pfa cut costs 14 %
+(was 4 %), so "less than 10 %" became "less than 20 %". The bounds are loose on purpose and were set after seeing
+the numbers; they guard the direction and rough size of each effect, not a precise value.
+
+Goldens: `tests/golden/` (Phase 0 numbers) is still checked, under the LOWTRAN7 fit; `tests/golden_lblrtm/` holds
+the new snapshots under the shipped model (`scripts/make_golden.py`; `--phase0` rewrites the old set).
+
+Cost (this container, one process, default config): cold full evaluation 0.21-0.23 s before, 0.24-0.25 s after;
+atmosphere edit 0.17 s before, 0.20-0.21 s after; sensor edit 0.045 s / 0.042 s; preview 0.023 s both; 32-member
+ensemble 1.8 s before, 2.0 s after; peak resident memory 128 MB before, 129 MB after. The grid is cut to the
+configured band plus a margin, so the 520-bin file costs little. Not measured on Render's free tier itself.
+
+Not done / limits: HITRAN's own terms were not read (hitran.org unreachable); the AER notice ships with the
+reference file. The engine's air-to-air geometry does not check for ground blockage (LBLRTM does; such cases
+were removed from the sets, so the fit says nothing about them). Whole-profile perturbations (scaling the entire
+temperature or humidity profile) are not in the cases; only the surface state is perturbed. Up-looking cases to space
+were trimmed (54 train). The filter controls still stop at 1.9 um; the band model covers 0.9-14 um and SWIR
+awaits Phase 5 for the detector side.
 
 **Steps, each with its own check.**
 

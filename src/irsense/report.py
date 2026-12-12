@@ -13,7 +13,6 @@ from . import plotting as pl
 from . import sweeps
 from .config import Config
 from .performance import Results, Scenario
-from .validation import run_validation
 
 
 def write_csv(res: Results, path: Path):
@@ -73,9 +72,9 @@ def run(cfg: Config, outdir: str | Path, *, sweeps_enabled: bool = True, validat
         figs.append(pl.fig_tornado(rows, base, out, f"peak-pixel SNR at {R_ref:.1f} km"))
         summary["sensitivity"] = dict(range_km=R_ref, base_snr=base, rows=rows)
     if validate:
-        v = run_validation()
-        figs.append(pl.fig_validation(v, out))
-        summary["atmosphere_validation"] = {k: v[k] for k in ("n_cases", "rms_per_bin", "bands")}
+        from .explain import validation_summary
+        v = validation_summary()      # LBLRTM held-out paths when the reference file is installed
+        summary["atmosphere_validation"] = {k: v[k] for k in ("reference", "n_cases", "rms_per_bin", "bands")}
     (out / "summary.json").write_text(json.dumps(summary, indent=2, default=float))
     _html(cfg, results, figs, summary, out)
     return dict(results=results, figures=figs, summary=summary, outdir=out)
@@ -99,7 +98,7 @@ def _html(cfg, results, figs, summary, out: Path):
     parts.append("</table>")
     if "atmosphere_validation" in summary:
         v = summary["atmosphere_validation"]
-        parts.append(f"<h2>Atmosphere validation vs held-out LOWTRAN7 (n={v['n_cases']})</h2><table>")
+        parts.append(f"<h2>Atmosphere validation vs held-out {v['reference']} (n={v['n_cases']})</h2><table>")
         for k, b in v["bands"].items():
             parts.append(f"<tr><td>{k}</td><td>rms {b['rms']:.3f}</td><td>max {b['max_abs']:.3f}</td><td>bias {b['bias']:+.3f}</td></tr>")
         parts.append("</table>")

@@ -292,8 +292,8 @@ test("every plot has an explainer drawer with equations, inputs and confidence t
     await expect(d.locator(".katex-error")).toHaveCount(0);
     await expect(d.locator(".keys li").first()).toBeVisible();
   }
-  // the transmittance tag carries the LOWTRAN7 comparison numbers from the server, not typed in the page
-  await expect(page.getByTestId("confidence-pd")).toContainText("compared with LOWTRAN7");
+  // the transmittance tag carries the held-out LBLRTM comparison numbers from the server, not typed in the page
+  await expect(page.getByTestId("confidence-pd")).toContainText("compared with LBLRTM");
   // an input link jumps to its control in the rail
   await page.getByTestId("explain-mtf").click();
   await page.getByTestId("drawer").getByRole("button", { name: "Jitter" }).click();

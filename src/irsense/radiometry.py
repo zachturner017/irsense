@@ -3,7 +3,7 @@
 Conventions
 -----------
 * Master spectral axis is wavenumber ``nu`` in cm^-1 (the native axis of the
-  LOWTRAN-derived molecular band model).  ``lam_um = 1e4 / nu``.
+  LBLRTM-fitted molecular band model).  ``lam_um = 1e4 / nu``.
 * Spectral radiance is per unit wavenumber: W m^-2 sr^-1 (cm^-1)^-1.
 * Photon radiance is per unit wavenumber: photons s^-1 m^-2 sr^-1 (cm^-1)^-1.
 """

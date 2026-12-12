@@ -104,10 +104,26 @@ evaluated at preview fidelity with the range sweep widened to 2–250 km so the 
 Points that fail validation (for example a band whose edges cross) are skipped. They show direction and
 relative size, not exact values.
 
+## Molecular band model and its LBLRTM reference (`atmosphere.py`, `scripts/fit_band_model.py`)
+
+Molecular transmittance in each 20 cm^-1 bin is a Goody random band (Goody 1952; Goody & Yung 1989, ch. 4),
+T = exp(-x / sqrt(1 + x / g)), where x is the weak-line optical depth (per-bin strength times the
+Curtis-Godson absorber amount along the path) and g the line-overlap parameter (per-bin, times the
+pressure-scaled amount for the mixed gases). Water adds a continuum term that scales with the water amount and
+its pressure-broadened partner, N2 collision-induced absorption and ozone enter as separate amounts. The
+form did not change in Phase 4; only the data it is fitted to did.
+
+The reference is LBLRTM (Clough et al. 2005, JQSRT 91, 233) with AER line file v3.9 and MT_CKD 4.3 (Mlawer et al. 2012,
+Phil. Trans. R. Soc. A 370, 2520), run molecular-only. A bin value is the mean of exp(-tau) over the bin
+(boxcar of +-10 cm^-1), the same quantity the band model predicts. Fit cases and held-out cases are disjoint
+by construction (`scripts/lblrtm/cases.py`, `check_disjoint`). Hand check: one isolated CO line integrates
+to its tabulated line strength times column amount within 0.2 % (`tests/test_lblrtm_harness.py`). The
+shipped numbers are in docs/VALIDATION.md and are generated from the data files.
+
 ## Validity envelope (`validity.py`)
 
 Bounds are read from the shipped data files: the band-model wavenumber grid (fitted range) and the held-out
-LOWTRAN7 paths (sensor altitudes, horizontal path lengths, slant depression angles). Wavefront error above
+LBLRTM paths (sensor altitudes, horizontal path lengths, slant depression angles). Wavefront error above
 0.18 waves is flagged because the Shannon/Hopkins approximation is stated valid to about that value; sun
 below 10° because the single-scatter solar path radiance is least accurate at low sun. A computed well fill
 above 1 is flagged because the model does not clip at full well.

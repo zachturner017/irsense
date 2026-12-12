@@ -30,7 +30,7 @@ def fig_atmosphere_spectra(scenarios: dict, outdir, ref_range_km=10.0):
     sc0 = next(iter(scenarios.values()))
     ax.axvspan(sc0.cfg.band.lambda_min_um, sc0.cfg.band.lambda_max_um, color="grey", alpha=0.12, label="sensor band")
     ax.set(xlabel="wavelength (µm)", ylabel="path transmittance", ylim=(0, 1.02),
-           title=f"Spectral transmittance, ~{ref_range_km:.0f} km slant path (LOWTRAN7-trained band model + hydrometeors)")
+           title=f"Spectral transmittance, ~{ref_range_km:.0f} km slant path (LBLRTM-fitted band model + hydrometeors)")
     ax.legend(ncol=2, fontsize=7)
     return _save(fig, outdir, "01_atmosphere_spectra.png")
 
@@ -179,10 +179,10 @@ def fig_validation(val, outdir):
         ref = a["T_ref"][ok][:, m].mean(1); mod = a["T_mod"][ok][:, m].mean(1)
         axs[0].scatter(ref, mod, s=10, alpha=0.7, label=f"{name}  (rms {val['bands'][name]['rms']:.3f})")
     axs[0].plot([0, 1], [0, 1], "k--", lw=0.8)
-    axs[0].set(xlabel="LOWTRAN7 band-mean transmittance", ylabel="this model", title=f"Held-out paths (n={val['n_cases']})")
+    axs[0].set(xlabel="reference band-mean transmittance", ylabel="this model", title=f"Held-out paths (n={val['n_cases']})")
     axs[0].legend(fontsize=7)
     idx = np.where(ok)[0]
     j = idx[np.argmin(abs(a["T_ref"][idx].mean(1) - 0.35))]
-    axs[1].plot(lam, a["T_ref"][j], label="LOWTRAN7"); axs[1].plot(lam, a["T_mod"][j], label="this model")
+    axs[1].plot(lam, a["T_ref"][j], label="reference"); axs[1].plot(lam, a["T_mod"][j], label="this model")
     axs[1].set(xlabel="wavelength (µm)", ylabel="transmittance", title="Example held-out spectrum"); axs[1].legend(fontsize=7)
     return _save(fig, outdir, "15_atmosphere_validation.png")

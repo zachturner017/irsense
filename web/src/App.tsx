@@ -99,7 +99,7 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
   const [explain, setExplain] = useState<ExplainData | null>(null);
   const [view, setView] = useState<DrawerView>(null);
   useEffect(() => {
-    // the confidence tags need the LOWTRAN7 comparison (about a second, once per server); never blocks the plots
+    // the confidence tags need the held-out validation comparison (about a second, once per server); never blocks the plots
     fetchExplain().then(setExplain).catch(() => setExplain(null));
   }, []);
   const [guidedList, setGuidedList] = useState<GuidedScenario[]>([]);

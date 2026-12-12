@@ -17,6 +17,7 @@ from functools import lru_cache
 import numpy as np
 
 from . import scene as sc
+from . import atmosphere as atm
 from .atmosphere import DATA_DIR
 from .config import Config
 
@@ -34,7 +35,7 @@ def envelope() -> dict:
     Uses the LBLRTM reference file when it is installed (it also supplies the longest validated path and
     which bands met their targets), otherwise the Phase 0 LOWTRAN7 file.
     """
-    bm = np.load(DATA_DIR / "molecular_band_model.npz")
+    bm = np.load(DATA_DIR / atm.BAND_MODEL_FILE)
     nu = bm["nu"].astype(float)
     out = dict(band_um=(float(1e4 / nu.max()), float(1e4 / nu.min())), missed_bands={})
     ref = lblrtm_reference()

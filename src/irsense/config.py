@@ -55,7 +55,7 @@ def ctl(default=dc.MISSING, *, group: str, help: str, unit: str = "", min=None, 
     return field(default=default, metadata={"ctl": md})
 
 
-BAND_VALID = "Molecular band model fitted to LOWTRAN7 over 2-14 um; SWIR below 2 um is not supported yet."
+BAND_VALID = "Molecular band model fitted to LBLRTM (validated 0.9-14 um); the filter controls stop at 1.9 um until the SWIR work (Phase 5) adds the detector side."
 
 
 @dataclass
@@ -335,7 +335,7 @@ class Config:
             _check_field(path, f.metadata.get("ctl"), f.type, value, self)
         b, p, a, o, de, s = self.band, self.platform, self.atmosphere, self.optics, self.detector, self.scene
         _require(0.5 <= b.lambda_min_um < b.lambda_max_um <= 14.0, "band wavelengths must satisfy 0.5 <= min < max <= 14 um")
-        _require(1.9 <= b.lambda_min_um, "model supports 2.0-14 um (LOWTRAN-trained band model)")
+        _require(1.9 <= b.lambda_min_um, "the filter controls support 1.9-14 um (the LBLRTM-fitted band model itself covers 0.9-14 um)")
         _require(a.model in MODELS, f"atmosphere.model must be one of {MODELS}")
         _require(0 <= a.rh_pct <= 100, "rh_pct must be 0..100")
         _require(a.visibility_km > 0.05, "visibility_km must be > 0.05")

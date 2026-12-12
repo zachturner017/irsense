@@ -7,7 +7,7 @@ Models radiometric sensor response (electrons, SNR, Pd, NETD, TTP task probabili
 pip install -e .            # numpy, scipy, matplotlib, pyyaml
 irsense run configs/mwir_uav_baseline.yaml -o out/baseline      # ~13 s with sweeps, ~2 s with --no-sweeps
 irsense check configs/mwir_uav_baseline.yaml                     # validate + print resolved config
-irsense validate                                                 # atmosphere vs held-out LOWTRAN7
+irsense validate                                                 # atmosphere vs held-out LBLRTM (--reference lowtran7 for the Phase 0 regression)
 irsense materials                                                # built-in ground/target materials
 irsense schema                                                   # control schema (JSON) for the web UI
 pytest                                                           # physics, golden-result, cache, latency, schema and API tests
@@ -52,7 +52,7 @@ Teaching layer (Phase 3):
   (KaTeX, bundled), the config keys that feed it (click one to jump to the control) and the functions
   that compute it. Text and equations live in `src/irsense/explain.py`; a test checks that every key and
   function exists.
-* **Confidence tags** under each plot say what has been checked: transmittance against held-out LOWTRAN7
+* **Confidence tags** under each plot say what has been checked: transmittance against held-out LBLRTM
   paths (numbers computed from `irsense validate`), everything else as unit-tested only, thermal state
   *not field-validated*, clutter *not modelled*.
 * **Validity envelope**: inputs outside what the model was fitted or checked for (band grid, sensor
@@ -117,7 +117,7 @@ N_e = t_int · A_pix · Ω_eff · τ_opt · ∫ S(ν)/(h c ν) · [ τ_atm(ν,R)
 | Surface-leaving radiance | `scene.py` | ε(λ)·B(T_s) + diffuse (1−ε)(E_sky+E_sun)/π + specular sky mirror (Schlick grazing boost) |
 | Ground temperature | `scene.py` | 1-D heat conduction (27-node grid to ~2.6 m) forced by a full surface energy balance: net SW (Haurwitz clear sky × Kasten-Czeplak cloud), LW↓ (Brutsaert + cloud), sensible (log-law blended with free convection), latent (moisture availability β), spun up to a periodic cycle |
 | Target temperature | `scene.py` | thin-skin lumped capacitance on the same forcing, plus optional internal heat; or fixed ΔT / absolute |
-| Molecular atmosphere | `atmosphere.py` | Goody random-band + Curtis-Godson scaling on six AFGL profiles, with per-bin parameters fitted to **LOWTRAN7** (H₂O lines + continuum, CO₂/N₂O/CH₄/CO uniformly mixed, N₂ CIA, O₃) |
+| Molecular atmosphere | `atmosphere.py` | Goody random-band + Curtis-Godson scaling on six AFGL profiles, with per-bin parameters fitted to **LBLRTM** (H₂O lines + continuum, CO₂/N₂O/CH₄/CO uniformly mixed, N₂ CIA, O₃) |
 | Weather extinction | `propagation.py` | Kim aerosol/fog (visibility → λ⁻ᵠ), Marshall-Palmer rain (geometric optics), cloud layers; absorption vs scattering split |
 | Path radiance | `propagation.py` | layer-by-layer emission (Kirchhoff) incl. aerosol absorption + single-scatter solar term (Henyey-Greenstein) |
 | Sky / solar illumination | `performance.py` | slant-path sky radiance at 6 elevations, diffuse hemisphere (secant 5/3), solar transmittance to space |
@@ -133,8 +133,9 @@ Everything is a YAML key with units in its name; unknown keys and out-of-range v
 spectral emissivity: add `scene.materials: {name: {csv: file.csv, albedo:…, k:…, rho_c:…, beta:…, z0:…}}` (CSV: `wavelength_um, emissivity`).
 
 ## Validation status (what is and isn't verified)
-* **Atmospheric transmittance** vs 198 *held-out* LOWTRAN7 paths (geometries not used in the fit; all six atmospheres):
-  band-mean rms error **0.010** (MWIR 3-5 µm), **0.015** (LWIR 8-12 µm); worst case 0.068. See `irsense validate` / figure 15.
+* **Atmospheric transmittance** vs *held-out* LBLRTM line-by-line paths (geometries not used in the fit; all six
+  atmospheres, horizontal, slant, up-looking and air-to-air): per-band rms, worst case and whether each band met its
+  target are in `docs/VALIDATION.md` and printed by `irsense validate`; no number is copied here.
 * Unit tests cover Stefan-Boltzmann, Wien, solar constant, Kirchhoff limit in the saturated 4.3 µm band, Marshall-Palmer power law,
   Fried r₀ scaling, MTF limits, shot-noise limit, SEB periodicity and thermal-inertia ordering.
 * **Not validated against field/flight data.** The surface energy balance and target thermal model are the largest uncertainty
@@ -142,7 +143,7 @@ spectral emissivity: add `scene.materials: {name: {csv: file.csv, albedo:…, k:
   to your own truth data first.
 
 ## Known limitations
-* Molecular absorption is a *band model fitted to LOWTRAN7* (20 cm⁻¹), not line-by-line. Narrow-line features (laser lines, sub-20 cm⁻¹ filters) need MODTRAN/libRadtran/LBLRTM. `scripts/build_lowtran_data.py` shows how to regenerate; the fit is bounded to 2–14 µm, 0–12 km sensor altitude, ground-intercept paths.
+* Molecular absorption is a *band model fitted to LBLRTM* (20 cm⁻¹), not line-by-line. Narrow-line features (laser lines, sub-20 cm⁻¹ filters) need LBLRTM itself. `scripts/build_lblrtm_data.py` and `scripts/fit_band_model.py` regenerate the fit; see `validity.py` for the validated envelope (sensor altitudes, path lengths, bands) and `docs/VALIDATION.md` for the numbers. The filter controls stop at 1.9 µm until the SWIR work.
 * Scattering: single-scatter solar path radiance only (no multiple scattering, no adjacency effect); clouds are gray slabs; fog is a shallow ground layer.
 * Ground is a flat, horizontal, homogeneous Lambertian(+specular) surface; no terrain shading, canopy, or BRDF library. Target is a rectangle (no 3-D self-heating or shadowing).
 * TTP is the simplified single-integral form with a user-supplied V50 (**the default is a placeholder**; use your program's task and calibration).

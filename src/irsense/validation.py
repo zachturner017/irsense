@@ -1,4 +1,6 @@
-"""Compare the shipped band model with held-out LOWTRAN7 reference spectra (no LOWTRAN needed)."""
+"""Compare band models with held-out reference spectra (LBLRTM and, as a regression, LOWTRAN7).
+
+No reference code is needed to run any of this; the reference spectra ship as data files."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -20,7 +22,10 @@ def _geometry(itype, h1, dep, rng):
 def run_validation() -> dict:
     d = np.load(DATA_DIR / "lowtran_validation.npz")
     names = [str(x) for x in d["model_names"]]
-    bm = atm.MolecularBandModel()
+    # The LOWTRAN7 file is a regression of the Phase 0 fit against the data it was fitted to, so it uses
+    # that fit explicitly and not whichever model is currently shipped.
+    p0 = np.load(DATA_DIR / atm.LOWTRAN7_BAND_MODEL_FILE)
+    bm = atm.MolecularBandModel({k: p0[k] for k in p0.files})
     nu = d["nu"]; lam = 1e4 / nu
     bands = {"MWIR 3-5 um": (lam >= 3) & (lam <= 5), "MWIR window 3.7-4.2 um": (lam >= 3.7) & (lam <= 4.2),
              "LWIR 8-12 um": (lam >= 8) & (lam <= 12)}

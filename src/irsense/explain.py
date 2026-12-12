@@ -156,7 +156,7 @@ EXPLAINERS: dict[str, dict] = {
             dict(tex=r"B(\tilde\nu, T) = \frac{2 h c^2 \tilde\nu^3}{e^{h c \tilde\nu / k T} - 1}",
                  note="Planck radiance per unit wavenumber ν̃."),
             dict(tex=r"\begin{aligned}\tau &= e^{-\tau_{mol}}\,e^{-\int \beta_{ext}\,ds}\\ \tau_{mol} &= \textstyle\sum \dfrac{x}{\sqrt{1 + x/\gamma}}\end{aligned}",
-                 note=("Path transmittance: Goody random-band molecular depth (fitted to LOWTRAN7) times aerosol, fog, "
+                 note=("Path transmittance: Goody random-band molecular depth (fitted to LBLRTM) times aerosol, fog, "
                        "rain and cloud extinction.")),
             dict(tex=r"\begin{aligned}L_{path} &= \int B(T(s))\,d\tau(s)\\ &\quad + \int \beta_{sca}\,p(\theta)\,E_{sun}\,\tau(s)\,ds\end{aligned}",
                  note="Path radiance: emission of every layer seen through the rest of the path, plus single-scattered sunlight."),

@@ -43,9 +43,16 @@ def phase0_model():
         yield
 
 
+@pytest.fixture
+def shipped_model():
+    yield
+
+
+@pytest.mark.parametrize("model,gdir", [("phase0_model", "golden"), ("shipped_model", "golden_lblrtm")])
 @pytest.mark.parametrize("name", CONFIGS)
-def test_golden(name, phase0_model):
-    golden = json.loads((ROOT / "tests" / "golden" / f"{name}.json").read_text())
+def test_golden(name, model, gdir, request):
+    request.getfixturevalue(model)
+    golden = json.loads((ROOT / "tests" / gdir / f"{name}.json").read_text())
     cfgs = scenario_configs(Config.from_yaml(ROOT / "configs" / f"{name}.yaml"))
     assert set(cfgs) == set(golden)
     for scen, c in cfgs.items():
