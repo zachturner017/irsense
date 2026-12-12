@@ -208,6 +208,14 @@ W18. **Share link compression.** The technical doc says "a compressed diff in th
 W19. **Shared settings between pages.** The technical doc names band, atmosphere, optics and detector as the shared
     sections. Only those are copied, and only keys the other page offers (so `detector.kind` and the imager's surface
     weather never reach the IRST page); geometry, site and the targets stay per page.
+W20. **IRST attribution stages.** The technical doc lists six (source intensity, transmission, path radiance, blur,
+    sensor and noise, threshold). The IRST split has seven: clutter is its own stage, because on the IRST page it is a
+    first-class input (rms, correlation, cloud edges) and folding it into "sensor" would hide it; and "path radiance" is
+    named "background", because behind a point source the background *is* path radiance (sky), or a surface or cloud seen
+    through its own path, and the two cannot be separated.
+W21. **IRST attribution is not exposed on the IRST page yet.** The technical doc says it should be usable from the IRST
+    page too. The function is general (`irst_attribution.attribute(old, new)`), but no endpoint or chip was added: the
+    brief keeps existing views unchanged in slice one. A `POST /api/irst/attribute` can come with task 7 if wanted.
 
 ## Task list
 
@@ -759,7 +767,7 @@ Chapters 1–2 of Wyrmsight (six puzzles, two Provings, one change request), bui
 
 - [x] 1. Data model and loader (`model.py`, `loader.py`), `irsense wyrmsight check`; Ch 1–2 YAML with placeholders
 - [x] 2. Ledger (`ledger.py`): replay, reopen, save format, share-link encoding
-- [ ] 3. IRST attribution in the engine (`irst_attribution.py`), confidence tag, layering test
+- [x] 3. IRST attribution in the engine (`irst_attribution.py`), confidence tag, layering test
 - [ ] 4. Judge (`judge.py`): metrics, validity gate, stars
 - [ ] 5. `solve` and `freeze` CLI; six puzzles and two Provings with engine-set values
 - [ ] 6. Change-request engine (`requests.py`) and the redeploy request
@@ -820,4 +828,40 @@ Not done here (by the plan): regrade on an engine-version change (task 9 with `P
 engine's two-reopen termination limit (task 6), browser autosave (task 9).
 
 Tests: 36 new; full suite 585 passed, 5 skipped.
+
+### Task 3 results: IRST attribution in the engine (2026-12-12)
+
+Built: `src/irsense/irst_attribution.py`, the only engine addition of slice one, beside `attribution.py`.
+`parts(icfg, ranges)` rebuilds every stage quantity of `irst.evaluate` (source intensity and fluctuation, transmittance,
+apparent background and its clutter base and cloud-edge contrast, point fraction, sensor with its integration-time caps,
+clutter, threshold with M of N and looks available); `snr`/`pd` recompute the chain from them; `attribute(old, new)` is the
+symmetric one-at-a-time swap of `attribution.py` over seven stages (W20), same result format. The integration time is
+recomputed from the swapped background as the evaluation does; the blur and clutter-filter fractions stay at their own
+design's values. No existing module changed except a new `irst_attribution` confidence tag in `explain.py`.
+
+| Check (`tests/test_irst_attribution.py`, 24 tests) | Result |
+|---|---|
+| SNR and Pd rebuilt from the parts equal `irst.evaluate` in seven cases (sky, ground, sea with glint, cloud with edges, panoramic with fluctuation, step-stare without clutter, too few looks) | bit-identical (asserted to 1e-12) |
+| Identical designs | every effect and the interaction exactly 0 |
+| A change confined to one stage (source temperature or area, false-alarm rate, M of N, clutter rms, read noise) | that stage only, effect = total to 1e-12 |
+| Swapping every stage turns the old design into the new one | identical SNR and Pd |
+| Threshold-only change in the dB regime | exactly 20 log10(k_old / k_new) |
+| Humid air: transmission and background only; altitude: path stages (and blur, clutter through turbulence) only | |
+| Doubling the source intensity | SNR ratio in (1.995, 2): the signal's own shot noise only lowers it |
+| Band change; no line of sight | reported as not separable, with the reason |
+
+`tests/wyrmsight/test_layering.py` (4 tests): no engine module imports `irsense.wyrmsight` (AST scan, relative imports
+resolved; the detector itself is tested on five violating forms); `cli.py` imports the game only inside its function;
+importing every engine module in a fresh interpreter leaves `irsense.wyrmsight` unloaded.
+
+Found while testing: 3-of-3 confirmation at the same false-alarm rate gives *more* range than 2-of-3 for the default
+config (the stricter confirmation allows a lower per-look threshold). The test first assumed the opposite; it now asserts
+only that the change is attributed to the threshold. Worth remembering for Chapter 6 claims.
+
+Cost (this container, default config, 36 ranges, warm caches): about 0.2 s for a source or threshold edit, 1.3 s for an
+altitude edit, 2.6 s for a humidity edit (each runs two `parts`, the second needing new paths). That is within the
+technical doc's 10 s background budget for request ranking, and over the 2 s judge budget if run inline with a verdict on
+an atmosphere change; the judge (task 4) should compute it after the verdict, as the explorer does with its chip.
+
+Tests: 28 new; full suite 613 passed, 5 skipped.
 

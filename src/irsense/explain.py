@@ -60,6 +60,17 @@ CONFIDENCE = {
               "pixel and Fried turbulence MTFs are standard closed forms, unit-tested at their limits; not compared "
               "with a ray-trace or measured MTF."),
     ),
+    "irst_attribution": dict(
+        label="What changed (IRST): one-at-a-time split, not a measurement",
+        level="unchecked",
+        text=("The change in range at Pd 0.9 on the IRST page is split between source, transmission, background, blur, "
+              "sensor, clutter and threshold by swapping one stage at a time between the old and new design "
+              "(irst_attribution.py). The stage quantities reproduce the IRST evaluation exactly (tested), but the split "
+              "itself is a first-order bookkeeping: stages interact because Pd is non-linear, and the remainder is shown as "
+              "interaction. The blur and clutter-filtering fractions are held at each design's own integration time. A band "
+              "change cannot be split, only its total shown. It inherits every assumption of the IRST page (grey-body "
+              "source, Gaussian threshold, illustrative clutter)."),
+    ),
     "detection": dict(
         label="Detection: Gaussian threshold model",
         level="unchecked",
