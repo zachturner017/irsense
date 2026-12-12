@@ -46,10 +46,12 @@ CONFIDENCE = {
               "which moves Pd more than any other single input."),
     ),
     "clutter": dict(
-        label="Clutter: not modelled",
+        label="Clutter: off, or illustrative",
         level="unchecked",
-        text=("The background is uniform and the noise is Gaussian. Structured clutter and the false alarms it "
-              "causes are not modelled, so Pd is an upper bound for a real scene."),
+        text=("By default the background is uniform and only Gaussian noise limits detection, so Pd is an upper "
+              "bound for a real scene. With scene.clutter_rms_fraction above zero a parametric, power-law clutter "
+              "field is added; its rms, correlation length and exponent are user inputs, not measured values, and "
+              "the false-alarm threshold stays Gaussian although real clutter has heavier tails."),
     ),
     "optics": dict(
         label="Optics: textbook formulas",
@@ -62,7 +64,7 @@ CONFIDENCE = {
         label="Detection: Gaussian threshold model",
         level="unchecked",
         text=("Pd is a single-pixel Gaussian threshold test against the stated Pfa; no tracker, no multi-frame "
-              "logic, no clutter."),
+              "logic; clutter only if enabled, and then as a Gaussian-equivalent term."),
     ),
 }
 
@@ -115,7 +117,7 @@ EXPLAINERS: dict[str, dict] = {
         equations=[
             dict(tex=r"\mathrm{SNR}(R) = \frac{F(R)\,\left[N_t(R) - N_b(R)\right]}{\sigma(R)}",
                  note=("N_t and N_b are the electrons from a pixel filled by target or background; F is the fraction "
-                       "of the brightest pixel the target fills after blur; σ is the total pixel noise (plot 6).")),
+                       "of the brightest pixel the target fills after blur; σ is the total pixel noise (plot 6), including the filtered structured clutter when it is switched on.")),
             dict(tex=r"k = \Phi^{-1}\!\left(1 - \tfrac{P_{fa}}{2}\right)",
                  note=("k is the threshold in units of σ that gives the per-pixel false-alarm probability (P_fa in "
                        "place of P_fa/2 when only hot or only cold targets are sought).")),

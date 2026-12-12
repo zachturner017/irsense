@@ -578,6 +578,22 @@ compared with a reference code. An SWIR guided scenario with CI claims was not w
 extended-target SNR is nearly range-independent and too low for a Pd 0.9 range with the default optics, which makes
 a range-ratio claim awkward; this needs a design decision.
 
+## Clutter-limited detection (2026-12-12)
+
+Added after Phase 5 at the user's request; not a phase of the original prompt. Design in docs/THEORY.md
+("Structured clutter"), code in `clutter.py` and `engine.sensor_stage`, tests in `tests/test_clutter.py`.
+
+* New controls: `scene.clutter_rms_fraction` (default 0 = off), `scene.clutter_corr_length_m`,
+  `scene.clutter_exponent`, `processing.clutter_window_px`. New results `sigma_clutter` and `scr`; `sigma` and
+  `snr` include the clutter, so Pd does too. The noise-budget plot gets a "structured clutter" term.
+* With clutter off the results are bit-identical to before (tested), so no golden changed.
+* Latency: with clutter on, a sensor edit takes about 0.06 s for 24 ranges (it was about 0.05 s).
+* **Not validated against anything.** The spectrum form is the usual power law with an outer scale, the numbers
+  are placeholders, the false-alarm threshold stays Gaussian (real clutter has heavier tails), and
+  foreshortening, aliasing, edges and clutter in the path radiance are not modelled. The confidence tag and an
+  amber validity notice say so.
+* No guided scenario with clutter claims was written: any claim would rest on invented clutter statistics.
+
 ## Risks
 
 | Risk | Mitigation |

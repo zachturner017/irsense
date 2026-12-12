@@ -203,6 +203,18 @@ class SceneCfg:
                           help="Ground material around the target.",
                           valid="Surface energy balance not validated against field data (±3-5 K is realistic).")
     target: TargetCfg = ctl(group="scene", help="Target.", factory=TargetCfg)
+    clutter_rms_fraction: float = ctl(0.0, group="scene", label="Clutter rms", min=0.0, max=1.0, step=0.005,
+                                      typical=(0.0, 0.1),
+                                      help=("Structured background clutter: rms variation of the background's surface-leaving radiance "
+                                            "as a fraction of its mean, at resolutions finer than the correlation length. 0 = uniform "
+                                            "background (no clutter)."),
+                                      valid="Illustrative, not measured: real clutter depends on the scene and is not Gaussian.")
+    clutter_corr_length_m: float = ctl(20.0, group="scene", label="Clutter correlation length", unit="m", min=0.0,
+                                       exclusive_min=True, max=5000.0, step=0.5, typical=(1.0, 200.0),
+                                       help="Ground distance over which the clutter stays correlated (patch size of the texture).")
+    clutter_exponent: float = ctl(3.0, group="scene", label="Clutter spectral exponent", min=2.2, max=6.0, step=0.1,
+                                  typical=(2.5, 4.0),
+                                  help="Power-law exponent p of the clutter spectrum, S(f) ∝ (1+(2πfL)²)^(-p/2). Larger = smoother.")
     materials: dict = ctl(group="scene", help="Custom spectral materials {name: {csv, albedo, k, rho_c, beta, z0, specular}}.",
                           factory=dict, control=False)
 
@@ -306,6 +318,10 @@ class ProcessingCfg:
                                             help="Upper integration limit for TTP; empty = detector Nyquist.")
     phase_mode: str = ctl("mean", group="detection", label="Pixel phase", choices=["mean", "worst", "best"],
                           help="Target-to-pixel sampling phase used for the peak-pixel fraction.")
+    clutter_window_px: float = ctl(9.0, group="detection", label="Clutter filter window", unit="px", min=1.0, max=201.0,
+                                   step=1, typical=(5.0, 31.0),
+                                   help=("Width of the local-mean background subtraction used before thresholding when clutter is on; "
+                                         "never narrower than three times the target's extent."))
     detect_polarity: str = ctl("both", group="detection", label="Polarity", choices=["both", "hot", "cold"],
                                help="Detect targets hotter, colder, or either (two-sided threshold).")
 

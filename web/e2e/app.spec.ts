@@ -445,3 +445,15 @@ test("A/B compare: pin is disabled while comparing and the old pin overlay still
   await page.getByTestId("ab-toggle").click();
   await expect(page.getByRole("button", { name: "Pin reference" })).toBeEnabled();
 });
+
+test("structured clutter: control exists, is off by default, and becomes the dominant noise term when large", async ({ page }) => {
+  await ready(page);
+  const box = numBox(page, "scene.clutter_rms_fraction");
+  await expect(box).toHaveValue("0");
+  await expect(page.getByTestId("dominant")).not.toContainText("structured clutter");
+  const n = await nRenders(page);
+  await box.fill("0.5");
+  await waitFull(page, n);
+  await expect(page.getByTestId("dominant")).toContainText("structured clutter");
+  await expect(page.getByText("clutter.py (parametric clutter)").first()).toBeVisible();
+});

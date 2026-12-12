@@ -54,7 +54,7 @@ Teaching layer (Phase 3):
   function exists.
 * **Confidence tags** under each plot say what has been checked: transmittance against held-out LBLRTM
   paths (numbers computed from `irsense validate`), everything else as unit-tested only, thermal state
-  *not field-validated*, clutter *not modelled*.
+  *not field-validated*, clutter *off by default, illustrative when on*.
 * **Validity envelope**: inputs outside what the model was fitted or checked for (band grid, sensor
   altitude, slant angle, wavefront error, low sun) get an amber badge on the control and a summary chip in
   the top bar; a pixel over-filling its well is flagged too. Bounds come from the shipped data files.
@@ -148,7 +148,7 @@ spectral emissivity: add `scene.materials: {name: {csv: file.csv, albedo:…, k:
 * Ground is a flat, horizontal, homogeneous Lambertian(+specular) surface; no terrain shading, canopy, or BRDF library. Target is a rectangle (no 3-D self-heating or shadowing).
 * TTP is the simplified single-integral form with a user-supplied V50 (**the default is a placeholder**; use your program's task and calibration).
 * Solar spectrum is the ASTM G173 extraterrestrial table to 4 µm (blackbody tail beyond); sky scatter is single-scatter only; emissivity tables are representative literature values, not measured spectra.
-* Sub-pixel/mixed-pixel clutter statistics and false-alarm rate from structured clutter are not modelled (Gaussian noise only).
+* Structured clutter is **off by default** (`scene.clutter_rms_fraction = 0`). When on, it is a parametric power-law field with user-set rms, correlation length and exponent, filtered by the system MTF and a local-mean subtraction (`docs/THEORY.md`). The numbers are illustrative, not measured for any scene. The false-alarm threshold stays Gaussian, and real clutter has heavier tails, so Pd stays optimistic. Sub-pixel/mixed-pixel statistics, edges and ground foreshortening are not modelled.
 
 ## Deploying on Render
 

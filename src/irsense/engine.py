@@ -31,6 +31,7 @@ from .config import Config
 from .detector import Detector
 from .optics import Optics
 from . import nightsky as ns
+from .clutter import filtered_fraction
 from .radiometry import SpectralGrid, dL_dT_band, earth_sun_factor, make_grid, planck_photon_nu, solar_exo_irradiance_nu
 from .sensor import peak_pixel_fraction, ttp_probability
 
@@ -403,7 +404,7 @@ class Results:
 RESULT_KEYS = ["tau_band", "Lpath_band", "dL_app", "dT_app_K", "frac", "t_int_ms", "N_t", "N_b", "dN", "sigma",
                "snr", "pd", "resp_e_K", "resp_dl_K", "sigma_shot", "sigma_dark", "sigma_read", "sigma_quant",
                "sigma_fpn", "ttp_n", "ttp_p", "depression_deg", "ifov_footprint_m", "pix_on_target", "r0_m",
-               "well_fill", "snr_full"]
+               "well_fill", "snr_full", "sigma_clutter", "scr"]
 
 
 RESULT_UNITS = {
@@ -411,7 +412,7 @@ RESULT_UNITS = {
     "t_int_ms": "ms", "N_t": "e⁻", "N_b": "e⁻", "dN": "e⁻", "sigma": "e⁻", "snr": "", "pd": "", "resp_e_K": "e⁻/K",
     "resp_dl_K": "DN/K", "sigma_shot": "e⁻", "sigma_dark": "e⁻", "sigma_read": "e⁻", "sigma_quant": "e⁻",
     "sigma_fpn": "e⁻", "ttp_n": "cycles", "ttp_p": "", "depression_deg": "deg", "ifov_footprint_m": "m",
-    "pix_on_target": "px", "r0_m": "m", "well_fill": "", "snr_full": "",
+    "pix_on_target": "px", "r0_m": "m", "well_fill": "", "snr_full": "", "sigma_clutter": "e⁻", "scr": "",
 }
 """Units of ``Results.data`` arrays.  For thermal detectors ``dN``/``sigma``/``resp_e_K`` are in
 band-weighted radiance (W m⁻² sr⁻¹) instead of electrons."""
@@ -522,13 +523,30 @@ def sensor_stage(cfg: Config, thermal: ThermalState, atmos: AtmosState, paths: l
     out["ifov_footprint_m"][idx] = opt.ifov * R * 1e3
     out["pix_on_target"][idx] = area / (opt.ifov * R * 1e3) ** 2
     nfr = cfg.processing.frames_integrated
+    clutter_on = cfg.scene.clutter_rms_fraction > 0.0
+    gfrac = np.zeros(idx.size)                       # filtered clutter rms / fine-scale rms, per range
+    if clutter_on:
+        for j in range(idx.size):
+            _check(cancel)
+            def mtf_c(nu, r0=r0s[j], te=float(t_est[j])):
+                return opt.mtf_system(nu, lam_s, lam_w, r0_by_lam=r0, t_int_s=te, pixel_active=active,
+                                      exp_smear_rad=exp_blur)
+            n_t = max(tw[j], th[j]) / opt.ifov
+            win_px = max(cfg.processing.clutter_window_px, 3.0 * n_t)
+            gfrac[j] = filtered_fraction(cfg.scene.clutter_corr_length_m / (R[j] * 1e3), cfg.scene.clutter_exponent, mtf_c,
+                                         opt.ifov, 0.5 * win_px * opt.ifov)
+    cfrac = cfg.scene.clutter_rms_fraction * gfrac
     if is_thermal:
         nedl = fom["NETD_mK"] * 1e-3 * fom["dL_dT"]            # weighted-radiance noise equivalent
         sigma = nedl / np.sqrt(nfr)
         dN = F * dLw
-        snr_full = dLw / sigma
-        snr = dN / sigma
-        out["sigma"][idx] = sigma; out["dN"][idx] = dN
+        sig_c = cfrac * g.integrate(band_w * tau * Lb)           # clutter in the same weighted-radiance units
+        sigma_tot = np.hypot(sigma, sig_c)
+        snr_full = dLw / sigma_tot
+        snr = dN / sigma_tot
+        out["sigma"][idx] = sigma_tot; out["dN"][idx] = dN
+        if clutter_on:
+            out["sigma_clutter"][idx], out["scr"][idx] = sig_c, dN / np.maximum(sig_c, 1e-300)
         out["resp_e_K"][idx] = F * fom["dL_dT"]                 # units: weighted radiance / K
     else:
         rt = det.rate_from_radiance(La_t)
@@ -537,12 +555,15 @@ def sensor_stage(cfg: Config, thermal: ThermalState, atmos: AtmosState, paths: l
         Nb, Nt = rb * t, rt * t
         dN = F * (Nt - Nb)
         nb = det.noise(Nb + F * (Nt - Nb), t, nfr)
-        snr = dN / nb.total
-        out["N_t"][idx], out["N_b"][idx], out["dN"][idx], out["sigma"][idx] = Nt, Nb, dN, nb.total
+        sig_c = cfrac * det.rate_from_radiance(tau * Lb) * t     # clutter electrons (static: not reduced by averaging)
+        snr = dN / np.hypot(nb.total, sig_c)
+        if clutter_on:
+            out["sigma_clutter"][idx], out["scr"][idx] = sig_c, dN / np.maximum(sig_c, 1e-300)
+        out["N_t"][idx], out["N_b"][idx], out["dN"][idx], out["sigma"][idx] = Nt, Nb, dN, np.hypot(nb.total, sig_c)
         out["sigma_shot"][idx], out["sigma_dark"][idx], out["sigma_read"][idx] = nb.shot, nb.dark_shot, nb.read
         out["sigma_quant"][idx], out["sigma_fpn"][idx] = nb.quant, nb.fpn
         out["well_fill"][idx] = nb.mean_e / cfg.detector.full_well_e
-        snr_full = (Nt - Nb) / det.noise(Nt, t, nfr).total
+        snr_full = (Nt - Nb) / np.hypot(det.noise(Nt, t, nfr).total, sig_c)
         # end-to-end responsivity: apparent signal change per K of target temperature
         dT = 0.5
         Lt2 = np.stack([sc.surface_leaving_radiance(g, mat_tg, T_tg + dT, il, d) for il, d in zip(ills, dep)])

@@ -170,6 +170,12 @@ def check(cfg: Config) -> list[dict]:
               "Shortwave reflectance of the built-in materials is approximate: constructed from published spectral "
               "shapes, not copied from or compared with measured spectra (docs/MATERIALS.md). Load measured spectra "
               "for a real trade study.")
+    if cfg.scene.clutter_rms_fraction > 0.0:
+        amber(["scene.clutter_rms_fraction", "scene.clutter_corr_length_m", "scene.clutter_exponent", "processing.clutter_window_px"],
+              "clutter.py (parametric clutter)",
+              "Clutter is a power-law random field with user-set rms, correlation length and exponent. These are "
+              "illustrative, not measured for any scene; real clutter is non-Gaussian, so the false-alarm rate at the "
+              "Gaussian threshold is optimistic. Edges, sampling and ground foreshortening are not modelled.")
     return out
 
 

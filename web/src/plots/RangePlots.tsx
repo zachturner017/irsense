@@ -210,6 +210,7 @@ const NOISE: [string, string][] = [
   ["sigma_read", "read noise"],
   ["sigma_quant", "quantisation"],
   ["sigma_fpn", "residual FPN"],
+  ["sigma_clutter", "structured clutter"],
 ];
 
 export function dominantSegments(res: Result): { from: number; to: number; term: string }[] {
@@ -316,7 +317,7 @@ export function NoisePlot({ payload, pinned, pinName = "pinned", cfg, detailRang
       csv={csv}
       note={
         <>
-          Noise terms in the peak pixel, added in quadrature to the total. Dominant regime:{" "}
+          Noise terms in the peak pixel, added in quadrature to the total. Structured clutter (when on) is static: averaging frames or collecting more light does not reduce it. Dominant regime:{" "}
           <b data-testid="dominant">{segs.map((s) => `${s.term} (${fmt(s.from, 3)}–${fmt(s.to, 3)} km)`).join(", ") || "–"}</b>.
         </>
       }

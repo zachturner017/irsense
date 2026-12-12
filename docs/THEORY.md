@@ -196,6 +196,56 @@ detector's dark current by about 80 and a 12.4 um one's by about 8, but the long
 far higher value. At low temperature generation-recombination and tunnelling take over; the scaling is then an
 upper-end estimate of what cooling buys, not a device model. With the default T = T_ref nothing changes.
 
+## Structured clutter (`clutter.py`, `engine.sensor_stage`)
+
+Noise-limited detection assumes the only thing hiding the target is uncorrelated noise, which more light or
+more frames averages away. Structured background (texture, cloud edges, tree lines) is different: it is
+the same in every frame and scales with the signal, so it sets a floor on SNR (the signal-to-clutter ratio,
+SCR). This section is the model for it. It is **off by default** and **not fitted to any measurement**.
+
+**Field.** The background's surface-leaving radiance varies as a stationary, isotropic random field with
+rms `sigma` (the control `scene.clutter_rms_fraction`, a fraction of the mean in-band, atmosphere-attenuated
+surface-leaving signal, so one control serves thermal and reflective bands) and the two-dimensional power spectrum
+
+    S(f) = sigma^2 C (1 + (2 pi f theta_c)^2)^(-p/2),    C = 2 pi theta_c^2 (p - 2),   p > 2,
+
+with `f` in cycles/rad and `theta_c = L_c / R` the correlation angle of the ground correlation length
+`L_c` (`scene.clutter_corr_length_m`) at slant range `R`. `C` makes the integral of `S` over the plane equal
+`sigma^2`: `sigma` is the rms at resolutions much finer than `L_c`. Power-law spectra with an outer scale are
+the standard description of natural clutter (Schmieder & Weathersby, IEEE Trans. Aerosp. Electron. Syst.
+AES-19, 1983, on clutter vs resolution); p about 3 is a typical natural-scene value, and the default is an
+assumption.
+
+**Filtering.** The detector sees the field through the system MTF `T(f)` (optics, turbulence, smear, pixel;
+the same function as in the TTP plot) and a background-removal step, a Gaussian-weighted local mean of
+standard deviation `s` subtracted from each pixel, `H(f) = T(f) (1 - exp(-2 pi^2 s^2 f^2))`. The window is
+`processing.clutter_window_px` pixels wide (`s` is half of it), but never narrower than three target
+extents, so that a resolved target is not subtracted along with its surroundings. The filtered rms is
+
+    sigma_f^2 = sigma^2 int_0^inf 2 pi f S(f) |H(f)|^2 df,
+
+evaluated numerically on 160 log-spaced frequencies up to twice the Nyquist frequency.
+
+**Detection.** The clutter term in electrons (photon detectors) or weighted radiance (thermal) is
+`sigma_clut = (sigma_f/sigma) sigma tau L_b`, the background signal `tau L_b` through the band response times
+the integration time. It enters in quadrature with the noise, `sigma_total = sqrt(sigma_noise^2 + sigma_clut^2)`;
+`SNR = dN / sigma_total` and `SCR = |dN| / sigma_clut`. Because `sigma_clut` is static it is not reduced by
+`frames_integrated`, and because it is proportional to the background signal it does not fall with a larger
+aperture or longer integration: in the clutter-limited regime SNR tends to SCR.
+
+**Checked by test (`tests/test_clutter.py`).** The unfiltered variance integral against the closed form
+`1 - (1 + (2 pi f_max theta_c)^2)^(-(p-2)/2)` by hand (agreement 3e-4 relative); the total variance equals
+`sigma^2`; background subtraction removes large scales; `sigma_clut` is linear in `sigma`; quadrature sum;
+SNR approaches SCR when clutter dominates and then does not improve with 64 frames; off-by-default results
+are bit-identical to before.
+
+**Not modelled, and not compared with anything.** Anisotropy and ground foreshortening (the correlation length
+is taken as seen across the line of sight), aliasing of clutter above the Nyquist frequency, clutter in the
+path radiance (clouds, haze structure), edges and discrete clutter objects, and the non-Gaussian tails of real
+clutter that set the actual false-alarm rate. The Gaussian threshold is still used, so Pd with clutter is
+optimistic. The default correlation length and exponent are placeholders. Measured clutter statistics of the
+scene of interest should replace them.
+
 ## Validity envelope (`validity.py`)
 
 Bounds are read from the shipped data files: the band-model wavenumber grid (fitted range) and the held-out

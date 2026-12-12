@@ -85,7 +85,8 @@ def fig_noise_budget(res, outdir):
         return None
     fig, ax = plt.subplots(figsize=(6.6, 4))
     for k, lab in [("sigma_shot", "photon shot"), ("sigma_dark", "dark shot"), ("sigma_read", "read"),
-                   ("sigma_quant", "quantisation"), ("sigma_fpn", "residual FPN")]:
+                   ("sigma_quant", "quantisation"), ("sigma_fpn", "residual FPN"),
+                   ("sigma_clutter", "structured clutter")]:
         ax.plot(res.range_km, res[k], label=lab)
     ax.plot(res.range_km, res["sigma"], "k", lw=2, label="total")
     ax.plot(res.range_km, np.abs(res["dN"]), "k--", label="|signal ΔN|")
