@@ -247,3 +247,6 @@ svg.bar .neg { fill: var(--series-2); }
 .segmented .seg-link:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
 .segmented .seg-link.active { background: var(--text-primary); color: var(--surface-1); }
 .banner ul { margin: 0; padding-left: 18px; }
+.warn-text { color: #b45309; font-weight: 600; }
+table.shootout { border-collapse: collapse; margin: 6px 0; font-size: 13px; }
+table.shootout th, table.shootout td { text-align: left; padding: 3px 12px 3px 0; border-bottom: 1px solid var(--grid); }

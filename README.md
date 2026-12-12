@@ -111,9 +111,9 @@ Outputs per run: `report.html` (self-contained), 15 PNG figures, one CSV per sce
 `/?view=irst` (the **IRST** switch in the top bar) is a separate page with its own, narrower controls: a generic grey-body
 source (temperature, area, emissivity), sensor and atmosphere, angular clutter, and detection set by an allowed false-alarm
 rate with M-of-N confirmation. It shares only the physics stages with the imager; the imager page, its configs and results
-are unchanged. Its presets are in `configs/irst/` and are generic, illustrative assumptions. Scan timing, cumulative Pd and
-cloud/sea backgrounds are not built yet; the clutter, the source and the Gaussian noise tail are assumptions (see
-`docs/THEORY.md`, "IRST page").
+are unchanged. Its presets are in `configs/irst/` and are generic, illustrative assumptions. Search timing (staring, step-stare, panoramic), cumulative Pd and
+cloud/sea backgrounds, a band comparison and a worked example (`docs/IRST_EXAMPLE.md`) are included. The clutter, the cloud and sea
+models, the source and the Gaussian noise tail are assumptions (see `docs/THEORY.md`, "IRST page").
 
 ## Signal chain
 

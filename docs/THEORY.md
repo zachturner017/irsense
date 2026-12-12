@@ -331,11 +331,40 @@ Each step below is a formula that `tests/test_irst.py` checks by hand.
 7. False-alarm rate, `FAR = 3600 · N_pix · (f / N_avg) · P_MN(Pfa)` per hour, with frame rate `f` and `N_avg` frames averaged
    per look. The page takes the allowed `FAR` and solves for `Pfa` by bisection (the result is checked back through the formula).
 
-**Not modelled on this page yet:** scan and search timing (field of regard, dwell, revisit, smear limit), cumulative Pd over
-scans, target fluctuation, cloud and sea backgrounds, heavy-tailed noise. **Not compared with any reference or measurement:**
-the clutter parameters, the source parameters and the Gaussian tail are assumptions, flagged by amber notices; the atmosphere
-and detector parts carry the imager's validation (docs/VALIDATION.md), and paths longer than the validated horizontal length
-are extrapolated and flagged.
+### Scan and search
+
+`irst.scan_timing`: *staring* holds one field of view, window time `N N_avg / f`. *Step-stare* uses `ceil((FOR − FOV)/(FOV (1 − overlap))) + 1`
+tiles per axis, each costing the window time plus the settle time; revisit = tiles × that. *Panoramic* sweeps azimuth at rate `ω`: a point
+source is in the field of view for `FOV_az / ω` seconds, holding `floor(t f / N_avg)` looks (fewer than `M` means Pd = 0); bars =
+`ceil((FOR_el − FOV_el)/(FOV_el (1 − overlap))) + 1`; revisit = bars × `FOR_az / ω`; the image moves `ω t_int` during an integration, so
+`t_int ≤ smear_limit × IFOV / ω`. The integration time is also capped at the frame period. No turnaround, acceleration or gimbal dynamics:
+revisit times are lower bounds. The sun-exclusion check is the smallest angle between the sun and the field of view (staring) or regard,
+sampled on a grid. False alarms per scan = rate × revisit time.
+
+**Cumulative Pd** is `1 − (1 − Pd)^k` for `k` independent scans of an unmoving source.
+
+**Fluctuation.** With the log-normal option the intensity is multiplied by `x`, `ln x ~ N(−σ²/2, σ²)` (so `E[x] = 1`), one draw per dwell shared
+by its `N` looks and independent between scans: `Pd = E_x[ P_MN(Q(k − x SNR)) ]`, by Gauss–Hermite quadrature (checked against Monte Carlo).
+
+### Backgrounds
+
+*Clear sky / ground* as on the imager page. *Cloud* (when the sight line reaches the layer beyond the source): a grey layer at the air temperature of its
+height, emissivity `ε = 1 − exp(−r τ_vis)` with the IR/visible ratio `r` an assumed input, diffuse reflection `r_eff (E_sky [+ E_sun_horiz]) / π`
+with `r_eff = R_c (1 − exp(−τ_vis))`, and the radiance from beyond the cloud it transmits, `(1 − ε − r_eff) L_beyond`; seen through the path
+to the cloud, `L = τ_c L_cloud + Lp_c`. Zero optical depth gives exactly the clear sky (tested). Cloud-edge clutter is a two-level mixture,
+`σ = |L_cloud − L_clear| √(p (1 − p))` for edge density `p`, filtered like other clutter. *Sea*: emission and reflected sky of the built-in water
+material at the chosen temperature plus the Cox–Munk glint (Cox and Munk 1954, J. Opt. Soc. Am. 44, 838): isotropic Gaussian slopes with
+`σ² = 0.003 + 0.00512 W`, facet tilt from `cos 2ω = s·v`, `L = E_n ρ(ω) p / (4 cos θ_v cos⁴β)` with `E_n` the beam irradiance normal to the sun
+(the closed form at the mirror geometry is tested), Fresnel `ρ` for `n = 1.33` at all wavelengths.
+
+**Band comparison** re-runs the same case in each band preset (generic detector-family defaults from `bands.py`).
+
+**Worked example:** `docs/IRST_EXAMPLE.md` recomputes one case independently of `irst.py`; `tests/test_irst_example.py` enforces agreement.
+
+**Not modelled:** target plume, hot parts, recovery-temperature heating and warning time (left out by decision), a synthetic sky image, scan
+dynamics, heavy-tailed noise, multiple scattering in cloud. **Not compared with any reference or measurement:** the clutter and cloud
+parameters, the source parameters, the glint model and the Gaussian tail are assumptions, flagged by amber notices; the atmosphere and
+detector parts carry the imager's validation (docs/VALIDATION.md), and paths longer than the validated horizontal length are extrapolated and flagged.
 
 ## Validity envelope (`validity.py`)
 

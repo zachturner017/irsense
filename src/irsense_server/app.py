@@ -283,6 +283,16 @@ def create_app(static_dir: str | Path | None = None) -> FastAPI:
         res["provenance"] = provenance(irst.to_imager_config(cfg))
         return res
 
+    shootout_lock = asyncio.Lock()
+
+    @app.post("/api/irst/shootout")
+    async def irst_shootout(request: Request):
+        body = await _json_body(request)
+        cfg = parse_irst_config(body.get("config"))
+        async with shootout_lock:                      # four atmosphere evaluations: one request at a time
+            bands = await asyncio.to_thread(irst.band_shootout, cfg)
+        return engine._jsonable(dict(bands=bands, note="Generic detector-family defaults per band; same source, geometry, optics and detection settings."))
+
     @app.get("/api/guided")
     def guided_scenarios():
         return dict(scenarios=guided.public())

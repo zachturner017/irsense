@@ -76,7 +76,7 @@ export function sanitize(schema: Schema, raw: Cfg, defaults: Cfg): Cfg {
 export function isVisible(c: Control, cfg: Cfg): boolean {
   if (!c.control || c.key === "detector.kind") return false;
   if (!c.when) return true;
-  return Object.entries(c.when).every(([k, v]) => getPath(cfg, k) === v);
+  return Object.entries(c.when).every(([k, v]) => (Array.isArray(v) ? v.includes(getPath(cfg, k) as Json) : getPath(cfg, k) === v));
 }
 
 // ------------------------------------------------------------------------------------- URL hash

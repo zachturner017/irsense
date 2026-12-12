@@ -1,8 +1,8 @@
 // IRST page plots: detection probability and SNR vs range, noise and clutter budget, range vs false-alarm rate,
 // and the source spectrum with the atmosphere and detector response.
-import { useMemo } from "react";
+import { type ReactElement, useMemo } from "react";
 import uPlot from "uplot";
-import type { IrstResult } from "../api";
+import type { IrstResult, IrstShootout } from "../api";
 import { alpha, DASH, fmt, fmtKm, series, theme, toCsv } from "../format";
 import { axis, Chart, hline, vline } from "./Chart";
 import { Panel } from "./Panel";
@@ -83,7 +83,7 @@ export function IrstPdPlot({ res, themeKey }: { res: IrstResult; themeKey: strin
       note={
         <>
           Pd = P(≥ {res.confirm.m} of {res.confirm.n} looks fire), each look firing with Q(k − SNR). The thick curve is your false-alarm rate: k = {fmt(h.threshold_sigma, 3)} σ (per-look Pfa {fmt(h.pfa_look, 3)}).
-          Pd 0.9 at <b data-testid="irst-r90">{crossText(h.r90)}</b> · Pd 0.5 at <b data-testid="irst-r50">{crossText(h.r50)}</b>. Gaussian noise tail assumed, so Pd is optimistic.
+          {res.fluctuation_sigma > 0 && <> Intensity fluctuation: log-normal, sd(ln) = {fmt(res.fluctuation_sigma, 2)}, one draw per dwell.</>} Pd 0.9 at <b data-testid="irst-r90">{crossText(h.r90)}</b> · Pd 0.5 at <b data-testid="irst-r50">{crossText(h.r50)}</b>. Gaussian noise tail assumed, so Pd is optimistic.
         </>
       }
     >
@@ -108,6 +108,7 @@ export function IrstBudgetPlot({ res, themeKey }: { res: IrstResult; themeKey: s
       { label: "read", y: res.sigma_read, color: 3 },
       { label: "fixed pattern", y: res.sigma_fpn, color: 4 },
       { label: "structured clutter", y: res.sigma_clutter.map((v) => (v === null || v <= 0 ? null : v)), color: 5 },
+      ...(res.sigma_edge.some((v) => v !== null && v > 0) ? [{ label: "cloud-edge clutter", y: res.sigma_edge.map((v) => (v === null || v <= 0 ? null : v)), color: 7, dash: 2 }] : []),
       { label: "total noise", y: res.sigma_noise, color: 6, dash: 1, width: 2 },
     ],
     [res],
@@ -165,6 +166,140 @@ export function IrstSpectrumPlot({ res, themeKey }: { res: IrstResult; themeKey:
       note="Intensity I = ε A B(T) per µm, the same source seen through the path at this range, and the band the detector actually uses. The signal is the integral of intensity × transmittance × response ÷ (R² · photon energy).">
       <LinePlot id="irst-int" x={s.lam_um} lines={inten} xLabel="Wavelength (µm)" yLabel="Intensity (W sr⁻¹ µm⁻¹)" logY themeKey={themeKey} height={190} />
       <LinePlot id="irst-tau" x={s.lam_um} lines={tr} xLabel="Wavelength (µm)" yLabel="Transmittance / response" yRange={[0, 1.02]} themeKey={themeKey} height={170} />
+    </Panel>
+  );
+}
+
+export function IrstCumPlot({ res, themeKey }: { res: IrstResult; themeKey: string }) {
+  const K = res.headline.cumulative_scans;
+  const lines = useMemo<Line[]>(() => res.pd_cum.map((p, i) => ({ label: `${p.scans} scan${p.scans === 1 ? "" : "s"}`, y: p.pd, color: i, width: p.scans === K ? 3 : 1.5 })), [res, K]);
+  const cd = res.cum_detail;
+  const tl = useMemo<Line[]>(() => [{ label: `cumulative Pd at ${fmtKm(cd.range_km)}`, y: cd.pd, color: 0 }], [cd]);
+  const csv = () => toCsv(["range_km", ...res.pd_cum.map((p) => `pd_${p.scans}_scans`)], res.ranges_km.map((r, i) => [r, ...res.pd_cum.map((p) => p.pd[i])]));
+  const s = res.scan;
+  return (
+    <Panel
+      id="irst-cum"
+      title="5 · Cumulative detection over repeated scans"
+      csv={csv}
+      note={
+        <>
+          Cumulative Pd = 1 − (1 − Pd)^k for k independent scans of the same field; the target is assumed not to move. Revisit time {fmt(s.revisit_s, 3)} s, so {K} scans take {fmt(K * s.revisit_s, 3)} s; Pd 0.9 within {K} scans at{" "}
+          <b data-testid="irst-r90cum">{crossText(res.headline.r90_cum)}</b>.
+        </>
+      }
+    >
+      <LinePlot id="irst-cum" x={res.ranges_km} lines={lines} xLabel="Slant range (km)" yLabel="Cumulative Pd" logX yRange={[0, 1.02]} themeKey={themeKey} hlines={[{ y: 0.9 }]} height={190} />
+      <LinePlot id="irst-cumtime" x={cd.time_s} lines={tl} xLabel="Time (s)" yLabel="Cumulative Pd" yRange={[0, 1.02]} themeKey={themeKey} hlines={[{ y: 0.9 }]} height={150} />
+    </Panel>
+  );
+}
+
+/** Field of regard, field-of-view tiles and the sun (with its exclusion circle) in azimuth and elevation. */
+export function IrstScanPanel({ res, azCenter, elCenter }: { res: IrstResult; azCenter: number; elCenter: number }) {
+  const s = res.scan;
+  const sun = res.sun;
+  const wrap = (a: number) => ((((a - azCenter) % 360) + 540) % 360) - 180;       // azimuth relative to the look azimuth, -180..180
+  const halfAz = Math.max(s.for_az_deg / 2, s.fov_deg[0] / 2, 8) * 1.15;
+  const halfAzV = Math.min(180, halfAz);
+  const halfEl = Math.max(s.for_el_deg / 2, s.fov_deg[1] / 2, 4) * 1.4;
+  const W = 520, H = 250, pad = 34;
+  const X = (a: number) => pad + ((a + halfAzV) / (2 * halfAzV)) * (W - 2 * pad);
+  const Y = (e: number) => H - pad - ((e - (elCenter - halfEl)) / (2 * halfEl)) * (H - 2 * pad);
+  const tiles: ReactElement[] = [];
+  const pitchAz = s.fov_deg[0] * (s.mode === "staring" ? 1 : s.n_az > 1 ? (s.for_az_deg - s.fov_deg[0]) / (s.n_az - 1) / s.fov_deg[0] : 1);
+  const pitchEl = s.n_el > 1 ? (s.for_el_deg - s.fov_deg[1]) / (s.n_el - 1) : s.fov_deg[1];
+  if (s.mode === "step_stare" && s.n_az * s.n_el <= 600) {
+    for (let j = 0; j < s.n_el; j++)
+      for (let i = 0; i < s.n_az; i++) {
+        const a0 = -s.for_az_deg / 2 + i * pitchAz;
+        const e0 = elCenter - s.for_el_deg / 2 + j * pitchEl;
+        tiles.push(<rect key={`${i}-${j}`} x={X(a0)} y={Y(e0 + s.fov_deg[1])} width={Math.max(1, X(a0 + s.fov_deg[0]) - X(a0))} height={Math.max(1, Y(e0) - Y(e0 + s.fov_deg[1]))} fill="none" stroke="var(--series-1)" strokeWidth={0.8} opacity={0.7} />);
+      }
+  } else if (s.mode === "panoramic") {
+    for (let j = 0; j < s.n_el; j++) {
+      const e0 = elCenter - s.for_el_deg / 2 + j * pitchEl;
+      tiles.push(<rect key={j} x={X(-s.for_az_deg / 2)} y={Y(e0 + s.fov_deg[1])} width={X(s.for_az_deg / 2) - X(-s.for_az_deg / 2)} height={Math.max(1, Y(e0) - Y(e0 + s.fov_deg[1]))} fill="var(--series-1)" opacity={0.18} />);
+    }
+  }
+  const sx = X(wrap(sun.az_deg)), sy = Y(sun.el_deg);
+  const rx = (sun.exclusion_deg / (2 * halfAzV)) * (W - 2 * pad), ry = (sun.exclusion_deg / (2 * halfEl)) * (H - 2 * pad);
+  return (
+    <Panel
+      id="irst-scan"
+      title="6 · Search pattern, timing and sun"
+      note={
+        <>
+          {s.mode === "staring" ? "One fixed field of view." : s.mode === "step_stare" ? `${s.n_az} × ${s.n_el} tiles, each held for the ${s.n_eff}-look window.` : `${s.n_el} elevation bar${s.n_el === 1 ? "" : "s"} swept in azimuth.`}{" "}
+          Dwell {fmt(s.dwell_s * 1e3, 3)} ms ({s.looks_available} looks available, {s.n_eff} used), revisit <b data-testid="irst-revisit">{fmt(s.revisit_s, 3)} s</b>
+          {s.t_smear_s !== null && <>, smear-limited integration ≤ {fmt(s.t_smear_s * 1e3, 3)} ms</>}. False alarms per scan: {fmt(res.headline.far_per_scan, 3)}.{" "}
+          <span data-testid="irst-sun" className={sun.warn ? "warn-text" : ""}>
+            {sun.warn ? "⚠ " : ""}Sun {fmt(sun.separation_deg, 3)}° from the {s.mode === "staring" ? "field of view" : "field of regard"} (exclusion {fmt(sun.exclusion_deg, 3)}°).
+          </span>
+        </>
+      }
+    >
+      <svg className="export" viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Field of regard, field of view tiles and sun position" xmlns="http://www.w3.org/2000/svg">
+        <rect x={0} y={0} width={W} height={H} fill="var(--surface-1)" />
+        <rect x={X(-Math.min(s.for_az_deg, 360) / 2)} y={Y(elCenter + s.for_el_deg / 2)} width={X(Math.min(s.for_az_deg, 360) / 2) - X(-Math.min(s.for_az_deg, 360) / 2)} height={Y(elCenter - s.for_el_deg / 2) - Y(elCenter + s.for_el_deg / 2)} fill="none" stroke="var(--text-secondary)" strokeDasharray="5 4" />
+        {tiles}
+        {s.mode === "staring" && <rect x={X(-s.fov_deg[0] / 2)} y={Y(elCenter + s.fov_deg[1] / 2)} width={Math.max(2, X(s.fov_deg[0] / 2) - X(-s.fov_deg[0] / 2))} height={Math.max(2, Y(elCenter - s.fov_deg[1] / 2) - Y(elCenter + s.fov_deg[1] / 2))} fill="var(--series-1)" opacity={0.5} />}
+        <line x1={pad} y1={Y(0)} x2={W - pad} y2={Y(0)} stroke="var(--axis)" strokeDasharray="2 3" />
+        <ellipse cx={sx} cy={sy} rx={rx} ry={ry} fill={sun.warn ? "rgba(224,120,0,0.18)" : "none"} stroke={sun.warn ? "#c05800" : "var(--text-secondary)"} strokeDasharray="4 3" />
+        <circle cx={sx} cy={sy} r={5} fill="#e0a000" stroke="var(--text-primary)" />
+        <text x={sx + 8} y={sy - 8} fontSize={11} fill="var(--text-primary)">sun</text>
+        <text x={W / 2} y={H - 6} fontSize={11} textAnchor="middle" fill="var(--text-secondary)">azimuth relative to look direction (°)</text>
+        <text x={12} y={H / 2} fontSize={11} transform={`rotate(-90 12 ${H / 2})`} textAnchor="middle" fill="var(--text-secondary)">elevation (°)</text>
+        <text x={pad} y={H - pad + 14} fontSize={10} fill="var(--text-secondary)">{fmt(-halfAzV, 3)}</text>
+        <text x={W - pad} y={H - pad + 14} fontSize={10} textAnchor="end" fill="var(--text-secondary)">{fmt(halfAzV, 3)}</text>
+        <text x={pad - 4} y={Y(elCenter + halfEl) + 10} fontSize={10} textAnchor="end" fill="var(--text-secondary)">{fmt(elCenter + halfEl, 3)}</text>
+        <text x={pad - 4} y={Y(elCenter - halfEl)} fontSize={10} textAnchor="end" fill="var(--text-secondary)">{fmt(elCenter - halfEl, 3)}</text>
+      </svg>
+    </Panel>
+  );
+}
+
+export function IrstShootoutPanel({ data, busy, onRun, themeKey }: { data: IrstShootout | null; busy: boolean; onRun: () => void; themeKey: string }) {
+  const ok = (data?.bands ?? []).filter((b) => b.ranges_km && b.pd);
+  const lines = useMemo<Line[]>(() => ok.map((b, i) => ({ label: b.band, y: b.pd!, color: i })), [data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const csv = () => toCsv(["band", "range_pd90_km", "range_pd50_km"], (data?.bands ?? []).map((b) => [b.band, b.r90?.value_km ?? null, b.r50?.value_km ?? null]));
+  return (
+    <Panel
+      id="irst-shootout"
+      title="7 · Band comparison (same source, geometry and settings)"
+      csv={data ? csv : undefined}
+      note={
+        <>
+          Re-runs the search in each band preset (generic detector-family defaults: band, QE, dark current, read noise, well) with everything else unchanged.{" "}
+          <button type="button" className="small" data-testid="irst-shootout-run" disabled={busy} onClick={onRun}>
+            {busy ? "Computing…" : data ? "Recompute" : "Compare bands"}
+          </button>
+        </>
+      }
+    >
+      {data && (
+        <>
+          <table className="shootout" data-testid="irst-shootout-table">
+            <thead>
+              <tr>
+                <th>Band</th>
+                <th>Range at Pd 0.9</th>
+                <th>Range at Pd 0.5</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.bands.map((b) => (
+                <tr key={b.band}>
+                  <td>{b.label}</td>
+                  <td>{b.error ? b.error : b.r90 ? crossText(b.r90) : ""}</td>
+                  <td>{b.r50 ? crossText(b.r50) : ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {ok.length > 0 && ok[0].ranges_km && <LinePlot id="irst-shoot" x={ok[0].ranges_km} lines={lines} xLabel="Slant range (km)" yLabel="Probability of detection" logX yRange={[0, 1.02]} themeKey={themeKey} height={190} />}
+        </>
+      )}
     </Panel>
   );
 }

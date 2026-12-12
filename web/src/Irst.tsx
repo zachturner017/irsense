@@ -1,12 +1,12 @@
 // The IRST page: a second, separate use case (point-source search at a stated false-alarm rate).  It has its own
 // schema, presets and results; nothing here touches the imager page's configuration or results.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { evaluateIrst, fetchIrstPresets, fetchIrstSchema } from "./api";
-import type { Cfg, IrstResult, Notice, Preset, Schema } from "./api";
+import { evaluateIrst, fetchIrstPresets, fetchIrstSchema, irstShootout } from "./api";
+import type { Cfg, IrstResult, IrstShootout, Notice, Preset, Schema } from "./api";
 import { Controls } from "./Controls";
 import { fmt } from "./format";
-import { crossText, IrstBudgetPlot, IrstFarPlot, IrstPdPlot, IrstSpectrumPlot } from "./plots/IrstPlots";
-import { decodeHash, defaultsFrom, diff, encodeHash, merge, sanitize, setPath } from "./schema";
+import { crossText, IrstBudgetPlot, IrstCumPlot, IrstFarPlot, IrstPdPlot, IrstScanPanel, IrstShootoutPanel, IrstSpectrumPlot } from "./plots/IrstPlots";
+import { decodeHash, defaultsFrom, diff, encodeHash, getPath, merge, sanitize, setPath } from "./schema";
 
 function useThemeKey(): string {
   const mq = useMemo(() => matchMedia("(prefers-color-scheme: dark)"), []);
@@ -49,6 +49,8 @@ function IrstExplorer({ schema, presets }: { schema: Schema; presets: Preset[] }
   const [presetId, setPresetId] = useState("");
   const [detailRange, setDetailRange] = useState<number | null>(null);
   const [showNotices, setShowNotices] = useState(false);
+  const [shoot, setShoot] = useState<IrstShootout | null>(null);
+  const [shootBusy, setShootBusy] = useState(false);
   const themeKey = useThemeKey();
   const seq = useRef(0);
   const ctl = useRef<AbortController | null>(null);
@@ -79,6 +81,14 @@ function IrstExplorer({ schema, presets }: { schema: Schema; presets: Preset[] }
     return () => clearTimeout(t);
   }, [cfg, detailRange, schema, defaults]);
 
+  const runShootout = () => {
+    setShootBusy(true);
+    irstShootout(cfg)
+      .then((d) => setShoot(d))
+      .catch((e: Error) => setError(`Band comparison: ${e.message}`))
+      .finally(() => setShootBusy(false));
+  };
+  useEffect(() => setShoot(null), [cfg]);                    // a comparison belongs to the settings it was run with
   const onChange = (key: string, value: unknown) => {
     setCfg((c) => setPath(c, key, value as never));
     setPresetId("");
@@ -195,6 +205,9 @@ function IrstExplorer({ schema, presets }: { schema: Schema; presets: Preset[] }
             <div className="grid">
               <IrstFarPlot res={res} themeKey={themeKey} />
               <IrstSpectrumPlot res={res} themeKey={themeKey} />
+              <IrstCumPlot res={res} themeKey={themeKey} />
+              <IrstScanPanel res={res} azCenter={Number(getPath(cfg, "geometry.los_azimuth_deg"))} elCenter={Number(getPath(cfg, "scan.el_center_deg"))} />
+              <IrstShootoutPanel data={shoot} busy={shootBusy} onRun={runShootout} themeKey={themeKey} />
             </div>
             <footer className="prov">
               irsense {res.provenance.model_version} · IRST page. The source, its temperature and area, the clutter and the presets are generic, illustrative assumptions, not any specific system or measured data.
@@ -218,6 +231,10 @@ function IrstHeadline({ res }: { res: IrstResult }) {
         <span className="k">Range at Pd 0.5</span>
         <span className="v" data-testid="irst-headline-pd50">{crossText(h.r50)}</span>
       </div>
+      <div className="tile">
+        <span className="k">Pd 0.9 in {h.cumulative_scans} scans</span>
+        <span className="v" data-testid="irst-headline-cum">{crossText(h.r90_cum)}</span>
+      </div>
       <dl className="fom">
         <dt>Threshold</dt>
         <dd>{fmt(h.threshold_sigma, 3)} σ</dd>
@@ -225,6 +242,8 @@ function IrstHeadline({ res }: { res: IrstResult }) {
         <dd>{fmt(h.pfa_look, 3)}</dd>
         <dt>Looks / s</dt>
         <dd>{fmt(h.looks_per_s, 3)}</dd>
+        <dt>Revisit</dt>
+        <dd>{fmt(res.scan.revisit_s, 3)} s</dd>
         <dt>Pixels</dt>
         <dd>{fmt(h.n_pixels, 4)}</dd>
         <dt>IFOV</dt>

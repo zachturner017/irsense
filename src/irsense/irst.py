@@ -27,6 +27,8 @@ from . import atmosphere as atm
 from . import propagation as pp
 from . import scene as sc
 from . import engine
+from .bands import BAND_PRESETS
+from .cache import stable_hash
 from .clutter import filtered_fraction
 from .config import Config
 from .detector import Detector
@@ -117,6 +119,111 @@ def false_alarm_rate_per_hour(pfa_look: float, npix: int, looks_per_s: float, m:
     return 3600.0 * npix * looks_per_s * float(mofn(pfa_look, m, n))
 
 
+def pd_fluctuating(snr, k: float, m: int, n: int, sigma_ln: float, order: int = 48):
+    """Confirmed Pd when the source intensity is multiplied by a log-normal factor x with E[x] = 1 and sd(ln x) = ``sigma_ln``.
+
+    One draw of x per dwell (all n looks of a window share it), so the average is over the whole M-of-N probability:
+    Pd = E_x[ P_MN(Q(k - x SNR)) ], evaluated by Gauss-Hermite quadrature.  ``sigma_ln = 0`` is the steady source.
+    """
+    snr = np.asarray(snr, float)
+    if sigma_ln <= 0:
+        return pd_confirmed(snr, k, m, n)
+    z, w = np.polynomial.hermite.hermgauss(order)
+    x = np.exp(-0.5 * sigma_ln ** 2 + np.sqrt(2.0) * sigma_ln * z)             # E[x] = 1
+    pd = pd_confirmed(snr[..., None] * x, k, m, n)
+    return (pd * w).sum(axis=-1) / np.sqrt(np.pi)
+
+
+def cumulative_pd(pd_scan, scans: int):
+    """Probability of at least one confirmed detection in ``scans`` independent scans."""
+    return 1.0 - (1.0 - np.asarray(pd_scan, float)) ** scans
+
+
+# ----------------------------------------------------------------------------- scan and search
+def scan_timing(icfg: IrstConfig, fov_deg: tuple[float, float], ifov_rad: float) -> dict:
+    """Dwell, revisit and smear limit of the search pattern (all closed-form).
+
+    staring: one tile, the window of N looks takes N N_avg / f seconds.
+    step_stare: tiles = ceil of the field of regard over FOV (1 - overlap) in each axis; each tile costs the window time
+      plus the settle time; revisit = tiles x that.
+    panoramic: a point source is in the field of view for FOV_az / rate seconds, which holds floor(t f / N_avg) looks;
+      bars = ceil(for_el / (FOV_el (1 - overlap))); revisit = bars x for_az / rate.  The image moves rate x t_int during an
+      integration, so t_int <= smear_limit x IFOV / rate.
+    """
+    sc_, det = icfg.scan, icfg.detection
+    nfr, fps, n = det.frames_integrated, det.frame_rate_hz, det.confirm_n
+    window_s = n * nfr / fps
+    out = dict(mode=sc_.mode, fov_deg=list(fov_deg), window_s=window_s, looks_available=n, n_eff=n, t_smear_s=None,
+               n_az=1, n_el=1, dwell_s=window_s, revisit_s=window_s, for_az_deg=fov_deg[0], for_el_deg=fov_deg[1])
+    if sc_.mode == "staring":
+        return out
+    ov = 1.0 - sc_.overlap_fraction
+    out["for_az_deg"], out["for_el_deg"] = sc_.for_az_deg, sc_.for_el_deg
+    n_el = max(1, int(np.ceil(max(sc_.for_el_deg - fov_deg[1], 0.0) / (fov_deg[1] * ov) - 1e-9)) + 1)
+    out["n_el"] = n_el
+    if sc_.mode == "step_stare":
+        n_az = max(1, int(np.ceil(max(sc_.for_az_deg - fov_deg[0], 0.0) / (fov_deg[0] * ov) - 1e-9)) + 1)
+        out.update(n_az=n_az, dwell_s=window_s, revisit_s=n_az * n_el * (window_s + sc_.step_settle_s))
+        return out
+    rate = sc_.scan_rate_deg_s
+    t_dwell = fov_deg[0] / rate
+    looks = int(np.floor(t_dwell * fps / nfr + 1e-9))
+    out.update(dwell_s=t_dwell, looks_available=looks, n_eff=min(n, looks), revisit_s=n_el * sc_.for_az_deg / rate,
+               t_smear_s=sc_.smear_limit_px * ifov_rad / np.radians(rate), n_az=max(1, int(np.ceil(sc_.for_az_deg / (fov_deg[0] * ov)))))
+    return out
+
+
+def angular_separation_deg(az1, el1, az2, el2):
+    a1, e1, a2, e2 = (np.radians(np.asarray(v, float)) for v in (az1, el1, az2, el2))
+    c = np.sin(e1) * np.sin(e2) + np.cos(e1) * np.cos(e2) * np.cos(a1 - a2)
+    return np.degrees(np.arccos(np.clip(c, -1.0, 1.0)))
+
+
+def sun_separation_deg(sun_az: float, sun_el: float, az0: float, el0: float, d_az: float, d_el: float) -> float:
+    """Smallest angle between the sun and the rectangle of half-widths (d_az/2, d_el/2) around (az0, el0)."""
+    az = az0 + np.linspace(-d_az / 2, d_az / 2, 121)
+    el = np.clip(el0 + np.linspace(-d_el / 2, d_el / 2, 41), -90, 90)
+    A, E = np.meshgrid(az, el)
+    return float(angular_separation_deg(A, E, sun_az, sun_el).min())
+
+
+# ----------------------------------------------------------------------------- sea glint
+def fresnel_unpolarised(cos_i: float, n: float = 1.33) -> float:
+    """Fresnel reflectance of a smooth surface of refractive index ``n`` for unpolarised light at incidence cos_i."""
+    sin_t = np.sqrt(max(1.0 - cos_i ** 2, 0.0)) / n
+    cos_t = np.sqrt(max(1.0 - sin_t ** 2, 0.0))
+    rs = (cos_i - n * cos_t) / (cos_i + n * cos_t)
+    rp = (n * cos_i - cos_t) / (n * cos_i + cos_t)
+    return float(0.5 * (rs ** 2 + rp ** 2))
+
+
+def cox_munk_glint_factor(sun_el_deg: float, sun_az_deg: float, view_el_deg: float, view_az_deg: float, wind_ms: float) -> float:
+    """Dimensionless glint factor G so that the glint radiance is  L = E_n G  with E_n the solar irradiance normal to the beam.
+
+    Cox and Munk (1954), J. Opt. Soc. Am. 44, 838: facets have an isotropic Gaussian slope distribution with mean-square slope
+    sigma^2 = 0.003 + 0.00512 W (W = wind speed [m/s]), p = exp(-tan^2 beta / sigma^2) / (pi sigma^2); the facet that reflects the
+    sun to the viewer is tilted by beta from the vertical with cos 2 omega = s.v, and the reflected radiance is
+    L = E_n rho(omega) p / (4 cos theta_v cos^4 beta).  ``view_*`` is the direction from the surface to the sensor.
+    """
+    if sun_el_deg <= 0 or view_el_deg <= 0:
+        return 0.0
+    def vec(el, az):
+        e, a = np.radians(el), np.radians(az)
+        return np.array([np.cos(e) * np.sin(a), np.cos(e) * np.cos(a), np.sin(e)])
+    sv, vv = vec(sun_el_deg, sun_az_deg), vec(view_el_deg, view_az_deg)
+    nvec = sv + vv
+    nvec = nvec / np.linalg.norm(nvec)
+    cos_beta = float(nvec[2])
+    if cos_beta <= 0:
+        return 0.0
+    tan2 = (1.0 - cos_beta ** 2) / cos_beta ** 2
+    sig2 = 0.003 + 0.00512 * wind_ms
+    p = np.exp(-tan2 / sig2) / (np.pi * sig2)
+    cos_omega = float(np.sqrt(max((1.0 + sv @ vv) / 2.0, 0.0)))
+    cos_theta_v = float(np.sin(np.radians(view_el_deg)))
+    return float(fresnel_unpolarised(cos_omega) * p / (4.0 * cos_theta_v * cos_beta ** 4))
+
+
 # ----------------------------------------------------------------------------- intensity and signal
 def intensity_nu(grid_nu: np.ndarray, T_k: float, area_m2: float, emissivity: float) -> np.ndarray:
     """Grey-body spectral intensity [W sr^-1 (cm^-1)^-1]: eps A B(nu, T)."""
@@ -163,6 +270,41 @@ def _irst_notices(notices: list[dict]) -> list[dict]:
     return out
 
 
+def _cloud_background(cfg, atmos, g, h_s_km, dep, R, path, bcfg):
+    """Apparent radiance of a cloud layer behind the source, or None when the sight line does not reach it beyond the source.
+
+    The cloud is a grey emitter at the air temperature of its height, with emissivity eps = 1 - exp(-ratio x visible optical
+    depth), plus diffuse reflection r (E_sky [+ E_sun_horiz when sunlit]) / pi with r = R_c (1 - exp(-visible depth)), plus the
+    radiance from beyond the cloud that it transmits, (1 - eps - r) L_beyond with L_beyond = (Lp_space - Lp_cloud) / tau_cloud.
+    Zero optical depth therefore gives exactly the clear sky.  Seen through the path to the cloud:
+    L = tau_c L_cloud + Lp_c.  Returns (apparent radiance, clear-sky radiance for the same sight line).
+    """
+    h_c = bcfg.cloud_height_m / 1000.0
+    try:
+        Rc = float(atm.range_to_height(h_s_km, dep, h_c))
+    except ValueError:
+        return None
+    if not (Rc > R * 1.0001):
+        return None
+    key = stable_hash(dict(k="irst_cloud_path", atmos=atmos.key, h_s=h_s_km, dep=round(float(dep), 7), Rc=round(Rc, 6)))
+
+    def compute():
+        sun = atmos.sun_el > 1
+        cos_s = engine.scatter_cos(cfg, atmos, dep) if sun else None
+        geom = atm.make_path(h_s_km, dep, Rc, max_ds_km=2.0, max_dz_km=0.1)
+        ps = pp.integrate_path(atmos.profile, atmos.hydro, geom, atmos.grid, E_sun_z=atmos.E_sun_z if sun else None,
+                               cos_theta_scatter=cos_s)
+        return ps.tau_total[-1].copy(), ps.L_path[-1].copy()
+    (tau_c, Lp_c), _ = engine.PATH_CACHE.get(key, compute)
+    T_c = float(atmos.profile.at(h_c)[1])
+    eps = 1.0 - np.exp(-bcfg.cloud_ir_ratio * bcfg.cloud_optical_depth)
+    lit = (atmos.E_sky + (atmos.E_sun_horiz if bcfg.cloud_sunlit else 0.0)) / np.pi
+    L_beyond = (path.bg_L_path - Lp_c) / np.maximum(tau_c, 1e-12)
+    r_eff = bcfg.cloud_reflectance * (1.0 - np.exp(-bcfg.cloud_optical_depth))      # no cloud, no scattering
+    L_cloud = eps * planck_nu(g.nu, T_c) + r_eff * lit + max(1.0 - eps - r_eff, 0.0) * np.maximum(L_beyond, 0.0)
+    return tau_c * L_cloud + Lp_c, path.bg_L_path
+
+
 def evaluate(icfg: IrstConfig, ranges_km=None, *, detail_range_km: float | None = None, cancel=None) -> dict:
     cfg = to_imager_config(icfg)
     ranges = engine.default_ranges(cfg) if ranges_km is None else np.atleast_1d(np.asarray(ranges_km, float))
@@ -172,47 +314,83 @@ def evaluate(icfg: IrstConfig, ranges_km=None, *, detail_range_km: float | None 
     opt = Optics(cfg.optics, cfg.detector.pitch_um)
     det = Detector(g, cfg.band, cfg.detector, cfg.optics, opt)
     lam_s, lam_w = engine.effective_wavelengths(g, det)
-    src, det_cfg, cl = icfg.source, icfg.detection, icfg.clutter
+    src, det_cfg, cl, bcfg, scn = icfg.source, icfg.detection, icfg.clutter, icfg.background, icfg.scan
     nfr = det_cfg.frames_integrated
     cols, rows = cfg.detector.format_px
     npix = int(cols) * int(rows)
     looks_s = det_cfg.frame_rate_hz / nfr
+    fov_deg = (float(cols) * opt.ifov * 180 / np.pi, float(rows) * opt.ifov * 180 / np.pi)
+    timing = scan_timing(icfg, fov_deg, opt.ifov)
+    m, n_eff = det_cfg.confirm_m, timing["n_eff"]
+    looks_ok = n_eff >= m
+    sigma_fl = src.fluct_sigma if src.fluctuation == "lognormal" else 0.0
     n = len(ranges)
     keys = ("elevation_deg", "tau_band", "irradiance_w_m2", "signal_e", "frac", "t_int_ms", "bg_e", "sigma_noise",
-            "sigma_clutter", "snr", "scr", "sigma_shot", "sigma_dark", "sigma_read", "sigma_fpn", "sigma_quant")
+            "sigma_clutter", "snr", "scr", "sigma_shot", "sigma_dark", "sigma_read", "sigma_fpn", "sigma_quant", "sigma_edge")
     out = {k: np.full(n, np.nan) for k in keys}
     idx = np.array([i for i, p in enumerate(paths) if p.valid], int)
     I_nu = intensity_nu(g.nu, src.temperature_k, src.area_m2, src.emissivity)
     fom = engine.sensor_figures_of_merit(cfg, det, opt)
     A_ap = aperture_area_m2(cfg.optics.aperture_diameter_m, cfg.optics.obscuration_ratio)
-    spectra = None
+    spectra, bg_labels, t_capped = None, set(), False
+    h_s_km = icfg.geometry.sensor_altitude_m / 1000.0
     if idx.size:
         R = ranges[idx]
         dep = np.array([paths[i].depression_deg for i in idx])
         tau = np.stack([paths[i].tau for i in idx])
         kinds = [paths[i].bg_kind for i in idx]
         Lb = np.zeros_like(tau)
-        if any(k != "sky" for k in kinds):                              # the ground behind the source
-            thermal, _ = engine.thermal_stage(cfg)
-            T_bg, _T_tg = thermal.temperatures(cfg, atmos.hour)
+        if any(k != "sky" for k in kinds):                              # the surface behind (or under) the source
+            if bcfg.kind == "sea":
+                bg_mat, T_bg = sc.MATERIALS["water"], bcfg.sea_temperature_k
+            else:
+                thermal, _ = engine.thermal_stage(cfg)
+                bg_mat = thermal.bg
+                T_bg, _T_tg = thermal.temperatures(cfg, atmos.hour)
             for j, d in enumerate(dep):
                 if kinds[j] != "sky":
-                    Lb[j] = sc.surface_leaving_radiance(g, thermal.bg, T_bg, atmos.illumination(d), d)
+                    Lb[j] = sc.surface_leaving_radiance(g, bg_mat, T_bg, atmos.illumination(d), d)
+                    if bcfg.kind == "sea" and bcfg.sea_glint:
+                        Gf = cox_munk_glint_factor(atmos.sun_el, atmos.sun_az, abs(d), (icfg.geometry.los_azimuth_deg + 180.0) % 360.0,
+                                                   bcfg.sea_wind_ms)
+                        Lb[j] = Lb[j] + Gf * atmos.E_sun_norm
         La_b, bg_base, _surf = engine.background_apparent([paths[i] for i in idx], Lb)
+        edge_dL = np.zeros_like(La_b)
+        for j, k in enumerate(kinds):
+            if k != "sky":
+                bg_labels.add("sea" if bcfg.kind == "sea" else ("ground" if k == "ground" else "surface"))
+            elif bcfg.kind == "cloud":
+                cb = _cloud_background(cfg, atmos, g, h_s_km, dep[j], R[j], paths[idx[j]], bcfg)
+                if cb is None:
+                    bg_labels.add("sky")
+                else:
+                    La_b[j], clear = cb
+                    bg_base[j] = La_b[j]
+                    edge_dL[j] = np.abs(La_b[j] - clear)
+                    bg_labels.add("cloud")
+            else:
+                bg_labels.add("sky")
         rate_pt = signal_rate_e_s(g, det.S, I_nu, tau, R, A_ap, cfg.optics.transmission)
         rb = det.rate_from_radiance(La_b)
-        t = det.integration_time_s(rb)
+        t_auto = det.integration_time_s(rb)
+        t = np.minimum(t_auto, 1.0 / det_cfg.frame_rate_hz)                 # an integration cannot be longer than the frame period
+        scan_rate_rad = 0.0
+        if scn.mode == "panoramic":
+            scan_rate_rad = np.radians(scn.scan_rate_deg_s)
+            t = np.minimum(t, timing["t_smear_s"])
+        t_capped = bool(np.any(t < t_auto * (1 - 1e-9)))
         r0s = [[pp.fried_from_integral(paths[i].turb_integral, lam) for lam in lam_s] for i in idx]
         active = np.sqrt(cfg.detector.fill_factor)
         F = np.empty(idx.size)
         gfrac = np.zeros(idx.size)
+        edge_on = bcfg.kind == "cloud" and bcfg.cloud_edge_density > 0 and bool(np.any(edge_dL > 0))
         for j in range(idx.size):
             engine._check(cancel)
             def radial(nu, r0=r0s[j]):
                 return opt.mtf_system(nu, lam_s, lam_w, r0_by_lam=r0, t_int_s=0.0, pixel_active=1.0, include_pixel=False)
             F[j] = point_pixel_fraction(opt.ifov, radial, active_width=active,
-                                        smear_rad=cfg.optics.los_rate_urad_s * 1e-6 * t[j], phase_mode=det_cfg.phase_mode)
-            if cl.clutter_rms_fraction > 0:
+                                        smear_rad=(cfg.optics.los_rate_urad_s * 1e-6 + scan_rate_rad) * t[j], phase_mode=det_cfg.phase_mode)
+            if cl.clutter_rms_fraction > 0 or edge_on:
                 def mtf_c(nu, r0=r0s[j], te=float(t[j])):
                     return opt.mtf_system(nu, lam_s, lam_w, r0_by_lam=r0, t_int_s=te, pixel_active=active)
                 gfrac[j] = filtered_fraction(cl.clutter_corr_mrad * 1e-3, cl.clutter_exponent, mtf_c, opt.ifov,
@@ -220,19 +398,20 @@ def evaluate(icfg: IrstConfig, ranges_km=None, *, detail_range_km: float | None 
         dN = F * rate_pt * t
         Nb = rb * t
         nb = det.noise(Nb + dN, t, nfr)
-        sig_c = cl.clutter_rms_fraction * gfrac * det.rate_from_radiance(bg_base) * t
+        sig_c0 = cl.clutter_rms_fraction * gfrac * det.rate_from_radiance(bg_base) * t
+        p_e = bcfg.cloud_edge_density
+        sig_e = gfrac * np.sqrt(p_e * (1.0 - p_e)) * det.rate_from_radiance(edge_dL) * t if edge_on else np.zeros(idx.size)
+        sig_c = np.hypot(sig_c0, sig_e)
         sigma = np.hypot(nb.total, sig_c)
-        w = det.S * to_photons(I_nu, g.nu)
         out["elevation_deg"][idx] = -dep
         out["tau_band"][idx] = g.integrate(det.S * tau * I_nu[None, :]) / np.maximum(g.integrate(det.S * I_nu), 1e-300)
         out["irradiance_w_m2"][idx] = g.integrate(I_nu[None, :] * tau, axis=-1) / (R * 1e3) ** 2
         out["signal_e"][idx], out["frac"][idx], out["t_int_ms"][idx], out["bg_e"][idx] = dN, F, t * 1e3, Nb
-        out["sigma_noise"][idx], out["sigma_clutter"][idx] = nb.total, sig_c
+        out["sigma_noise"][idx], out["sigma_clutter"][idx], out["sigma_edge"][idx] = nb.total, sig_c, sig_e
         out["sigma_shot"][idx], out["sigma_dark"][idx], out["sigma_read"][idx] = nb.shot, nb.dark_shot, nb.read
         out["sigma_fpn"][idx], out["sigma_quant"][idx] = nb.fpn, nb.quant
         out["snr"][idx] = dN / sigma
         out["scr"][idx] = np.where(sig_c > 0, dN / np.maximum(sig_c, 1e-300), np.nan)
-        # spectra at the detail range
         rd = detail_range_km if detail_range_km is not None else float(np.sqrt(ranges[0] * ranges[-1]))
         j = int(np.argmin(np.abs(np.log(R / rd)))) if R.size else 0
         sel = _band_idx(g, cfg.band.lambda_min_um, cfg.band.lambda_max_um)
@@ -240,40 +419,98 @@ def evaluate(icfg: IrstConfig, ranges_km=None, *, detail_range_km: float | None 
         spectra = dict(range_km=float(R[j]), lam_um=g.lam_um[sel][order], intensity_w_sr_per_um=(I_nu * g.nu ** 2 * 1e-4)[sel][order],
                        tau=tau[j][sel][order], response=det.S[sel][order])
     snr = out["snr"]
-    # Pd at several false-alarm rates and the range-vs-FAR curve
     far0 = det_cfg.false_alarms_per_hour
-    m, nn = det_cfg.confirm_m, det_cfg.confirm_n
+    n_thr = max(n_eff, m)
     def curves(far):
-        pfa, k = threshold_sigma(far, npix, looks_s, m, nn)
-        return pfa, k, pd_confirmed(np.nan_to_num(snr, nan=-50.0), k, m, nn)
+        pfa, k = threshold_sigma(far, npix, looks_s, m, n_thr)
+        pdv = pd_fluctuating(np.nan_to_num(snr, nan=-50.0), k, m, n_thr, sigma_fl) if looks_ok else np.zeros(n)
+        return pfa, k, np.where(np.isfinite(snr), pdv, np.nan)
     pfa0, k0, pd0 = curves(far0)
-    pd0 = np.where(np.isfinite(snr), pd0, np.nan)
     pd_far = []
     for fac in FAR_FACTORS:
         far = far0 * fac
-        if not (1e-6 <= far <= 1e6):
-            continue
-        pfa, k, pdv = curves(far)
-        pd_far.append(dict(far_per_hour=far, pfa_look=pfa, threshold_sigma=k, pd=np.where(np.isfinite(snr), pdv, np.nan)))
+        if 1e-6 <= far <= 1e6:
+            pfa, k, pdv = curves(far)
+            pd_far.append(dict(far_per_hour=far, pfa_look=pfa, threshold_sigma=k, pd=pdv))
     r_far = []
     for far in FAR_SWEEP:
-        _pfa, k, pdv = curves(float(far))
-        pdv = np.where(np.isfinite(snr), pdv, np.nan)
+        _p, _k, pdv = curves(float(far))
         r_far.append(dict(far_per_hour=float(far), r50=engine.range_at_pd(ranges, pdv, 0.5), r90=engine.range_at_pd(ranges, pdv, 0.9)))
+    K = scn.cumulative_scans
+    pd_cum = [dict(scans=int(kk), pd=cumulative_pd(pd0, kk)) for kk in sorted({1, 2, 5, 10, K})]
+    pd_cumK = cumulative_pd(pd0, K)
+    jd = int(np.nanargmin(np.abs(np.log(ranges / (spectra["range_km"] if spectra else ranges[0]))))) if spectra else 0
+    ks = np.arange(1, 21)
+    cum_detail = dict(range_km=float(ranges[jd]), scans=ks, pd=cumulative_pd(pd0[jd], ks) if np.isfinite(pd0[jd]) else np.full(ks.size, np.nan),
+                      time_s=ks * timing["revisit_s"])
+    # sun exclusion
+    az0, el0 = icfg.geometry.los_azimuth_deg, scn.el_center_deg
+    d_az, d_el = (fov_deg if scn.mode == "staring" else (max(scn.for_az_deg, fov_deg[0]), max(scn.for_el_deg, fov_deg[1])))
+    sep = sun_separation_deg(atmos.sun_az, atmos.sun_el, az0, el0, d_az, d_el)
+    sun = dict(az_deg=atmos.sun_az, el_deg=atmos.sun_el, separation_deg=sep, exclusion_deg=scn.sun_exclusion_deg,
+               warn=bool(atmos.sun_el > -5.0 and sep < scn.sun_exclusion_deg))
     head = dict(r50=engine.range_at_pd(ranges, pd0, 0.5), r90=engine.range_at_pd(ranges, pd0, 0.9),
+                r90_cum=engine.range_at_pd(ranges, pd_cumK, 0.9), cumulative_scans=K,
                 pfa_look=pfa0, threshold_sigma=k0, looks_per_s=looks_s, n_pixels=npix,
-                far_check_per_hour=false_alarm_rate_per_hour(pfa0, npix, looks_s, m, nn),
+                far_check_per_hour=false_alarm_rate_per_hour(pfa0, npix, looks_s, m, n_thr),
+                far_per_scan=far0 / 3600.0 * timing["revisit_s"],
                 snr_max=float(np.nanmax(snr)) if np.isfinite(snr).any() else None,
-                ifov_urad=fom["ifov_urad"], fov_deg=[float(cols) * opt.ifov * 180 / np.pi, float(rows) * opt.ifov * 180 / np.pi],
-                sun_el_deg=atmos.sun_el, background=sorted({p.bg_kind for p in paths if p.valid}))
+                ifov_urad=fom["ifov_urad"], fov_deg=list(fov_deg), sun_el_deg=atmos.sun_el, background=sorted(bg_labels))
     from . import validity
     notices = _irst_notices(validity.check(cfg))
-    notices += [dict(level="amber", label="assumption", keys=["clutter.clutter_rms_fraction"], module="clutter.py (parametric clutter)",
-                     reason="Clutter parameters are assumptions; no sky or cloud statistics were measured or compared."),
-                dict(level="amber", label="assumption", keys=["detection.false_alarms_per_hour"], module="irst.py (Gaussian tail)",
-                     reason="The false-alarm threshold assumes Gaussian noise; real focal planes have heavier tails, so Pd is optimistic."),
-                dict(level="amber", label="assumption", keys=["source.temperature_k"], module="irst.py (point source)",
-                     reason="The source is a generic grey body of assumed temperature, area and emissivity, not measured data.")]
-    res = dict(ranges_km=ranges, pd=pd0, pd_far=pd_far, range_vs_far=r_far, headline=head, spectra=spectra,
-               confirm=dict(m=m, n=nn), notices=notices, **out)
+    def amber(keys, module, reason, label="assumption"):
+        notices.append(dict(level="amber", label=label, keys=keys, module=module, reason=reason))
+    amber(["clutter.clutter_rms_fraction"], "clutter.py (parametric clutter)",
+          "Clutter parameters are assumptions; no sky or cloud statistics were measured or compared.")
+    amber(["detection.false_alarms_per_hour"], "irst.py (Gaussian tail)",
+          "The false-alarm threshold assumes Gaussian noise; real focal planes have heavier tails, so Pd is optimistic.")
+    amber(["source.temperature_k"], "irst.py (point source)", "The source is a generic grey body of assumed temperature, area and emissivity, not measured data.")
+    if sigma_fl > 0:
+        amber(["source.fluct_sigma"], "irst.py (fluctuation)", "The log-normal spread is an assumption; one draw per dwell, independent between scans.")
+    if scn.mode != "staring":
+        amber(["scan.mode"], "irst.py (scan timing)", "Timing ignores turnaround, acceleration and gimbal dynamics; revisit times are lower bounds.")
+    if not looks_ok:
+        amber(["scan.scan_rate_deg_s", "detection.confirm_m", "detection.frames_integrated"], "irst.py (scan dwell)",
+              f"The source is in the field of view for {timing['dwell_s'] * 1e3:.3g} ms, which holds {timing['looks_available']} looks, fewer than "
+              f"the {m} needed to confirm: Pd is 0. Scan slower, widen the field of view or confirm with fewer looks.", "dwell too short")
+    if t_capped:
+        amber(["detection.frame_rate_hz", "scan.smear_limit_px", "detector.max_integration_ms"], "irst.py (integration time)",
+              "The integration time is capped by the frame period or, when panoramic, by the smear limit, below what the detector would use.",
+              "integration capped")
+    if sun["warn"]:
+        amber(["scan.sun_exclusion_deg", "geometry.los_azimuth_deg", "scan.el_center_deg"], "irst.py (sun exclusion)",
+              f"The sun is {sep:.3g}° from the {'field of view' if scn.mode == 'staring' else 'field of regard'}, inside the {scn.sun_exclusion_deg:g}° "
+              "exclusion angle: expect sun glare and stray light that this model does not include.", "sun near field of regard")
+    if bcfg.kind == "cloud":
+        amber(["background.kind", "background.cloud_reflectance"], "irst.py (cloud)",
+              "Cloud radiance is a grey layer at one height with an assumed reflectance and a two-level edge-clutter model; not compared with data. "
+              "Sight lines that do not reach the cloud beyond the source see clear sky.")
+    if bcfg.kind == "sea":
+        amber(["background.kind", "background.sea_wind_ms"], "irst.py (sea glint)",
+              "Sea radiance is emission plus reflected sky plus an isotropic Cox-Munk glint (n = 1.33); no whitecaps, swell, shadowing or "
+              "wavelength-dependent index. Not compared with data. It applies only where the sensor looks down onto the sea.")
+    res = dict(ranges_km=ranges, pd=pd0, pd_far=pd_far, pd_cum=pd_cum, cum_detail=cum_detail, range_vs_far=r_far, headline=head,
+               spectra=spectra, confirm=dict(m=m, n=n_thr, n_set=det_cfg.confirm_n), scan=timing, sun=sun, fluctuation_sigma=sigma_fl,
+               notices=notices, **out)
     return engine._jsonable(res)
+
+
+def band_shootout(icfg: IrstConfig, ranges_km=None, bands=None) -> list[dict]:
+    """The same source, geometry, optics and detection settings in each band preset (band and detector overridden).
+
+    The presets' detector values are generic family defaults (docs: bands.py), so this compares band choices, not products.
+    """
+    out = []
+    base = icfg.to_dict()
+    for name, b in BAND_PRESETS.items():
+        if not b["enabled"] or (bands and name not in bands):
+            continue
+        d = {**base, "band": {**base["band"], **b["overrides"]["band"]}, "detector": {**base["detector"], **b["overrides"]["detector"]}}
+        try:
+            r = evaluate(IrstConfig.from_dict(d), ranges_km)
+        except ValueError as e:
+            out.append(dict(band=name, label=b["label"], error=str(e)))
+            continue
+        out.append(dict(band=name, label=b["label"], ranges_km=r["ranges_km"], pd=r["pd"], r50=r["headline"]["r50"], r90=r["headline"]["r90"],
+                        snr=r["snr"], threshold_sigma=r["headline"]["threshold_sigma"]))
+    return out

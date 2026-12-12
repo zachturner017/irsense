@@ -149,3 +149,154 @@ def test_imager_config_is_unaffected():
     from irsense.config import Config, control_schema
     assert not any(c["key"].startswith(("geometry.", "source.")) for c in control_schema()["controls"])
     assert Config().platform.altitude_agl_m == 3000.0
+
+
+# ---------------------------------------------------------------- slice B: scan, fluctuation, backgrounds
+from irsense.config import Config  # noqa: E402
+
+
+def test_fluctuation_sigma_zero_is_the_steady_source():
+    snr = np.array([2.0, 5.0, 9.0])
+    assert np.allclose(irst.pd_fluctuating(snr, 4.0, 2, 3, 0.0), irst.pd_confirmed(snr, 4.0, 2, 3))
+
+
+def test_fluctuation_quadrature_matches_monte_carlo_and_has_unit_mean():
+    rng = np.random.default_rng(3)
+    s = 0.6
+    x = np.exp(-0.5 * s ** 2 + s * rng.standard_normal(400_000))
+    assert x.mean() == pytest.approx(1.0, abs=0.01)
+    for snr, k, m, n in [(6.0, 4.0, 1, 1), (5.0, 4.5, 2, 3)]:
+        mc = irst.pd_confirmed(snr * x, k, m, n).mean()
+        assert irst.pd_fluctuating(snr, k, m, n, s) == pytest.approx(mc, abs=0.004)
+
+
+def test_fluctuation_lowers_pd_when_the_steady_pd_is_high():
+    assert irst.pd_fluctuating(9.0, 4.0, 1, 1, 0.8) < irst.pd_confirmed(9.0, 4.0, 1, 1)
+    assert irst.pd_fluctuating(2.0, 4.0, 1, 1, 0.8) > irst.pd_confirmed(2.0, 4.0, 1, 1)
+
+
+def test_cumulative_pd_by_hand():
+    assert irst.cumulative_pd(0.5, 3) == pytest.approx(0.875)
+    assert irst.cumulative_pd(0.0, 10) == 0.0 and irst.cumulative_pd(1.0, 4) == 1.0
+
+
+def _timing(**over):
+    d = {"detector": {"format_px": [640, 512]}}
+    for k, v in over.items():
+        d.setdefault(k, {}).update(v)
+    c = IrstConfig.from_dict(d)
+    ifov = 15e-6 / 0.30
+    fov = (640 * ifov * 180 / np.pi, 512 * ifov * 180 / np.pi)
+    return irst.scan_timing(c, fov, ifov), fov
+
+
+def test_staring_window_time_by_hand():
+    t, _ = _timing(detection={"frame_rate_hz": 50, "frames_integrated": 2, "confirm_n": 3})
+    assert t["revisit_s"] == pytest.approx(3 * 2 / 50)
+
+
+def test_step_stare_tiles_and_revisit_by_hand():
+    t, fov = _timing(scan={"mode": "step_stare", "for_az_deg": 30.0, "for_el_deg": 10.0, "overlap_fraction": 0.0, "step_settle_s": 0.1},
+                     detection={"frame_rate_hz": 100, "frames_integrated": 1, "confirm_n": 3})
+    n_az = int(np.ceil((30.0 - fov[0]) / fov[0])) + 1
+    n_el = int(np.ceil((10.0 - fov[1]) / fov[1])) + 1
+    assert (t["n_az"], t["n_el"]) == (n_az, n_el)
+    assert t["revisit_s"] == pytest.approx(n_az * n_el * (0.03 + 0.1))
+
+
+def test_panoramic_dwell_looks_smear_by_hand():
+    t, fov = _timing(scan={"mode": "panoramic", "for_az_deg": 360.0, "for_el_deg": 5.0, "scan_rate_deg_s": 60.0, "overlap_fraction": 0.0,
+                           "smear_limit_px": 0.5},
+                     detection={"frame_rate_hz": 100, "frames_integrated": 1, "confirm_n": 3})
+    ifov = 15e-6 / 0.30
+    assert t["dwell_s"] == pytest.approx(fov[0] / 60.0)
+    assert t["looks_available"] == int(np.floor(fov[0] / 60.0 * 100))
+    assert t["t_smear_s"] == pytest.approx(0.5 * ifov / np.radians(60.0))
+    n_el = int(np.ceil((5.0 - fov[1]) / fov[1])) + 1
+    assert t["revisit_s"] == pytest.approx(n_el * 360.0 / 60.0)
+
+
+def test_too_short_a_dwell_gives_zero_pd():
+    r = irst.evaluate(IrstConfig.from_dict({"geometry": {"range_num": 6},
+                                            "scan": {"mode": "panoramic", "scan_rate_deg_s": 600.0},
+                                            "detection": {"confirm_m": 3, "confirm_n": 3, "frame_rate_hz": 100}}))
+    assert r["scan"]["looks_available"] < 3
+    assert np.nansum(np.array([v or 0 for v in r["pd"]])) == 0.0
+    assert any(n["label"] == "dwell too short" for n in r["notices"])
+
+
+def test_panoramic_smear_caps_integration_time():
+    r = irst.evaluate(IrstConfig.from_dict({"geometry": {"range_num": 6}, "scan": {"mode": "panoramic"}}))
+    cap_ms = r["scan"]["t_smear_s"] * 1e3
+    assert max(v for v in r["t_int_ms"] if v is not None) <= cap_ms * (1 + 1e-9)
+
+
+def test_sun_separation_geometry():
+    assert irst.sun_separation_deg(0.0, 0.0, 0.0, 0.0, 10.0, 10.0) == pytest.approx(0.0, abs=1e-6)
+    assert irst.sun_separation_deg(90.0, 0.0, 0.0, 0.0, 10.0, 10.0) == pytest.approx(85.0, abs=0.3)
+    assert irst.sun_separation_deg(0.0, 60.0, 0.0, 0.0, 10.0, 10.0) == pytest.approx(55.0, abs=0.3)
+
+
+def test_sun_exclusion_warning_when_the_sun_is_in_the_field_of_regard():
+    base = {"geometry": {"range_num": 4}, "site": {"local_hour": 12.0}}
+    r = irst.evaluate(IrstConfig.from_dict({**base, "scan": {"mode": "step_stare", "for_az_deg": 360.0, "for_el_deg": 90.0, "el_center_deg": 45.0}}))
+    assert r["sun"]["warn"]
+    r2 = irst.evaluate(IrstConfig.from_dict({**base, "site": {"local_hour": 0.0}}))
+    assert not r2["sun"]["warn"]
+
+
+def test_fresnel_normal_incidence_by_hand():
+    assert irst.fresnel_unpolarised(1.0, 1.33) == pytest.approx(((1.33 - 1) / (1.33 + 1)) ** 2)
+
+
+def test_glint_mirror_geometry_closed_form():
+    # sun at 60 deg elevation, sensor on the opposite side at 60 deg: a flat facet reflects it (beta = 0, omega = 30 deg)
+    W = 5.0
+    sig2 = 0.003 + 0.00512 * W
+    expect = irst.fresnel_unpolarised(np.cos(np.radians(30))) / (np.pi * sig2) / (4 * np.sin(np.radians(60)))
+    assert irst.cox_munk_glint_factor(60, 0, 60, 180, W) == pytest.approx(expect, rel=1e-9)
+    assert irst.cox_munk_glint_factor(60, 0, 60, 0, W) < 1e-3 * expect          # looking toward the sun: the facet tilt is huge, so almost no glint
+    assert irst.cox_munk_glint_factor(-5, 0, 60, 180, W) == 0.0                 # sun below the horizon
+
+
+def test_glint_widens_with_wind():
+    calm = irst.cox_munk_glint_factor(60, 0, 40, 180, 1.0)
+    windy = irst.cox_munk_glint_factor(60, 0, 40, 180, 12.0)
+    off = irst.cox_munk_glint_factor(60, 0, 20, 180, 1.0)
+    assert off < calm           # a calm sea only glints near the mirror direction
+    assert windy > 0
+
+
+def test_clear_cloud_equals_sky_and_thick_cloud_changes_the_background():
+    geo = {"source_altitude_m": 6000.0, "sensor_altitude_m": 2000.0, "range_start_km": 20, "range_stop_km": 60, "range_num": 4}
+    sky = irst.evaluate(IrstConfig.from_dict({"geometry": geo}))
+    clear = irst.evaluate(IrstConfig.from_dict({"geometry": geo, "background": {"kind": "cloud", "cloud_optical_depth": 0.0, "cloud_height_m": 9000}}))
+    assert "cloud" in clear["headline"]["background"]
+    assert np.allclose(np.array(sky["bg_e"], float), np.array(clear["bg_e"], float), rtol=1e-3)   # equal up to the two path discretisations
+    thick = irst.evaluate(IrstConfig.from_dict({"geometry": geo, "background": {"kind": "cloud", "cloud_optical_depth": 20.0, "cloud_height_m": 9000,
+                                                                              "cloud_edge_density": 0.3}}))
+    assert not np.allclose(np.array(sky["bg_e"], float), np.array(thick["bg_e"], float))
+    assert np.nanmax(np.array(thick["sigma_edge"], float)) > 0           # edge clutter exists only with a cloud
+
+
+def test_edge_clutter_is_zero_at_density_zero_and_one():
+    geo = {"source_altitude_m": 6000.0, "sensor_altitude_m": 2000.0, "range_start_km": 20, "range_stop_km": 60, "range_num": 4}
+    for p in (0.0, 1.0):
+        r = irst.evaluate(IrstConfig.from_dict({"geometry": geo, "background": {"kind": "cloud", "cloud_optical_depth": 20.0, "cloud_height_m": 9000,
+                                                                                "cloud_edge_density": p}}))
+        assert np.nanmax(np.array(r["sigma_edge"], float)) == 0.0
+
+
+def test_sea_background_labelled_and_glint_adds_background():
+    geo = {"source_altitude_m": 300.0, "sensor_altitude_m": 3000.0, "range_start_km": 5, "range_stop_km": 30, "range_num": 4}
+    site = {"local_hour": 12.0}
+    a = irst.evaluate(IrstConfig.from_dict({"geometry": geo, "site": site, "background": {"kind": "sea", "sea_glint": False}}))
+    b = irst.evaluate(IrstConfig.from_dict({"geometry": geo, "site": site, "background": {"kind": "sea", "sea_glint": True, "sea_wind_ms": 8.0}}))
+    assert a["headline"]["background"] == ["sea"]
+    assert np.all(np.array(b["bg_e"], float) >= np.array(a["bg_e"], float))
+
+
+def test_band_shootout_covers_every_band():
+    out = irst.band_shootout(IrstConfig.from_dict({"geometry": {"range_num": 8}}))
+    assert [o["band"] for o in out] == ["SWIR", "eSWIR", "MWIR", "LWIR"]
+    assert all("r90" in o or "error" in o for o in out)

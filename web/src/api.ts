@@ -430,6 +430,9 @@ export interface IrstResult {
   headline: {
     r50: IrstCrossing;
     r90: IrstCrossing;
+    r90_cum: IrstCrossing;
+    cumulative_scans: number;
+    far_per_scan: number;
     pfa_look: number;
     threshold_sigma: number;
     looks_per_s: number;
@@ -442,7 +445,26 @@ export interface IrstResult {
     background: string[];
   };
   spectra: { range_km: number; lam_um: number[]; intensity_w_sr_per_um: number[]; tau: number[]; response: number[] } | null;
-  confirm: { m: number; n: number };
+  confirm: { m: number; n: number; n_set: number };
+  pd_cum: { scans: number; pd: Series }[];
+  cum_detail: { range_km: number; scans: number[]; pd: Series; time_s: number[] };
+  scan: {
+    mode: string;
+    fov_deg: [number, number];
+    window_s: number;
+    looks_available: number;
+    n_eff: number;
+    t_smear_s: number | null;
+    n_az: number;
+    n_el: number;
+    dwell_s: number;
+    revisit_s: number;
+    for_az_deg: number;
+    for_el_deg: number;
+  };
+  sun: { az_deg: number; el_deg: number; separation_deg: number; exclusion_deg: number; warn: boolean };
+  fluctuation_sigma: number;
+  sigma_edge: Series;
   notices: Notice[];
   elevation_deg: Series;
   tau_band: Series;
@@ -481,4 +503,14 @@ export async function evaluateIrst(config: Cfg, detailRange: number | null, sign
     throw new Error(msg);
   }
   return (await r.json()) as IrstResult;
+}
+
+export interface IrstShootout {
+  bands: { band: string; label: string; error?: string; ranges_km?: number[]; pd?: Series; r50?: IrstCrossing; r90?: IrstCrossing; snr?: Series }[];
+  note: string;
+}
+export async function irstShootout(config: Cfg, signal?: AbortSignal): Promise<IrstShootout> {
+  const r = await fetch("api/irst/shootout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ config }), signal });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return (await r.json()) as IrstShootout;
 }

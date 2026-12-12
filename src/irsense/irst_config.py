@@ -23,6 +23,7 @@ IRST_GROUPS = [
     dict(id="site", label="Site and time"),
     dict(id="clutter", label="Background and clutter"),
     dict(id="detection", label="Detection"),
+    dict(id="scan", label="Scan and search"),
     dict(id="meta", label="Run"),
 ]
 
@@ -56,6 +57,13 @@ class IrstSourceCfg:
                          valid="Illustrative assumption, not measured data.")
     emissivity: float = ctl(0.8, group="source", label="Emissivity", min=0.0, exclusive_min=True, max=1.0, step=0.01,
                             typical=(0.3, 1.0), help="Grey emissivity; intensity I = ε A B(T) per unit wavenumber.")
+    fluctuation: str = ctl("none", group="source", label="Intensity fluctuation", choices=["none", "lognormal"],
+                           help=("none: a steady source. lognormal: the source's intensity is multiplied by a log-normal factor of mean 1 "
+                                 "(one draw per dwell, independent between scans)."),
+                           valid="The spread is an assumption, not measured.")
+    fluct_sigma: float = ctl(0.5, group="source", label="Fluctuation spread", min=0.0, max=2.0, step=0.05, typical=(0.1, 1.0),
+                             help="Standard deviation of ln(intensity factor) (0.5 is about ±5 dB).", when={"source.fluctuation": "lognormal"},
+                             valid="An assumption.")
 
 
 @dataclass
@@ -94,6 +102,65 @@ class IrstDetectionCfg:
                           help="Where the source falls on the pixel: averaged over phases, worst, or best.")
 
 
+@dataclass
+class IrstBackgroundCfg:
+    kind: str = ctl("auto", group="clutter", label="Background behind the source", choices=["auto", "cloud", "sea"],
+                    help=("auto: clear sky when the sensor looks level or up, the ground when it looks down past the source. cloud: a cloud "
+                          "layer behind the source (when the sight line reaches it beyond the source). sea: the sea when looking down."),
+                    valid="Cloud and sea are simple models, not compared with measurements.")
+    cloud_height_m: float = ctl(3000.0, group="clutter", label="Cloud height", unit="m", min=100.0, max=15000.0, step=100,
+                                typical=(500.0, 10000.0), help="Height of the cloud layer; its temperature is the air temperature there.",
+                                when={"background.kind": "cloud"})
+    cloud_optical_depth: float = ctl(5.0, group="clutter", label="Cloud visible optical depth", min=0.0, max=100.0, step=0.5,
+                                     typical=(0.5, 30.0), help="Visible optical depth of the cloud (finite: thin cloud passes the sky behind it).",
+                                     when={"background.kind": "cloud"})
+    cloud_ir_ratio: float = ctl(0.5, group="clutter", label="IR / visible optical depth", min=0.0, max=2.0, step=0.05,
+                                typical=(0.3, 1.0), help="Infrared absorption optical depth as a fraction of the visible one; emissivity = 1 - exp(-ratio x depth).",
+                                when={"background.kind": "cloud"}, valid="A rule-of-thumb ratio taken as an assumption, not verified here.")
+    cloud_sunlit: bool = ctl(True, group="clutter", label="Cloud sunlit", help="Sunlit: scattered sun and sky reflect off the cloud; shaded: sky only.",
+                             when={"background.kind": "cloud"})
+    cloud_reflectance: float = ctl(0.1, group="clutter", label="Cloud reflectance in band", min=0.0, max=1.0, step=0.01, typical=(0.02, 0.6),
+                                   help="Constant diffuse reflectance of the cloud across the band (high in SWIR, low in MWIR and LWIR).",
+                                   when={"background.kind": "cloud"}, valid="An assumption: real cloud reflectance varies with wavelength and droplet size.")
+    cloud_edge_density: float = ctl(0.1, group="clutter", label="Cloud edge density", min=0.0, max=1.0, step=0.01, typical=(0.0, 0.5),
+                                    help=("Fraction of the local window that is cloud against clear sky (0 = uniform). Clutter rms from edges = "
+                                          "|L_cloud - L_clear| sqrt(p (1 - p)), then filtered like other clutter."),
+                                    when={"background.kind": "cloud"}, valid="An assumption: a two-level (cloud / clear) mixture.")
+    sea_temperature_k: float = ctl(288.0, group="clutter", label="Sea temperature", unit="K", min=250.0, max=310.0, step=0.5,
+                                   typical=(273.0, 305.0), help="Sea-surface temperature.", when={"background.kind": "sea"})
+    sea_wind_ms: float = ctl(5.0, group="clutter", label="Sea wind", unit="m/s", min=0.0, max=25.0, step=0.5, typical=(0.0, 15.0),
+                             help="Wind speed; sets the wave-slope spread of the Cox-Munk sun glint, sigma^2 = 0.003 + 0.00512 W.",
+                             when={"background.kind": "sea"}, valid="Isotropic Cox-Munk slope distribution; no whitecaps, swell or shadowing.")
+    sea_glint: bool = ctl(True, group="clutter", label="Include sun glint", help="Add the Cox-Munk glint of the sun on the sea.",
+                          when={"background.kind": "sea"})
+
+
+@dataclass
+class IrstScanCfg:
+    mode: str = ctl("staring", group="scan", label="Search mode", choices=["staring", "step_stare", "panoramic"],
+                    help=("staring: one fixed field of view. step_stare: stop at each field-of-view tile of the field of regard, dwell, step. "
+                          "panoramic: sweep the azimuth continuously, bar by bar."))
+    for_az_deg: float = ctl(360.0, group="scan", label="Field of regard, azimuth", unit="deg", min=0.1, max=360.0, step=1, typical=(10.0, 360.0),
+                            help="Azimuth extent searched, centred on the look azimuth.", when={"scan.mode": ["step_stare", "panoramic"]})
+    for_el_deg: float = ctl(10.0, group="scan", label="Field of regard, elevation", unit="deg", min=0.1, max=90.0, step=0.5, typical=(1.0, 40.0),
+                            help="Elevation extent searched.", when={"scan.mode": ["step_stare", "panoramic"]})
+    el_center_deg: float = ctl(0.0, group="scan", label="Elevation of the centre", unit="deg", min=-90.0, max=90.0, step=0.5, typical=(-20.0, 20.0),
+                               help="Elevation of the field of view or field of regard centre (used for the sun-exclusion check).")
+    overlap_fraction: float = ctl(0.1, group="scan", label="Tile overlap", min=0.0, max=0.5, step=0.01, typical=(0.0, 0.3),
+                                  help="Overlap of neighbouring fields of view.", when={"scan.mode": ["step_stare", "panoramic"]})
+    scan_rate_deg_s: float = ctl(30.0, group="scan", label="Scan rate", unit="deg/s", min=0.1, max=720.0, step=1, typical=(5.0, 180.0), log=True,
+                                 help="Azimuth sweep rate. A point source stays in the field of view for FOV / rate seconds.", when={"scan.mode": "panoramic"})
+    step_settle_s: float = ctl(0.05, group="scan", label="Step and settle time", unit="s", min=0.0, max=5.0, step=0.01, typical=(0.0, 0.5),
+                               help="Time to move to and settle on the next tile.", when={"scan.mode": "step_stare"})
+    smear_limit_px: float = ctl(0.5, group="scan", label="Smear limit", unit="px", min=0.01, max=10.0, step=0.05, typical=(0.1, 2.0),
+                                help="Largest image motion allowed during one integration; it caps the integration time when scanning.",
+                                when={"scan.mode": "panoramic"})
+    sun_exclusion_deg: float = ctl(20.0, group="scan", label="Sun exclusion angle", unit="deg", min=0.0, max=90.0, step=1, typical=(5.0, 45.0),
+                                   help="Warn when the sun is closer than this to the field of view or regard.")
+    cumulative_scans: int = ctl(3, group="scan", label="Scans for cumulative Pd", min=1, max=100, step=1, typical=(1, 10),
+                                help="Number of scans over which cumulative Pd is reported (independent scans; the target is assumed not to move).")
+
+
 def _optics_default() -> OpticsCfg:
     return OpticsCfg(aperture_diameter_m=0.15, focal_length_m=0.30)
 
@@ -114,6 +181,8 @@ class IrstConfig:
     detector: DetectorCfg = ctl(group="sensor", help="Detector.", factory=_detector_default)
     clutter: IrstClutterCfg = ctl(group="clutter", help="Clutter.", factory=IrstClutterCfg)
     detection: IrstDetectionCfg = ctl(group="detection", help="Detection.", factory=IrstDetectionCfg)
+    background: IrstBackgroundCfg = ctl(group="clutter", help="Background.", factory=IrstBackgroundCfg)
+    scan: IrstScanCfg = ctl(group="scan", help="Scan and search.", factory=IrstScanCfg)
 
     @classmethod
     def from_dict(cls, d: dict) -> "IrstConfig":
@@ -138,6 +207,9 @@ class IrstConfig:
         _require(de.kind == "photon", "the IRST page models photon detectors only")
         _require(de.integration_time_ms == "auto" or float(de.integration_time_ms) > 0, "integration_time_ms invalid")
         _require(de.qe_cut_on_um < de.qe_cut_off_um, "detector.qe_cut_on_um must be below qe_cut_off_um")
+        _require(self.scan.mode in ("staring", "step_stare", "panoramic"), "scan.mode invalid")
+        _require(self.background.kind in ("auto", "cloud", "sea"), "background.kind invalid")
+        _require(self.source.fluctuation in ("none", "lognormal"), "source.fluctuation invalid")
         _require(dt.confirm_m <= dt.confirm_n, "confirm_m must not exceed confirm_n")
         _require(self.atmosphere.model in ("tropical", "midlatitude_summer", "midlatitude_winter", "subarctic_summer",
                                            "subarctic_winter", "us_standard_1976"), "atmosphere.model invalid")

@@ -520,3 +520,32 @@ test("IRST page: false-alarm rate moves the detection range", async ({ page }) =
   await numBox(page, "detection.false_alarms_per_hour").fill("0.001");
   await expect.poll(async () => await page.getByTestId("irst-headline-pd90").textContent(), { timeout: 30_000 }).not.toBe(a);
 });
+
+test("IRST page: scan mode shows tiles and revisit, and the band comparison runs", async ({ page }) => {
+  await page.goto("/?view=irst");
+  await expect(page.getByTestId("irst-headline-pd90")).not.toBeEmpty({ timeout: 30_000 });
+  await expect(page.locator(".control[data-key='scan.scan_rate_deg_s']")).toHaveCount(0);          // panoramic-only control is hidden
+  const sel = page.locator(".control[data-key='scan.mode'] select");
+  await sel.selectOption("panoramic");
+  await expect(page.locator(".control[data-key='scan.scan_rate_deg_s']")).toHaveCount(1);
+  await expect(page.getByTestId("irst-revisit")).toContainText(/s$/, { timeout: 30_000 });
+  const revisit = await page.getByTestId("irst-revisit").textContent();
+  await numBox(page, "scan.scan_rate_deg_s").fill("10");
+  await expect.poll(async () => await page.getByTestId("irst-revisit").textContent(), { timeout: 30_000 }).not.toBe(revisit);
+  await expect(page.getByTestId("irst-sun")).toContainText("Sun");
+  await page.getByTestId("irst-shootout-run").click();
+  await expect(page.getByTestId("irst-shootout-table")).toContainText("MWIR", { timeout: 90_000 });
+  await expect(page.getByTestId("irst-shootout-table")).toContainText("LWIR");
+});
+
+test("IRST page: fluctuation and cloud controls appear only when chosen", async ({ page }) => {
+  await page.goto("/?view=irst");
+  await expect(page.getByTestId("irst-headline-pd90")).not.toBeEmpty({ timeout: 30_000 });
+  await expect(page.locator(".control[data-key='source.fluct_sigma']")).toHaveCount(0);
+  await page.locator(".control[data-key='source.fluctuation'] select").selectOption("lognormal");
+  await expect(page.locator(".control[data-key='source.fluct_sigma']")).toHaveCount(1);
+  await expect(page.locator(".control[data-key='background.cloud_height_m']")).toHaveCount(0);
+  await page.locator(".control[data-key='background.kind'] select").selectOption("cloud");
+  await expect(page.locator(".control[data-key='background.cloud_height_m']")).toHaveCount(1);
+  await expect(page.getByTestId("irst-headline-pd90")).not.toBeEmpty();
+});
