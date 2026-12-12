@@ -374,3 +374,15 @@ def test_image_endpoint_validates_and_returns():
     for bad in ({"range_km": -1}, {"range_km": 100, "size": 33}, {"range_km": 100, "seed": -1}, {"range_km": 100, "seed": True}):
         assert c.post("/api/irst/image", json={"config": {}, **bad}).status_code == 422
     assert c.post("/api/irst/image", json={"config": {"bogus": 1}, "range_km": 100}).status_code == 422
+
+
+def test_all_irst_presets_load_and_have_a_finite_detection_range():
+    from irsense_server.app import load_irst_presets
+    ps = {p["id"]: p for p in load_irst_presets()}
+    assert {"irst_sky_mwir", "irst_sky_lwir", "irst_sky_swir"} <= set(ps)
+    for pid in ("irst_sky_lwir", "irst_sky_swir"):
+        cfg = IrstConfig.from_dict(ps[pid]["config"])
+        h = irst.evaluate(cfg)["headline"]
+        assert h["r50"]["value_km"] is not None and 5 < h["r50"]["value_km"] < 200, pid
+        assert ps[pid]["illustrative"] and "illustrative" in ps[pid]["name"]
+    assert ps["irst_sky_lwir"]["config"]["band"]["name"] == "LWIR" and ps["irst_sky_swir"]["config"]["band"]["name"] == "SWIR"

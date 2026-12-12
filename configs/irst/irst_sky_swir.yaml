@@ -1,0 +1,25 @@
+# GENERIC, ILLUSTRATIVE point-source search in the SWIR, daytime clear sky. Not measured data.
+# Assumed: the generic TE-cooled InGaAs family defaults of bands.py (qe 0.80, 1.7 um cut-off). A 320 K source emits almost nothing
+# below 1.7 um (Pd is 0 at every range at 320 K), so this preset uses an assumed 600 K grey body to give a readable curve.
+name: Generic 600 K point source vs sky, SWIR (illustrative)
+source:
+  temperature_k: 600
+  area_m2: 0.1
+band:
+  name: SWIR
+  lambda_min_um: 0.92
+  lambda_max_um: 1.7
+  edge_width_um: 0.03
+detector:
+  kind: photon
+  qe_peak: 0.80
+  qe_cut_on_um: 0.9
+  qe_cut_off_um: 1.7
+  qe_edge_um: 0.05
+  temperature_k: 290.0
+  dark_ref_temp_k: 300.0
+  dark_current_e_s: 5.0e4
+  read_noise_e: 50.0
+  full_well_e: 5.0e5
+  integration_time_ms: auto
+  max_integration_ms: 20.0

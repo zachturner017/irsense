@@ -1,0 +1,21 @@
+# GENERIC, ILLUSTRATIVE point-source search in the LWIR: same source and geometry as the MWIR sky preset. Not measured data.
+# Assumed: the generic cooled-MCT family defaults of bands.py (qe 0.65, 12.4 um cut-off, high dark current, 2 ms cap).
+name: Generic point source vs sky, LWIR (illustrative)
+band:
+  name: LWIR
+  lambda_min_um: 8.0
+  lambda_max_um: 12.0
+  edge_width_um: 0.1
+detector:
+  kind: photon
+  qe_peak: 0.65
+  qe_cut_on_um: 1.0
+  qe_cut_off_um: 12.4
+  qe_edge_um: 0.3
+  temperature_k: 77.0
+  dark_ref_temp_k: 77.0
+  dark_current_e_s: 3.0e7
+  read_noise_e: 300.0
+  full_well_e: 2.0e7
+  integration_time_ms: auto
+  max_integration_ms: 2.0
