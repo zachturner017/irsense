@@ -123,7 +123,7 @@ scalars. Same equations; agreement with the golden files is the check.
 1. **Branch.** The prompt asks for `webapp/phase-N` and pull requests, never pushing to `main`.
    After Phase 1 the owner chose to push directly to `main` instead (2026-12-11); work is committed
    on `claude/magical-allen-lv88r6` and fast-forwarded to `main`.
-2. **Python version.** The container runs Python 3.13, not 3.12. `requires-python` stays `>=3.10`;
+2. **Python version.** The container runs Python 3.13, not 3.12. `requires-python` was `>=3.10` here and became `>=3.12` in Phase 7 (owner decision, to match the lockfile);
    nothing here uses 3.13-only features.
 3. **Single-path interpolation (stage 3) deferred.** The prompt suggests integrating once along the
    longest path and interpolating. For the default `fixed_altitude` mode the depression angle changes
@@ -686,4 +686,7 @@ the "How" button's accessible name, which did not contain its visible text), the
 Gate: a fresh clone installs into a clean venv from the lockfile (`pip install --no-deps .`), and the installed server, run from a
 different directory, served the page, 2 imager presets and 5 IRST presets and answered `/api/irst/evaluate`. Not tested: an air-gapped
 machine as such (the app makes no runtime requests and the Playwright suite passes with non-local requests blocked), Windows or macOS,
-Python 3.10–3.12 (`pyproject.toml` says `>=3.10` but the lock needs 3.12+), and screen readers.
+Python 3.12 only on 3.13 (`requires-python` is now `>=3.12`, owner decision), and screen readers.
+
+Owner decisions after the Phase 7 report: keep the AER-licensed LBLRTM-derived reference file in the public repository (as already
+recorded under Phase 4, with the AER notice and acknowledgement in `THIRD_PARTY.md`), and require Python 3.12 or newer.
