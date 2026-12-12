@@ -335,15 +335,40 @@ class PathEntry:
     tau: np.ndarray | None = None     # (n_nu,) transmittance sensor -> target
     L_path: np.ndarray | None = None  # (n_nu,) path radiance [W m^-2 sr^-1 (cm^-1)^-1]
     turb_integral: float = 0.0        # weighted Cn^2 path integral [m^(1/3)] (see propagation)
+    # What is seen *behind* the target along the same line of sight.  "same": the ground at the target's range
+    # (a target on the ground); "ground": the ground beyond an airborne target; "sky": the atmosphere out to space.
+    bg_kind: str = "same"
+    bg_tau: np.ndarray | None = None      # transmittance sensor -> background (ground kinds)
+    bg_L_path: np.ndarray | None = None   # path radiance sensor -> background / to space
 
 
 def path_geometry(cfg: Config, R_km: float) -> tuple[atm.PathGeometry, float]:
     """Line of sight from the sensor to the aim point (target mid-height) at slant range ``R_km``."""
     p = cfg.platform
     h_s = p.altitude_agl_m / 1000.0
-    h_t = 0.5 * cfg.scene.target.height_m / 1000.0
+    h_t = target_aim_height_km(cfg)
     dep = float(atm.depression_for_range(h_s, h_t, R_km)) if p.mode == "fixed_altitude" else p.depression_deg
     return atm.make_path(h_s, dep, R_km), dep
+
+
+def target_aim_height_km(cfg: Config) -> float:
+    """Height of the aim point (target mid-height) above the ground [km]."""
+    t = cfg.scene.target
+    return (t.altitude_agl_m + 0.5 * t.height_m) / 1000.0
+
+
+def background_kind(cfg: Config, dep_deg: float) -> str:
+    """What lies behind the target along the line of sight: "same" (target on the ground), "ground" or "sky"."""
+    if cfg.scene.target.altitude_agl_m <= 0.0 or cfg.platform.mode != "fixed_altitude":
+        return "same"
+    h_s = cfg.platform.altitude_agl_m / 1000.0
+    if dep_deg > 0:
+        try:
+            atm.range_to_height(h_s, dep_deg, 0.0)
+            return "ground"
+        except ValueError:
+            pass
+    return "sky"
 
 
 def scatter_cos(cfg: Config, atmos: AtmosState, dep_deg: float) -> float:
@@ -358,20 +383,54 @@ def scatter_cos(cfg: Config, atmos: AtmosState, dep_deg: float) -> float:
 def _path_base_key(cfg: Config, atmos: AtmosState) -> dict:
     p = cfg.platform
     return dict(atmos=atmos.key, alt=p.altitude_agl_m, mode=p.mode, dep=p.depression_deg,
-                h_t=cfg.scene.target.height_m, az=p.los_azimuth_deg, cn2=cfg.atmosphere.cn2_surface)
+                h_t=cfg.scene.target.height_m, az=p.los_azimuth_deg, cn2=cfg.atmosphere.cn2_surface,
+                alt_t=cfg.scene.target.altitude_agl_m)
+
+
+SKY_TOP_KM = 50.0
 
 
 def _compute_path(cfg: Config, atmos: AtmosState, R: float) -> PathEntry:
     p = cfg.platform
-    if p.mode == "fixed_altitude" and R < p.altitude_agl_m / 1000.0 - 1e-6:
+    h_s = p.altitude_agl_m / 1000.0
+    if p.mode == "fixed_altitude" and R < abs(h_s - cfg.scene.target.altitude_agl_m / 1000.0) - 1e-6:
         return PathEntry(R, False)
     geom, dep = path_geometry(cfg, R)
     sun = atmos.sun_el > 1
+    cos_s = scatter_cos(cfg, atmos, dep) if sun else None
     ps = pp.integrate_path(atmos.profile, atmos.hydro, geom, atmos.grid,
-                           E_sun_z=atmos.E_sun_z if sun else None,
-                           cos_theta_scatter=scatter_cos(cfg, atmos, dep) if sun else None)
+                           E_sun_z=atmos.E_sun_z if sun else None, cos_theta_scatter=cos_s)
     I = pp.turbulence_path_integral(geom, cfg.atmosphere.cn2_surface, atmos.sun_el < 0)
-    return PathEntry(R, True, dep, ps.tau_total[-1].copy(), ps.L_path[-1].copy(), I)
+    tau, Lp = ps.tau_total[-1].copy(), ps.L_path[-1].copy()
+    kind = background_kind(cfg, dep)
+    if kind == "same":
+        return PathEntry(R, True, dep, tau, Lp, I, "same", tau, Lp)
+    if kind == "ground":
+        R_bg = atm.range_to_height(h_s, dep, 0.0)
+        geom_b = atm.make_path(h_s, dep, R_bg, max_ds_km=2.0, max_dz_km=0.1)
+    else:
+        R_bg = atm.range_to_height(h_s, dep, SKY_TOP_KM)
+        geom_b = atm.make_path(h_s, dep, R_bg, max_ds_km=2.0, max_dz_km=0.1)
+    pb = pp.integrate_path(atmos.profile, atmos.hydro, geom_b, atmos.grid,
+                           E_sun_z=atmos.E_sun_z if sun else None, cos_theta_scatter=cos_s)
+    return PathEntry(R, True, dep, tau, Lp, I, kind, pb.tau_total[-1].copy(), pb.L_path[-1].copy())
+
+
+def background_apparent(paths, Lb):
+    """Apparent background radiance and its surface-signal base, one row per path.
+
+    ``Lb`` is the ground's surface-leaving radiance (rows match ``paths``).  Returns ``(La_b, base)``:
+    ``La_b`` is what the sensor sees behind the target (ground through its own path, or sky path radiance);
+    ``base`` is the part clutter scales with (the attenuated ground signal, or the sky radiance itself).
+    For a target on the ground this is exactly ``tau Lb + L_path`` and ``tau Lb``.
+    """
+    Lb = np.asarray(Lb)
+    surf = np.array([p.bg_kind != "sky" for p in paths], float)[:, None]
+    tau_b = np.stack([p.bg_tau for p in paths])
+    Lp_b = np.stack([p.bg_L_path for p in paths])
+    La_b = tau_b * (surf * Lb) + Lp_b
+    base = np.where(surf > 0, tau_b * Lb, Lp_b)
+    return La_b, base, surf[:, 0] > 0
 
 
 def path_stage(cfg: Config, atmos: AtmosState, ranges_km, cancel=None) -> tuple[list[PathEntry], int]:
@@ -436,7 +495,7 @@ def face_areas(cfg: Config, dep_deg: float) -> dict[str, float]:
     The box has long axis L, width W, height H; the aspect angle a is between the long axis and the horizontal
     line of sight (0 = nose-on, 180 = tail-on) and d is the depression angle.  A face of area A and outward
     normal n shows A max(0, n . s) to a sensor in direction s, so (by hand): nose W H cos d max(cos a, 0), tail
-    W H cos d max(-cos a, 0), the near side L H cos d sin a, the top L W sin d.  A convex box's silhouette area is the
+    W H cos d max(-cos a, 0), the near side L H cos d sin a, the top L W max(sin d, 0), the bottom L W max(-sin d, 0) (d < 0 when the sensor is below the target).  A convex box's silhouette area is the
     sum of these.  The hot spot (area A_h, capped at the end-face area) sits on one end face and replaces
     its own area there.
     """
@@ -446,7 +505,8 @@ def face_areas(cfg: Config, dep_deg: float) -> dict[str, float]:
     end = t.width_m * t.height_m
     nose = end * cd * max(np.cos(a), 0.0)
     tail = end * cd * max(-np.cos(a), 0.0)
-    out = dict(nose=nose, tail=tail, side=t.length_m * t.height_m * cd * abs(np.sin(a)), top=t.length_m * t.width_m * sd)
+    out = dict(nose=nose, tail=tail, side=t.length_m * t.height_m * cd * abs(np.sin(a)),
+               top=t.length_m * t.width_m * max(sd, 0.0), bottom=t.length_m * t.width_m * max(-sd, 0.0))
     hot = 0.0
     if t.hotspot_area_m2 > 0.0:
         hot = min(t.hotspot_area_m2, end) * (nose / end if t.hotspot_face == "nose" else tail / end)
@@ -460,7 +520,7 @@ def _bounding_box_m(cfg: Config, dep_deg):
     d, a = np.radians(dep_deg), np.radians(t.aspect_deg)
     across = t.length_m * abs(np.sin(a)) + t.width_m * abs(np.cos(a))
     along = t.length_m * abs(np.cos(a)) + t.width_m * abs(np.sin(a))
-    return across, along * np.sin(d) + t.height_m * np.cos(d)
+    return across, along * np.abs(np.sin(d)) + t.height_m * np.cos(d)
 
 
 def target_geometry(cfg: Config, dep_deg, R_km):
@@ -496,7 +556,7 @@ def target_radiance_parts(cfg: Config, g, mat_tg, T_tg: float, ill, dep_deg: flo
     areas = face_areas(cfg, dep_deg)
     total = sum(areas.values())
     groups: dict = {}
-    for name in ("nose", "tail", "side", "top"):
+    for name in ("nose", "tail", "side", "top", "bottom"):
         if areas[name] <= 0.0:
             continue
         f = getattr(t, name)
@@ -541,6 +601,9 @@ def view_geometry(cfg: Config, R_km: float, dep_deg: float, ifov: float) -> dict
     areas = face_areas(cfg, dep_deg)
     return dict(
         range_km=float(R_km), ground_range_m=float(ground), sensor_alt_m=p.altitude_agl_m,
+        target_alt_m=float(1e3 * target_aim_height_km(cfg)), background=background_kind(cfg, dep_deg),
+        background_ground_range_m=(float(1e3 * atm.range_to_height(p.altitude_agl_m / 1000.0, dep_deg, 0.0) * np.cos(d))
+                                   if background_kind(cfg, dep_deg) == "ground" else None),
         ground_elevation_m=p.ground_elevation_m, depression_deg=float(dep_deg), look_azimuth_deg=p.los_azimuth_deg,
         aspect_deg=t.aspect_deg, target=dict(length_m=t.length_m, width_m=t.width_m, height_m=t.height_m),
         fov_h_deg=float(np.degrees(fov_h)), fov_v_deg=float(np.degrees(fov_v)),
@@ -610,11 +673,13 @@ def sensor_stage(cfg: Config, thermal: ThermalState, atmos: AtmosState, paths: l
     d_eps = perturb.d_eps_tg if perturb is not None else 0.0
     Lt = np.stack([target_radiance(cfg, g, mat_tg, T_tg, il, d, d_eps=d_eps) for il, d in zip(ills, dep)])
     Lb = np.stack([sc.surface_leaving_radiance(g, mat_bg, T_bg, il, d) for il, d in zip(ills, dep)])
-    La_t, La_b = tau * Lt + Lp, tau * Lb + Lp
+    La_t = tau * Lt + Lp
+    La_b, bg_base, bg_surf = background_apparent([paths[i] for i in idx], Lb)
     band_w = det.S
     dLw = g.integrate(band_w * (La_t - La_b))
     filt_norm = float(g.integrate(band_w))
-    out["tau_band"][idx] = g.integrate(band_w * tau * Lb) / np.maximum(g.integrate(band_w * Lb), 1e-30)
+    w_tau = np.where(bg_surf[:, None], Lb, Lt)           # weight by the background; by the target when there is no ground behind it
+    out["tau_band"][idx] = g.integrate(band_w * tau * w_tau) / np.maximum(g.integrate(band_w * w_tau), 1e-30)
     out["Lpath_band"][idx] = g.integrate(band_w * Lp) / filt_norm
     out["dL_app"][idx] = dLw / filt_norm
     out["depression_deg"][idx] = dep
@@ -656,7 +721,7 @@ def sensor_stage(cfg: Config, thermal: ThermalState, atmos: AtmosState, paths: l
         nedl = fom["NETD_mK"] * 1e-3 * fom["dL_dT"]            # weighted-radiance noise equivalent
         sigma = nedl / np.sqrt(nfr)
         dN = F * dLw
-        sig_c = cfrac * g.integrate(band_w * tau * Lb)           # clutter in the same weighted-radiance units
+        sig_c = cfrac * g.integrate(band_w * bg_base)           # clutter in the same weighted-radiance units
         sigma_tot = np.hypot(sigma, sig_c)
         snr_full = dLw / sigma_tot
         snr = dN / sigma_tot
@@ -671,7 +736,7 @@ def sensor_stage(cfg: Config, thermal: ThermalState, atmos: AtmosState, paths: l
         Nb, Nt = rb * t, rt * t
         dN = F * (Nt - Nb)
         nb = det.noise(Nb + F * (Nt - Nb), t, nfr)
-        sig_c = cfrac * det.rate_from_radiance(tau * Lb) * t     # clutter electrons (static: not reduced by averaging)
+        sig_c = cfrac * det.rate_from_radiance(bg_base) * t     # clutter electrons (static: not reduced by averaging)
         snr = dN / np.hypot(nb.total, sig_c)
         if clutter_on:
             out["sigma_clutter"][idx], out["scr"][idx] = sig_c, dN / np.maximum(sig_c, 1e-300)
@@ -864,7 +929,7 @@ def render_image(cfg: Config, thermal: ThermalState, atmos: AtmosState, R_km: fl
     T_bg, T_tg = thermal.temperatures(cfg, atmos.hour)
     ill = atmos.illumination(dep)
     La_t = path.tau * target_radiance(cfg, g, thermal.tg, T_tg, ill, dep) + path.L_path
-    La_b = path.tau * sc.surface_leaving_radiance(g, thermal.bg, T_bg, ill, dep) + path.L_path
+    La_b = background_apparent([path], sc.surface_leaving_radiance(g, thermal.bg, T_bg, ill, dep)[None, :])[0][0]
     tw, th, area = target_geometry(cfg, dep, R_km)
     lam_s, lam_w = effective_wavelengths(g, det)
     r0s = [pp.fried_from_integral(path.turb_integral, lam) for lam in lam_s]
@@ -985,14 +1050,17 @@ def detail(cfg: Config, R_km: float, *, seed: int = 1, thermal: ThermalState | N
     ill = atmos.illumination(dep)
     Lt, t_parts = target_radiance_parts(cfg, g, thermal.tg, T_tg, ill, dep)
     Lb = sc.surface_leaving_radiance(g, thermal.bg, T_bg, ill, dep)
+    La_b, _base, has_ground = background_apparent([path], Lb[None, :])
+    La_b, has_ground = La_b[0], bool(has_ground[0])
+    Lb_s = Lb if has_ground else np.zeros_like(Lb)            # no ground behind a target seen against the sky
     tau, Lp = path.tau, path.L_path
     lam = g.lam_um
     order = np.argsort(lam)
     spectra = dict(lambda_um=lam[order], response=det.S[order], transmittance=tau[order],
-                   target_W_m2_sr_um=_per_um(Lt, lam)[order], background_W_m2_sr_um=_per_um(Lb, lam)[order],
+                   target_W_m2_sr_um=_per_um(Lt, lam)[order], background_W_m2_sr_um=_per_um(Lb_s, lam)[order],
                    path_W_m2_sr_um=_per_um(Lp, lam)[order],
                    apparent_target_W_m2_sr_um=_per_um(tau * Lt + Lp, lam)[order],
-                   apparent_background_W_m2_sr_um=_per_um(tau * Lb + Lp, lam)[order],
+                   apparent_background_W_m2_sr_um=_per_um(La_b, lam)[order],
                    band=[cfg.band.lambda_min_um, cfg.band.lambda_max_um],
                    target_faces=[dict(name=p_["name"], weight=float(p_["weight"]), W_m2_sr_um=_per_um(p_["weight"] * p_["L"], lam)[order])
                                  for p_ in t_parts] if len(t_parts) > 1 else [])
@@ -1004,7 +1072,7 @@ def detail(cfg: Config, R_km: float, *, seed: int = 1, thermal: ThermalState | N
     tw, th, area = target_geometry(cfg, dep, R_km)
     if not is_thermal:
         rate = lambda L: float(det.rate_from_radiance(L))  # noqa: E731
-        rb = rate(tau * Lb + Lp)
+        rb = rate(La_b)
         t = det.integration_time_s(rb)
         radial = lambda nu: opt.mtf_system(nu, lam_s, lam_w, r0_by_lam=r0s, t_int_s=0.0, pixel_active=1.0,  # noqa: E731
                                            include_pixel=False)
@@ -1012,11 +1080,11 @@ def detail(cfg: Config, R_km: float, *, seed: int = 1, thermal: ThermalState | N
                                 active_width=np.sqrt(cfg.detector.fill_factor), phase_mode=cfg.processing.phase_mode,
                                 exp_smear_rad=exp_smear_rad(cfg))
         nfr = cfg.processing.frames_integrated
-        N_scene = rate(tau * Lb) * t
-        N_path = rate(Lp) * t
+        N_scene = rate(path.bg_tau * Lb_s) * t
+        N_path = rate(path.bg_L_path) * t
         N_opt = det.self_emission_rate() * t
         N_dark = det.dark_rate * t
-        dN_vac = F * (rate(Lt) - rate(Lb)) * t
+        dN_vac = F * (rate(Lt) - rate(Lb_s)) * t
         dN = F * (rate(tau * Lt + Lp) - rb) * t
         Nb, Nt = rb * t, rate(tau * Lt + Lp) * t
         nb = det.noise(Nb + F * (Nt - Nb), t, nfr)

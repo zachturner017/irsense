@@ -10,29 +10,44 @@ const HOT = "var(--series-2)";
 
 function Side({ g }: { g: NonNullable<Detail["geometry"]> }) {
   const W = 300, H = 190, pad = 28;
-  const xmax = Math.max(g.ground_range_m, 1) * 1.06, ymax = Math.max(g.sensor_alt_m, 1) * 1.2;
+  const airborne = g.background !== "same";
+  const xFar = g.background === "ground" && g.background_ground_range_m ? g.background_ground_range_m : g.ground_range_m;
+  const xmax = Math.max(xFar, g.ground_range_m, 1) * 1.06;
+  const ymax = Math.max(g.sensor_alt_m, g.target_alt_m, 1) * 1.2;
   const sx = (W - 2 * pad) / xmax, sy = (H - 2 * pad) / ymax;
   const X = (m: number) => pad + m * sx, Y = (m: number) => H - pad - m * sy;
   const half = (g.fov_v_deg / 2) * (Math.PI / 180), d = (g.depression_deg * Math.PI) / 180;
-  const R = Math.hypot(g.ground_range_m, g.sensor_alt_m) * 1.0;
+  const R = Math.hypot(g.ground_range_m, g.sensor_alt_m - g.target_alt_m);
   const ray = (ang: number) => [X(R * Math.cos(ang)), Y(g.sensor_alt_m - R * Math.sin(ang))] as const;
   const a1 = ray(d - half), a2 = ray(d + half);
-  const tx = X(g.ground_range_m), ty = Y(0);
+  const tx = X(g.ground_range_m), ty = Y(g.target_alt_m), gy = Y(0);
+  const sxp = X(0), syp = Y(g.sensor_alt_m);
+  // continuation behind the target: to the ground point, or a short arrow toward the sky
+  const bx = g.background === "ground" && g.background_ground_range_m ? X(g.background_ground_range_m) : null;
+  const len = Math.hypot(tx - sxp, ty - syp) || 1;
+  const ux = (tx - sxp) / len, uy = (ty - syp) / len;               // screen-space direction of the line of sight
   return (
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Side view of sensor, line of sight and target" className="geo">
       <title>Side view</title>
-      <line x1={pad} y1={ty} x2={W - pad / 2} y2={ty} stroke={MUTED} />
-      <polygon points={`${X(0)},${Y(g.sensor_alt_m)} ${a1[0]},${a1[1]} ${a2[0]},${a2[1]}`} fill={ACCENT} opacity={0.12} />
-      <line x1={X(0)} y1={Y(g.sensor_alt_m)} x2={tx} y2={ty} stroke={ACCENT} strokeWidth={1.5} />
-      <line x1={X(0)} y1={Y(g.sensor_alt_m)} x2={X(0)} y2={ty} stroke={MUTED} strokeDasharray="3 3" />
-      <line x1={X(0)} y1={ty + 10} x2={tx} y2={ty + 10} stroke={MUTED} />
-      <circle cx={X(0)} cy={Y(g.sensor_alt_m)} r={4} fill={INK} />
-      <rect x={tx - 3} y={ty - 6} width={6} height={6} fill={HOT} />
-      <text x={X(0) + 5} y={(Y(g.sensor_alt_m) + ty) / 2} fontSize={10} fill={INK}>{fmt(g.sensor_alt_m, 4)} m</text>
-      <text x={(X(0) + tx) / 2} y={ty + 22} fontSize={10} fill={INK} textAnchor="middle">ground range {fmt(g.ground_range_m / 1000, 3)} km</text>
-      <text x={(X(0) + tx) / 2 + 6} y={(Y(g.sensor_alt_m) + ty) / 2 - 6} fontSize={10} fill={ACCENT}>slant {fmt(g.range_km, 3)} km</text>
-      <text x={W - pad} y={16} fontSize={10} fill={INK} textAnchor="end">depression {fmt(g.depression_deg, 3)}°, vertical FOV {fmt(g.fov_v_deg, 3)}°</text>
-      <text x={tx - 8} y={ty - 12} fontSize={9} fill={MUTED} textAnchor="end">target (marker, not to scale)</text>
+      <line x1={pad} y1={gy} x2={W - pad / 2} y2={gy} stroke={MUTED} />
+      <polygon points={`${sxp},${syp} ${a1[0]},${a1[1]} ${a2[0]},${a2[1]}`} fill={ACCENT} opacity={0.12} />
+      <line x1={sxp} y1={syp} x2={tx} y2={ty} stroke={ACCENT} strokeWidth={1.5} />
+      {bx !== null && <line x1={tx} y1={ty} x2={bx} y2={gy} stroke={ACCENT} strokeWidth={1.2} strokeDasharray="4 3" />}
+      {g.background === "sky" && <line x1={tx} y1={ty} x2={tx + 26 * ux} y2={ty + 26 * uy} stroke={ACCENT} strokeWidth={1.2} strokeDasharray="4 3" />}
+      <line x1={sxp} y1={syp} x2={sxp} y2={gy} stroke={MUTED} strokeDasharray="3 3" />
+      <line x1={sxp} y1={gy + 10} x2={tx} y2={gy + 10} stroke={MUTED} />
+      {airborne && <line x1={tx} y1={ty} x2={tx} y2={gy} stroke={MUTED} strokeDasharray="2 3" />}
+      <circle cx={sxp} cy={syp} r={4} fill={INK} />
+      <rect x={tx - 3} y={ty - 3} width={6} height={6} fill={HOT} />
+      <text x={sxp + 5} y={(syp + gy) / 2} fontSize={10} fill={INK}>{fmt(g.sensor_alt_m, 4)} m</text>
+      <text x={(sxp + tx) / 2} y={gy + 22} fontSize={10} fill={INK} textAnchor="middle">ground range {fmt(g.ground_range_m / 1000, 3)} km</text>
+      <text x={(sxp + tx) / 2 + 6} y={(syp + ty) / 2 - 6} fontSize={10} fill={ACCENT}>slant {fmt(g.range_km, 3)} km</text>
+      <text x={W - pad} y={16} fontSize={10} fill={INK} textAnchor="end">{g.depression_deg >= 0 ? "depression" : "elevation"} {fmt(Math.abs(g.depression_deg), 3)}°, vertical FOV {fmt(g.fov_v_deg, 3)}°</text>
+      {airborne && <text x={tx + 4} y={(ty + gy) / 2 + 3} fontSize={9} fill={MUTED}>{fmt(g.target_alt_m, 4)} m</text>}
+      {airborne && (
+        <text x={Math.min(tx + 6, W - 70)} y={ty + (g.background === "sky" ? -22 : 24)} fontSize={9} fill={MUTED}>behind target: {g.background}</text>
+      )}
+      {!airborne && <text x={tx - 8} y={ty - 12} fontSize={9} fill={MUTED} textAnchor="end">target (marker, not to scale)</text>}
     </svg>
   );
 }
@@ -99,7 +114,7 @@ export function GeometryPlot({ detail }: { detail: Detail | undefined }) {
       note={
         g ? (
           <>
-            Top: side view to scale (flat-earth drawing; the target is a marker). Bottom left: the target seen from above at its aspect angle (line of sight points up; the N dial shows the look azimuth {fmt(g.look_azimuth_deg, 3)}°).
+            Top: side view to scale (flat-earth drawing; the target is a marker; dashed: what lies behind the target, the ground or the sky). Bottom left: the target seen from above at its aspect angle (line of sight points up; the N dial shows the look azimuth {fmt(g.look_azimuth_deg, 3)}°).
             Visible faces (share of the silhouette): {Object.entries(g.faces).filter(([, v]) => v > 0.0005).map(([k, v]) => `${k.replace("hotspot", "hot spot")} ${fmt(100 * v, 3)} %`).join(", ")}. Bottom right: the field of view with the target silhouette to scale ({fmt(g.footprint_m.across, 3)} m across by {fmt(g.footprint_m.vertical_extent, 3)} m in the image).
           </>
         ) : (

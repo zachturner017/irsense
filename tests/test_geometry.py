@@ -150,3 +150,90 @@ def test_geometry_detail_reports_faces_and_per_face_spectra():
     tot = sum(np.asarray(f["W_m2_sr_um"]) for f in d["spectra"]["target_faces"])
     np.testing.assert_allclose(tot, d["spectra"]["target_W_m2_sr_um"], rtol=1e-9)
     assert abs(sum(f["weight"] for f in d["spectra"]["target_faces"]) - 1.0) < 1e-9
+
+
+# ---------------------------------------------------------------------------- airborne target and the background behind it
+from irsense.config import Config as _C  # noqa: E402,F811
+
+
+def _air(sensor_m, target_m, ranges=(2.6, 6.0, 12.0), **extra):
+    d = {"platform": {"altitude_agl_m": sensor_m, "ranges": {"start_km": ranges[0], "stop_km": ranges[-1], "num": len(ranges), "log": False}},
+         "scene": {"target": {"altitude_agl_m": target_m, "temperature_mode": "absolute", "temperature_c": 30.0}}}
+    d["scene"].update(extra)
+    return _C.from_dict(d)
+
+
+def test_target_on_the_ground_is_unchanged_and_uses_the_same_background():
+    from irsense.performance import Scenario
+    s = Scenario(cfg())
+    (p,), _ = engine.path_stage(cfg(), s.atmos, [6.0])
+    assert p.bg_kind == "same" and p.bg_tau is p.tau and p.bg_L_path is p.L_path
+
+
+def test_background_kind_follows_the_line_of_sight_by_hand():
+    down = _air(3000, 1000)                      # sensor above the target: the ray continues to the ground
+    assert engine.background_kind(down, 20.0) == "ground"
+    up = _air(500, 3000)                         # sensor below the target: the ray continues to space
+    assert engine.background_kind(up, -30.0) == "sky"
+    level = _air(3000, 2995)                     # almost level: it never meets the ground (below the horizon dip)
+    assert engine.background_kind(level, 0.1) == "sky"
+    assert engine.background_kind(cfg(), 20.0) == "same"
+
+
+def test_airborne_background_ground_path_is_longer_than_the_target_path():
+    c = _air(3000, 1000)
+    from irsense.performance import Scenario
+    s = Scenario(c)
+    (p,), _ = engine.path_stage(c, s.atmos, [8.0])
+    assert p.bg_kind == "ground"
+    assert np.all(p.bg_tau <= p.tau + 1e-12)             # more atmosphere in front of the ground than in front of the target
+    assert float(np.mean(p.bg_L_path)) > float(np.mean(p.L_path))
+
+
+def test_sky_background_has_no_ground_signal_and_zero_background_charge_from_the_surface():
+    c = _air(500, 3000)
+    d = engine.detail(c, 10.0)
+    assert d["geometry"]["background"] == "sky"
+    assert d["budget"]["charge"]["scene_background"] == 0.0
+    assert d["budget"]["charge"]["path_radiance"] > 0
+    assert np.all(np.asarray(d["spectra"]["background_W_m2_sr_um"]) == 0.0)
+
+
+def test_looking_up_sees_the_bottom_face_by_hand():
+    c = _air(500, 3000, )
+    a = engine.face_areas(c, -40.0)
+    t = c.scene.target
+    assert a["top"] == 0.0
+    assert a["bottom"] == pytest.approx(t.length_m * t.width_m * np.sin(np.radians(40.0)))
+    c2 = Config.from_dict({"scene": {"target": {"aspect_deg": 33.0, "length_m": 5.0, "width_m": 2.0, "height_m": 1.5}}})
+    for d in (-60.0, -20.0, 25.0):
+        assert sum(engine.face_areas(c2, d).values()) == pytest.approx(_projected_hull_area(5.0, 2.0, 1.5, 33.0, d), rel=1e-9)
+
+
+def test_sky_background_signal_comes_from_the_target_not_a_ground_difference():
+    # warm target against cold sky: strong positive contrast; hot ground behind the same target: a smaller one
+    sky = engine.evaluate(_air(500, 3000), np.array([6.0, 10.0]))
+    gnd = engine.evaluate(_air(3000, 1000), np.array([6.0, 10.0]))
+    assert np.all(sky["snr"] > 0) and np.all(gnd["pd"] >= 0)
+    assert np.all(sky["dL_app"] > 0)
+
+
+def test_airborne_runs_end_to_end_with_clutter_and_a_thermal_detector():
+    c = _air(3000, 1000, clutter_rms_fraction=0.05)
+    r = engine.evaluate(c, np.array([5.0, 9.0]))
+    assert np.all(np.isfinite(r["sigma_clutter"]))
+    lw = _air(500, 3000).with_overrides({"band": {"name": "LWIR", "lambda_min_um": 8.0, "lambda_max_um": 12.0},
+                                         "detector": {"kind": "thermal"}})
+    assert np.all(np.isfinite(engine.evaluate(lw, np.array([5.0]))["snr"]))
+
+
+def test_sky_background_equals_the_existing_sky_radiance_function_at_night():
+    from irsense import propagation as pp
+    from irsense.performance import Scenario
+    c = _air(500, 3000).with_overrides({"site": {"local_hour": 2.0}})
+    s = Scenario(c)
+    (p,), _ = engine.path_stage(c, s.atmos, [8.0])
+    assert p.bg_kind == "sky" and s.atmos.sun_el < 0
+    el = -p.depression_deg
+    ref = pp.sky_radiance(s.atmos.profile, s.atmos.hydro, s.atmos.grid, el, h0_km=0.5)
+    np.testing.assert_allclose(p.bg_L_path, ref, rtol=1e-9)

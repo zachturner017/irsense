@@ -622,6 +622,22 @@ fuselage only (no wings or rotors, so silhouettes are too small, most of all fro
 level over the background (an aircraft against sky is not supported), exhaust is grey-body (no plume band emission),
 and the sensors were chosen so that Pd falls inside the sweep, not to represent a fielded system.
 
+## Sky background and target altitude (2026-12-12)
+
+First slice of Phase 6 (components 1 and 3 of the IRST list, geometry and backgrounds), done ahead of the rest
+at the user's request. Not the IRST mode: the target is still an extended box seen through the imaging detection chain.
+
+* `scene.target.altitude_agl_m` (default 0 = on the ground, unchanged results) lifts the target; the background behind
+  it is chosen by the line of sight: ground beyond the target, or sky out to space (docs/THEORY.md, "Airborne target
+  and the background behind it"). A fifth face, the underside, is visible from below.
+* Geometry panel: the side view now draws the target at altitude and what lies behind it. New medium-class UAV scenarios
+  fly the target above and below the sensor (assumed absolute skin temperatures).
+* Limits: skin temperature, face illumination and the underside use ground-level weather and sky; no lapse rate or
+  airspeed heating (that is the recovery-temperature part of Phase 6, not built); stage attribution is off for
+  airborne targets; sensors below about 2.5° depression or looking up are outside the validated envelope (the app says so).
+* Not in this slice: point-target intensity, plume emission, scan and false-alarm statistics, cloud and sea
+  backgrounds (cloud edges and glint), Phase 6's remaining components.
+
 ## Risks
 
 | Risk | Mitigation |

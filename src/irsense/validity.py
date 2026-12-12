@@ -77,9 +77,10 @@ def _depressions(cfg: Config) -> tuple[float, float]:
     from .atmosphere import depression_for_range
     from .engine import default_ranges
     h_s = p.altitude_agl_m / 1000.0
-    h_t = 0.5 * cfg.scene.target.height_m / 1000.0
+    from .engine import target_aim_height_km
+    h_t = target_aim_height_km(cfg)
     R = default_ranges(cfg)
-    R = R[R > (h_s - h_t) * 1.0001]
+    R = R[R > abs(h_s - h_t) * 1.0001]
     if R.size == 0:
         return float("nan"), float("nan")
     d = depression_for_range(h_s, h_t, R)
@@ -170,6 +171,12 @@ def check(cfg: Config) -> list[dict]:
               "Shortwave reflectance of the built-in materials is approximate: constructed from published spectral "
               "shapes, not copied from or compared with measured spectra (docs/MATERIALS.md). Load measured spectra "
               "for a real trade study.")
+    if cfg.scene.target.altitude_agl_m > 0.0 and cfg.platform.mode == "fixed_altitude":
+        amber(["scene.target.altitude_agl_m", "scene.target.temperature_mode"], "engine.py (airborne target)",
+              "For an airborne target the skin temperature comes from the surface energy balance with ground-level "
+              "weather (no altitude lapse, no airspeed heating), face illumination uses ground-level sky and sun, and the "
+              "background behind it is a second path (ground, or sky out to space). None of this was compared with a "
+              "reference; use the absolute or ΔT thermal mode to set the skin temperature yourself.")
     if cfg.scene.clutter_rms_fraction > 0.0:
         amber(["scene.clutter_rms_fraction", "scene.clutter_corr_length_m", "scene.clutter_exponent", "processing.clutter_window_px"],
               "clutter.py (parametric clutter)",

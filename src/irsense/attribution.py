@@ -87,6 +87,8 @@ def parts(cfg: Config, ranges_km, *, fidelity: str = "full", cancel=None) -> Par
     paths, _ = engine.path_stage(cfg, atmos, np.asarray(ranges_km, float), cancel)
     if not all(p.valid for p in paths):
         raise ValueError("every range needs a line of sight")
+    if any(p.bg_kind != "same" for p in paths):
+        raise ValueError("stage attribution is not implemented for an airborne target with ground or sky behind it")
     g = atmos.grid
     opt = Optics(cfg.optics, cfg.detector.pitch_um)
     det = Detector(g, cfg.band, cfg.detector, cfg.optics, opt)
@@ -165,6 +167,9 @@ def _stage_changed(a: Parts, b: Parts, stage: str) -> bool:
 def attribute(old: Config, new: Config, *, ranges_km=None, detail_km: float | None = None, cancel=None) -> dict:
     """Split the change in range at Pd 0.9 (or detail-range SNR over threshold, dB) from ``old`` to ``new`` by stage."""
     R = engine.default_ranges(new) if ranges_km is None else np.asarray(ranges_km, float)
+    if any(c.scene.target.altitude_agl_m > 0 and c.platform.mode == "fixed_altitude" for c in (old, new)):
+        return dict(separable=False, stages=[],
+                    reason="the stages cannot be separated for an airborne target (its background is a second path)")
     for c in (old, new):                                   # keep ranges with a line of sight in both
         engine._check(cancel)
         paths, _ = engine.path_stage(c, engine.atmos_stage(c)[0], R, cancel)

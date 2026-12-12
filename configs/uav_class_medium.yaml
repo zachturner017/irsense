@@ -2,7 +2,9 @@
 # Assumed (none of these is a measured value): a box 3.0 x 0.6 x 0.5 m for the fuselage only (wings are not
 # modelled, so the silhouette is too small, most of all from above); painted skin, 100 W/m2 internal heating; a
 # 0.01 m2 exhaust/engine patch at 450 K on the tail. The target is placed at ground level over the background:
-# an aircraft against sky is not supported.
+# the two 'airborne' scenarios instead fly it at altitude, assume an absolute skin temperature (30 C seen from above
+# against the ground, 10 C seen from below against the sky: both are guesses, since the energy balance uses ground
+# weather) and show the background that lies behind it.
 name: Generic medium fixed-wing UAV class, MWIR
 band: {name: MWIR, lambda_min_um: 3.4, lambda_max_um: 5.0}
 platform: {altitude_agl_m: 3000, mode: fixed_altitude, ranges: {start_km: 3.3, stop_km: 65, num: 24, log: true}}
@@ -30,3 +32,9 @@ scenarios:
   - {name: nose-on, scene: {target: {aspect_deg: 0}}}
   - {name: broadside, scene: {target: {aspect_deg: 90}}}
   - {name: tail-on (exhaust patch visible), scene: {target: {aspect_deg: 180}}}
+  - name: airborne, seen from above against the ground
+    platform: {altitude_agl_m: 3000, ranges: {start_km: 2.0, stop_km: 65, num: 24, log: true}}
+    scene: {target: {altitude_agl_m: 1500, temperature_mode: absolute, temperature_c: 30, aspect_deg: 90}}
+  - name: airborne, seen from below against the sky
+    platform: {altitude_agl_m: 500, ranges: {start_km: 2.1, stop_km: 65, num: 24, log: true}}
+    scene: {target: {altitude_agl_m: 2500, temperature_mode: absolute, temperature_c: 10, aspect_deg: 90}}

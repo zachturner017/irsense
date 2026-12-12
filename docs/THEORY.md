@@ -273,6 +273,37 @@ emission (a band-selective, non-grey emitter that dominates real exhaust signatu
 one face onto another, and the angular (BRDF) dependence of face radiance. With default face settings every face is
 the target material at the skin temperature, and the result is identical to the single-surface target.
 
+## Airborne target and the background behind it (`engine.background_kind`, `engine._compute_path`)
+
+`scene.target.altitude_agl_m` is the height of the target's base above the ground (0 = on the ground, the original
+case, unchanged). The line of sight runs from the sensor (height h_s) to the aim point (altitude plus half the target
+height) with the existing effective-radius geometry (`atmosphere.depression_for_range`); the depression angle is
+negative when the sensor is below the target.
+
+What lies *behind* the target decides the background radiance, so each range gets a second path along the same line
+of sight, beyond the target:
+
+* **"same"** (target on the ground): the background is the ground at the target's range: `tau L_ground + L_path`, as before.
+* **"ground"** (sensor looks down past an airborne target): the ray meets the ground at slant range
+  `atmosphere.range_to_height(h_s, dep, 0)`; the background is `tau_bg L_ground + L_path,bg` over that longer path.
+* **"sky"** (the ray never meets the ground: looking up or level, including rays above the horizon dip): the
+  background is the path radiance out to 50 km, with no surface term. At night this is exactly the existing
+  `propagation.sky_radiance` for that elevation (checked in `tests/test_geometry.py`); by day it adds
+  single-scattered sunlight using the actual scattering angle of the look direction, like the target path.
+
+The target's own path, turbulence and blur are unchanged. Clutter scales with the background signal: the attenuated ground
+signal, or the sky radiance itself. Looking up the sensor sees the target's underside, a fifth face (`bottom`, area
+`L W max(-sin d, 0)`) whose silhouette share is checked against the convex hull of the projected box for depressions of -60° to
+25° (`tests/test_geometry.py`).
+
+**Approximations, all flagged by an amber validity notice:** the skin temperature in thermal mode comes from the
+surface energy balance with ground-level weather (no lapse rate, no airspeed heating, no recovery temperature); face
+illumination uses ground-level sky and sun irradiance, and the underside reflects the same sky/sun model rather than
+ground-reflected light; the background ground point uses the target's depression angle (the true angle at the ground
+differs slightly by curvature); and stage attribution ("what changed") is not available because the background is a
+second path. None of it was compared with a reference code or data. In fixed-depression geometry mode the target's
+altitude follows from the range, so the altitude control is ignored there.
+
 ## Validity envelope (`validity.py`)
 
 Bounds are read from the shipped data files: the band-model wavenumber grid (fitted range) and the held-out

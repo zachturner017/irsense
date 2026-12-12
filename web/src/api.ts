@@ -83,6 +83,9 @@ export interface Geometry {
   range_km: number;
   ground_range_m: number;
   sensor_alt_m: number;
+  target_alt_m: number;
+  background: "same" | "ground" | "sky";
+  background_ground_range_m: number | null;
   depression_deg: number;
   look_azimuth_deg: number;
   aspect_deg: number;

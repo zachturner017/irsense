@@ -478,3 +478,15 @@ test("hot spot shows up as a target face in the spectra plot when seen from behi
   await expect(page.locator("#panel-geometry")).toContainText("hot spot");
   await expect(page.locator("#panel-spectra")).toContainText("hot spot");
 });
+
+test("an airborne target shows what is behind it in the geometry panel", async ({ page }) => {
+  await ready(page);
+  let n = await nRenders(page);
+  await numBox(page, "scene.target.altitude_agl_m").fill("1000");
+  await waitFull(page, n);
+  await expect(page.locator("#panel-geometry")).toContainText("behind target: ground");
+  n = await nRenders(page);
+  await numBox(page, "platform.altitude_agl_m").fill("400");
+  await waitFull(page, n);
+  await expect.poll(async () => await page.locator("#panel-geometry").textContent()).toContain("behind target: sky");
+});

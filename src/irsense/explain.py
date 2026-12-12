@@ -262,7 +262,7 @@ EXPLAINERS: dict[str, dict] = {
             dict(tex=r"\mathrm{FOV} = 2\arctan\!\left(\frac{n\,p}{2f}\right)",
                  note="Field of view of n pixels of pitch p behind a focal length f, per axis."),
         ],
-        keys=["platform.altitude_agl_m", "platform.depression_deg", "platform.los_azimuth_deg",
+        keys=["platform.altitude_agl_m", "platform.depression_deg", "platform.los_azimuth_deg", "scene.target.altitude_agl_m",
               "scene.target.length_m", "scene.target.width_m", "scene.target.height_m", "scene.target.aspect_deg",
               "scene.target.hotspot_area_m2", "optics.focal_length_m", "detector.pitch_um", "detector.format_px"],
         functions=["irsense.engine.view_geometry", "irsense.engine.target_geometry", "irsense.engine.face_areas",

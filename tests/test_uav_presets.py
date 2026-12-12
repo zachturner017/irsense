@@ -29,12 +29,30 @@ def test_valid_inside_envelope_and_pd_falls_across_the_sweep(f):
     for sc_ in [{}] + [s for s in base.scenarios]:
         s = {k: v for k, v in sc_.items() if k != "name"}
         cfg = base.with_overrides(s)
-        assert validity.check(cfg) == [], (f.stem, sc_.get("name"))
+        notes = validity.check(cfg)
+        if cfg.scene.target.altitude_agl_m > 0:           # airborne: amber notices are expected and must say why
+            assert any("airborne" in n["module"] for n in notes)
+            assert all(("airborne" in n["module"]) or ("path amounts" in n["module"]) for n in notes), notes
+        else:
+            assert notes == [], (f.stem, sc_.get("name"))
         r = engine.evaluate(cfg)
         pd = np.asarray(r["pd"])
         assert np.all(np.isfinite(pd)) and pd[0] > 0.9
     nose = engine.evaluate(base.with_overrides({"scene": {"target": {"aspect_deg": 0}}}))
     assert nose["pd"][-1] < 0.5                     # nose-on, the smallest silhouette, is lost within the sweep
+
+
+def test_medium_class_has_airborne_scenarios_with_ground_and_sky_backgrounds():
+    base = Config.from_yaml(CONFIGS / "uav_class_medium.yaml")
+    names = [s["name"] for s in base.scenarios]
+    kinds = {}
+    for sc_ in base.scenarios:
+        if "airborne" in sc_["name"]:
+            cfg = base.with_overrides({k: v for k, v in sc_.items() if k != "name"})
+            r = engine.evaluate(cfg)
+            dep = float(r["depression_deg"][np.isfinite(r["depression_deg"])][0])
+            kinds[sc_["name"]] = engine.background_kind(cfg, dep)
+    assert sorted(kinds.values()) == ["ground", "sky"], (names, kinds)
 
 
 @pytest.mark.parametrize("name", ["medium", "large"])

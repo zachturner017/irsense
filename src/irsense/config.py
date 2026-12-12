@@ -200,6 +200,12 @@ class SideCfg:
 
 
 @dataclass
+class BottomCfg:
+    material: str = _face_material("Bottom material", "Underside (length × width), seen only when the sensor is below the target.")
+    delta_t_k: float = _face_dt("Bottom ΔT from skin")
+
+
+@dataclass
 class TopCfg:
     material: str = _face_material("Top material", "Top face (length × width), the only face seen from straight above.")
     delta_t_k: float = _face_dt("Top ΔT from skin")
@@ -225,6 +231,14 @@ class TargetCfg:
     tail: TailCfg = ctl(group="scene", help="Rear end face (width × height).", factory=TailCfg)
     side: SideCfg = ctl(group="scene", help="Side faces (length × height).", factory=SideCfg)
     top: TopCfg = ctl(group="scene", help="Top face (length × width); the only face seen when looking straight down.", factory=TopCfg)
+    bottom: BottomCfg = ctl(group="scene", help="Underside, seen only from below.", factory=BottomCfg)
+    altitude_agl_m: float = ctl(0.0, group="scene", label="Target altitude", unit="m", min=0.0, max=30000.0, step=10,
+                                typical=(0.0, 10000.0),
+                                help=("Height of the target's base above the ground. 0 = on the ground (the background is the ground at the target). "
+                                      "Above 0 the background is whatever lies behind the target along the line of sight: the ground if the sensor "
+                                      "looks down past the target, sky if it looks up or level. Used in fixed-altitude geometry mode."),
+                                valid=("Surface-energy-balance skin temperature, face illumination and the thermal mode use ground-level "
+                                       "weather, not the altitude's; prefer the absolute or ΔT mode for an airborne target."))
     hotspot_area_m2: float = ctl(0.0, group="scene", label="Hot spot area", unit="m²", min=0.0, max=100.0, step=0.01,
                                  typical=(0.0, 1.0),
                                  help=("Area of a hot patch (exhaust, nozzle or engine bay) on the end face chosen below; 0 = none. "
@@ -462,7 +476,7 @@ class Config:
         names = material_names(self)
         _require(s.background in names, f"scene.background {s.background!r} is not a known material ({sorted(names)})")
         _require(s.target.material in names, f"scene.target.material {s.target.material!r} is not a known material ({sorted(names)})")
-        for fname in ("nose", "tail", "side", "top"):
+        for fname in ("nose", "tail", "side", "top", "bottom"):
             fm = getattr(s.target, fname).material
             _require(fm == SAME_AS_TARGET or fm in names, f"scene.target.{fname}.material {fm!r} is not a known material")
 
