@@ -57,6 +57,21 @@ def main():
         for k, b in out["bands"].items():
             L.append(f"| {k} | " + " | ".join(f"{b['by_split'][s]['rms']:.4f}" for s in splits) + " |")
         L.append("")
+    L += ["## SWIR (0.9–2.5 µm): what was compared and what was not", "",
+          "**Compared with a reference:** the molecular transmittance, against LBLRTM, in the SWIR rows of the "
+          "tables above (the gate for enabling the SWIR controls: the prompt asked for held-out LOWTRAN7 paths, "
+          "but this project has no LOWTRAN7 data below 2 µm and the reference was changed to LBLRTM in Phase 4).", "",
+          "**Checked only against closed forms or published formulas (`tests/test_swir.py`), not against a "
+          "reference code:** the solar spectrum (ASTM G173-03 table: band energy and total irradiance), Rayleigh "
+          "optical depth (Hansen & Travis / Bodhaine et al.), phase-function normalisation, the Rayleigh-only "
+          "diffuse irradiance (half the scattered beam), Lambertian reflected radiance, the airglow and lunar "
+          "unit conversions, and the dark-current scaling.", "",
+          "**Not compared with anything, and approximate:** single-scattered sky and path radiance (multiple "
+          "scattering and ground-atmosphere interreflection are missing, so haze, low sun, fog, rain and cloud "
+          "are the cases to distrust), the built-in 0.9–2.5 µm reflectance spectra (constructed from published "
+          "shapes, not measured data; docs/MATERIALS.md), the airglow spectrum and direct-moonlight model "
+          "(typical values, a factor of 2–3 uncertain), the InGaAs and extended-InGaAs detector defaults "
+          "(illustrative), and the Arrhenius dark-current scaling (one mechanism, diffusion-limited).", ""]
     L += ["## Regression: band model vs held-out LOWTRAN7 paths (Phase 0 reference)", ""]
     v = V.run_validation()
     L += [f"{v['n_cases']} paths, 2–14 µm only (LOWTRAN7 has no data below 2 µm in this project); rms per bin "

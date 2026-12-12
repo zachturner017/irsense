@@ -1,6 +1,13 @@
-"""Path radiative transfer: molecular band model x aerosol/fog/rain/cloud extinction,
+"""Path radiative transfer: molecular band model x Rayleigh/aerosol/fog/rain/cloud extinction,
 thermal path radiance, optional single-scatter solar path radiance, sky radiance,
 and optical-turbulence (Fried parameter) integrals.
+
+Scattering (Phase 5).  Molecular (Rayleigh) scattering uses the Hansen & Travis (1974) optical depth and
+the Rayleigh phase function p(t) = 3/(16 pi) (1 + cos^2 t) [sr^-1]; aerosol, fog, rain and cloud use a
+Henyey-Greenstein phase function (Henyey & Greenstein 1941) with one asymmetry parameter.  Solar
+scattering is *single scattering only* (no second and higher orders and no ground-atmosphere
+interreflection); the solar beam is attenuated to the scattering height, not to the ground.  The size of
+what that leaves out is discussed in docs/THEORY.md and flagged by ``validity.py``.
 """
 from __future__ import annotations
 
@@ -9,8 +16,66 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.interpolate import interp1d
 
+from functools import lru_cache
+
 from . import atmosphere as atm
 from .radiometry import SpectralGrid, planck_nu
+
+M_AIR_KG = 4.8097e-26           # mean mass of a dry-air molecule (28.964 u)
+N_STP_M3 = 2.6868e25            # Loschmidt number: molecules per m^3 at 273.15 K, 1013.25 hPa
+#: Vertical column of the standard atmosphere in km of air at STP density: p0 / (g m N_stp) = 7.99 km.
+RAYLEIGH_COLUMN_KM = atm.P_STP * 100.0 / (atm.G0 * M_AIR_KG * N_STP_M3) / 1000.0
+
+
+def rayleigh_tau_sea_level(lam_um):
+    """Rayleigh optical depth of the whole atmosphere at 1013.25 hPa, Hansen & Travis (1974):
+
+        tau_R = 0.008569 lam^-4 (1 + 0.0113 lam^-2 + 0.00013 lam^-4)      (lam in um)
+
+    as tabulated by Teillet (1990, Appl. Opt. 29, 1897). It gives 0.0973 at 0.55 um and agrees with
+    Bodhaine et al. (1999, J. Atmos. Oceanic Technol. 16, 1854, eq. 30) to under 1 % over 0.55-1.7 um.
+    """
+    lam = np.asarray(lam_um, dtype=float)
+    return 0.008569 * lam ** -4 * (1.0 + 0.0113 * lam ** -2 + 0.00013 * lam ** -4)
+
+
+def rayleigh_phase(cos_t):
+    """Rayleigh phase function [sr^-1]; integrates to 1 over the sphere (isotropic particles, no depolarisation term)."""
+    return 3.0 / (16.0 * np.pi) * (1.0 + np.asarray(cos_t) ** 2)
+
+
+def hg_phase(cos_t, g):
+    """Henyey-Greenstein phase function [sr^-1]; integrates to 1 over the sphere."""
+    return (1 - g * g) / (4 * np.pi * (1 + g * g - 2 * g * np.asarray(cos_t)) ** 1.5)
+
+
+def rayleigh_phase_azmean(view_el_deg: float, sun_el_deg: float) -> float:
+    """Rayleigh phase averaged over azimuth, for a view and a sun elevation.
+
+    cos t = a + b cos(phi) with a = sin(e_v) sin(e_s), b = cos(e_v) cos(e_s); the azimuth mean of cos^2 t is a^2 + b^2/2.
+    """
+    ev, es = np.radians(view_el_deg), np.radians(sun_el_deg)
+    a, b = np.sin(ev) * np.sin(es), np.cos(ev) * np.cos(es)
+    return float(3.0 / (16.0 * np.pi) * (1.0 + a * a + 0.5 * b * b))
+
+
+def hg_phase_azmean(view_el_deg: float, sun_el_deg: float, g: float, n_phi: int = 128) -> float:
+    ev, es = np.radians(view_el_deg), np.radians(sun_el_deg)
+    phi = (np.arange(n_phi) + 0.5) * 2.0 * np.pi / n_phi
+    return float(np.mean(hg_phase(np.sin(ev) * np.sin(es) + np.cos(ev) * np.cos(es) * np.cos(phi), g)))
+
+
+@lru_cache(maxsize=64)
+def hg_fraction_down(sun_el_deg: float, g: float) -> float:
+    """Fraction of singly scattered power that goes into the downward hemisphere for a beam from the sun
+    (Henyey-Greenstein; Rayleigh is exactly 1/2 for every sun elevation)."""
+    es = np.radians(sun_el_deg)
+    n_a, n_p = 360, 180
+    al = (np.arange(n_a) + 0.5) * (0.5 * np.pi / n_a)               # polar angle from the nadir
+    phi = (np.arange(n_p) + 0.5) * (2.0 * np.pi / n_p)
+    A, P = np.meshgrid(al, phi, indexing="ij")
+    cos_t = np.cos(es) * np.sin(A) * np.cos(P) + np.sin(es) * np.cos(A)
+    return float(np.sum(hg_phase(cos_t, g) * np.sin(A)) * (0.5 * np.pi / n_a) * (2.0 * np.pi / n_p))
 
 
 # --------------------------------------------------------------------------- weather
@@ -127,18 +192,30 @@ def band_model() -> atm.MolecularBandModel:
     return _BAND
 
 
+def _e_at_heights(E_sun_z, z_mid: np.ndarray) -> np.ndarray:
+    """Solar beam irradiance at layer heights, linear in height: (n_layers, n_nu)."""
+    zg, E = E_sun_z
+    z = np.clip(z_mid, zg[0], zg[-1])
+    j = np.clip(np.searchsorted(zg, z, side="right") - 1, 0, zg.size - 2)
+    w = ((z - zg[j]) / (zg[j + 1] - zg[j]))[:, None]
+    return E[j] * (1.0 - w) + E[j + 1] * w
+
+
 def integrate_path(profile: atm.Profile, hydro: Hydrometeors, geom: atm.PathGeometry,
                    grid: SpectralGrid, *, E_sun_nu: np.ndarray | None = None,
-                   cos_theta_scatter: float | None = None) -> PathSpectra:
+                   cos_theta_scatter: float | None = None, E_sun_z=None,
+                   phases: tuple[float, float] | None = None) -> PathSpectra:
     """Integrate the radiative-transfer equation along ``geom`` (sensor at node 0).
 
-    ``E_sun_nu`` is the solar spectral irradiance at the path [W m^-2 (cm^-1)^-1] and
-    ``cos_theta_scatter`` the cosine of the scattering angle; together they switch on
-    the single-scatter solar path-radiance term.
+    The single-scatter solar path-radiance term is switched on by the solar irradiance (``E_sun_nu``,
+    one spectrum for the whole path, or ``E_sun_z`` = (heights, E[height, nu]) attenuated to each
+    scattering height) together with the scattering geometry: ``cos_theta_scatter`` (cosine of the
+    scattering angle) or ``phases`` = (Rayleigh, Henyey-Greenstein) phase values already averaged over
+    azimuth (used for the sky). Rayleigh scattering also attenuates the path in every band.
     """
     bm = band_model()
     a = atm.path_amounts(profile, geom)
-    tau_lt = bm.tau(a)                                          # (n_nodes, 216)
+    tau_lt = bm.tau(a)                                          # (n_nodes, n_bins)
     tau_mol = interp1d(bm.nu, tau_lt, axis=1, bounds_error=False,
                        fill_value=(tau_lt[:, 0], tau_lt[:, -1]))(grid.nu)
     T_mol = np.exp(-tau_mol)
@@ -146,6 +223,10 @@ def integrate_path(profile: atm.Profile, hydro: Hydrometeors, geom: atm.PathGeom
     ds = geom.ds[:, None]
     zmid = geom.z_mid
     b_ext, b_abs, b_sca = hydrometeor_extinction(hydro, zmid, grid.lam_um)
+    p_air, T_air, _, _ = profile.at(zmid)
+    rho_rel = (p_air / atm.P_STP) * (atm.T_STP / T_air)
+    b_ray = (rayleigh_tau_sea_level(grid.lam_um) / RAYLEIGH_COLUMN_KM)[None, :] * rho_rel[:, None]
+    b_ext = b_ext + b_ray
     d_ext, d_abs = b_ext * ds, b_abs * ds
     cum_ext = np.vstack([np.zeros((1, grid.nu.size)), np.cumsum(d_ext, axis=0)])
     T_aer = np.exp(-cum_ext)
@@ -158,10 +239,14 @@ def integrate_path(profile: atm.Profile, hydro: Hydrometeors, geom: atm.PathGeom
     dL = B * (mol_emit * T_aer_mid + T_mol_mid * aer_emit * T_aer[:-1])
 
     dLs = np.zeros_like(dL)
-    if E_sun_nu is not None and cos_theta_scatter is not None and hydro.solar_path_scatter:
-        g = hydro.hg_asymmetry
-        phase = (1 - g * g) / (4 * np.pi * (1 + g * g - 2 * g * cos_theta_scatter) ** 1.5)
-        dLs = (b_sca * ds) * phase * E_sun_nu[None, :] * T_mol_mid * T_aer_mid
+    sun = E_sun_nu is not None or E_sun_z is not None
+    if sun and hydro.solar_path_scatter and (cos_theta_scatter is not None or phases is not None):
+        if phases is not None:
+            p_r, p_h = phases
+        else:
+            p_r, p_h = float(rayleigh_phase(cos_theta_scatter)), float(hg_phase(cos_theta_scatter, hydro.hg_asymmetry))
+        E = _e_at_heights(E_sun_z, zmid) if E_sun_z is not None else E_sun_nu[None, :]
+        dLs = ds * (b_ray * p_r + b_sca * p_h) * E * T_mol_mid * T_aer_mid
         dL = dL + dLs
 
     zero = np.zeros((1, grid.nu.size))
@@ -170,13 +255,84 @@ def integrate_path(profile: atm.Profile, hydro: Hydrometeors, geom: atm.PathGeom
                        np.vstack([zero, np.cumsum(dLs, axis=0)]))
 
 
+def path_transmittance(profile: atm.Profile, hydro: Hydrometeors, geom: atm.PathGeometry, grid: SpectralGrid) -> np.ndarray:
+    """Transmittance from the sensor to every node, (n_nodes, n_nu): :func:`integrate_path` without emission
+    or scattering (about half the cost), for the solar beam and the diffuse source."""
+    bm = band_model()
+    a = atm.path_amounts(profile, geom)
+    tau_lt = bm.tau(a)
+    tau_mol = interp1d(bm.nu, tau_lt, axis=1, bounds_error=False, fill_value=(tau_lt[:, 0], tau_lt[:, -1]))(grid.nu)
+    zmid = geom.z_mid
+    b_ext, _, _ = hydrometeor_extinction(hydro, zmid, grid.lam_um)
+    p_air, T_air, _, _ = profile.at(zmid)
+    b_ray = (rayleigh_tau_sea_level(grid.lam_um) / RAYLEIGH_COLUMN_KM)[None, :] * ((p_air / atm.P_STP) * (atm.T_STP / T_air))[:, None]
+    tau_ext = np.vstack([np.zeros((1, grid.nu.size)), np.cumsum((b_ext + b_ray) * geom.ds[:, None], axis=0)])
+    return np.exp(-tau_mol - tau_ext)
+
+
+#: Heights [km] at which the solar beam and the diffuse source are tabulated.
+SOLAR_Z_KM = np.concatenate([np.arange(0.0, 1.0, 0.05), np.arange(1.0, 10.0, 0.25), np.arange(10.0, 50.01, 1.0)])
+
+
+def solar_beam_profile(profile: atm.Profile, hydro: Hydrometeors, grid: SpectralGrid, sun_el_deg: float,
+                       E0_nu: np.ndarray, z_km: np.ndarray = SOLAR_Z_KM):
+    """Direct solar irradiance on a surface normal to the beam, at each height in ``z_km``.
+
+    E(z) = E0 T(z -> top), with T(z -> top) = T(ground -> top) / T(ground -> z) along the slant path
+    to the sun. Exact for Rayleigh and aerosol (multiplicative); for the band-model molecular part it is
+    the ratio of two Curtis-Godson transmittances, which is a first-order approximation.
+    """
+    el = max(float(sun_el_deg), 1.0)
+    geom = atm.make_path(0.0, -el, atm.range_to_height(0.0, -el, 50.0), max_ds_km=2.0, max_dz_km=0.1)
+    T = path_transmittance(profile, hydro, geom, grid)
+    z = np.minimum(z_km, geom.z_km[-1])
+    Tz = interp1d(geom.z_km, T, axis=0)(z)
+    ratio = np.minimum(T[-1][None, :] / np.maximum(Tz, 1e-30), 1.0)
+    return z_km, E0_nu[None, :] * ratio
+
+
+def sky_diffuse_solar(profile: atm.Profile, hydro: Hydrometeors, grid: SpectralGrid, sun_el_deg: float,
+                      E_beam_z) -> np.ndarray:
+    """Single-scatter diffuse solar irradiance on a horizontal ground surface [W m^-2 (cm^-1)^-1].
+
+    Per horizontal area, a layer dz scatters E_n(z) b(z) dz out of the beam (E_n normal to the beam; the
+    cos(zenith) of the projected area cancels the 1/cos of the slant path). The share going downward is
+    1/2 for Rayleigh and :func:`hg_fraction_down` for the Henyey-Greenstein components; it reaches the
+    ground attenuated by the transmittance of a diffusivity path (secant 5/3, elevation 36.87 deg).
+    Ground-atmosphere interreflection and second-order scattering are not included.
+    """
+    zg, E = E_beam_z
+    zm = 0.5 * (zg[1:] + zg[:-1])
+    dz = np.diff(zg)
+    _, _, b_sca = hydrometeor_extinction(hydro, zm, grid.lam_um)
+    p_air, T_air, _, _ = profile.at(zm)
+    b_ray = (rayleigh_tau_sea_level(grid.lam_um) / RAYLEIGH_COLUMN_KM)[None, :] * ((p_air / atm.P_STP) * (atm.T_STP / T_air))[:, None]
+    f_h = hg_fraction_down(round(max(float(sun_el_deg), 1.0), 2), float(hydro.hg_asymmetry))
+    En = 0.5 * (E[1:] + E[:-1])
+    geom = atm.make_path(0.0, -DIFFUSIVITY_EL_DEG, atm.range_to_height(0.0, -DIFFUSIVITY_EL_DEG, 50.0),
+                         max_ds_km=2.0, max_dz_km=0.1)
+    Td = interp1d(geom.z_km, path_transmittance(profile, hydro, geom, grid), axis=0)(np.minimum(zm, geom.z_km[-1]))
+    return np.sum(En * (0.5 * b_ray + f_h * b_sca) * dz[:, None] * Td, axis=0)
+
+
+DIFFUSIVITY_EL_DEG = 36.87           # secant 5/3
+
+
 def sky_radiance(profile: atm.Profile, hydro: Hydrometeors, grid: SpectralGrid, elevation_deg: float,
-                 *, h0_km: float = 0.0, top_km: float = 50.0) -> np.ndarray:
-    """Downwelling radiance [W m^-2 sr^-1 (cm^-1)^-1] seen from height ``h0_km`` looking up."""
+                 *, h0_km: float = 0.0, top_km: float = 50.0, sun: tuple | None = None) -> np.ndarray:
+    """Downwelling radiance [W m^-2 sr^-1 (cm^-1)^-1] seen from height ``h0_km`` looking up.
+
+    ``sun`` = (sun elevation [deg], E_beam_z) adds the single-scattered sunlight, averaged over azimuth
+    relative to the sun (so it does not depend on where the sensor looks).
+    """
     elevation_deg = max(float(elevation_deg), 1.0)
     L = atm.range_to_height(h0_km, -elevation_deg, top_km)
     geom = atm.make_path(h0_km, -elevation_deg, L, max_ds_km=2.0, max_dz_km=0.1)
-    return integrate_path(profile, hydro, geom, grid).L_path[-1]
+    if sun is None:
+        return integrate_path(profile, hydro, geom, grid).L_path[-1]
+    es, Ez = sun
+    ph = (rayleigh_phase_azmean(elevation_deg, es), hg_phase_azmean(elevation_deg, es, hydro.hg_asymmetry))
+    return integrate_path(profile, hydro, geom, grid, E_sun_z=Ez, phases=ph).L_path[-1]
 
 
 def slant_transmittance_to_space(profile: atm.Profile, hydro: Hydrometeors, grid: SpectralGrid,

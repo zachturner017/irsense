@@ -186,17 +186,26 @@ test("pin a reference and overlay it", async ({ page }) => {
   await expect(page.locator("#panel-pd .u-legend").first()).not.toContainText("pinned");
 });
 
-test("band switch: LWIR applies, SWIR disabled with a reason", async ({ page }) => {
+test("band switch: LWIR and SWIR apply their detector presets, SWIR carries its approximation notices", async ({ page }) => {
   await ready(page);
-  const swir = page.getByRole("button", { name: "SWIR" });
-  await expect(swir).toBeDisabled();
-  expect(await swir.getAttribute("title")).toContain("not available");
+  const swir = page.getByRole("button", { name: "SWIR", exact: true });
+  await expect(swir).toBeEnabled();
   const n = await nRenders(page);
   await page.getByRole("button", { name: "LWIR" }).click();
   await waitFull(page, n);
   await expect(page.getByRole("button", { name: "LWIR" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("band")).toHaveText("8–12 µm");
   await expect(numBox(page, "detector.read_noise_e")).toHaveValue("300");
+  const n2 = await nRenders(page);
+  await swir.click();
+  await waitFull(page, n2);
+  await expect(swir).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("band")).toHaveText("0.92–1.7 µm");
+  await expect(numBox(page, "detector.read_noise_e")).toHaveValue("50");
+  await expect(numBox(page, "detector.temperature_k")).toHaveValue("290");
+  // the SWIR notices name the approximations rather than hiding them
+  await expect(page.getByTestId("validity")).toContainText(/validity notice/);
+  await expect(page.getByRole("button", { name: "eSWIR" })).toBeEnabled();
 });
 
 test("dragging a band edge on the spectra plot edits the band", async ({ page }) => {

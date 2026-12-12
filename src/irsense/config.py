@@ -55,15 +55,15 @@ def ctl(default=dc.MISSING, *, group: str, help: str, unit: str = "", min=None, 
     return field(default=default, metadata={"ctl": md})
 
 
-BAND_VALID = "Molecular band model fitted to LBLRTM (validated 0.9-14 um); the filter controls stop at 1.9 um until the SWIR work (Phase 5) adds the detector side."
+BAND_VALID = "Molecular band model fitted to LBLRTM and validated 0.9-14 um (docs/VALIDATION.md). SWIR solar scattering is single-scatter only."
 
 
 @dataclass
 class BandCfg:
     name: str = ctl("MWIR", group="sensor", label="Band label", help="Name of the band, shown in plots and reports.")
-    lambda_min_um: float = ctl(3.4, group="sensor", label="Filter cut-on", unit="µm", min=1.9, max=14.0, step=0.05,
+    lambda_min_um: float = ctl(3.4, group="sensor", label="Filter cut-on", unit="µm", min=0.9, max=14.0, step=0.05,
                                typical=(3.0, 8.0), help="Cold-filter cut-on wavelength (50 % point).", valid=BAND_VALID)
-    lambda_max_um: float = ctl(5.0, group="sensor", label="Filter cut-off", unit="µm", min=1.9, max=14.0, step=0.05,
+    lambda_max_um: float = ctl(5.0, group="sensor", label="Filter cut-off", unit="µm", min=0.9, max=14.0, step=0.05,
                                typical=(4.2, 14.0), help="Cold-filter cut-off wavelength (50 % point).", valid=BAND_VALID)
     edge_width_um: float = ctl(0.05, group="sensor", label="Filter edge width", unit="µm", min=0.0, exclusive_min=True,
                                max=1.0, step=0.01, typical=(0.02, 0.3), help="10-90 % width of each filter edge.")
@@ -158,6 +158,14 @@ class SiteCfg:
                            help="Day of year (1 = 1 January).")
     local_hour: float = ctl(14.0, group="site", label="Local solar time", unit="h", min=0.0, max=24.0, step=0.25,
                             typical=(0.0, 24.0), help="Local solar time; moves the sun and indexes the diurnal temperatures.")
+    airglow_scale: float = ctl(1.0, group="site", label="Night-sky airglow", min=0.0, max=20.0, step=0.1, typical=(0.5, 3.0),
+                               help="Multiplier on the approximate OH-airglow spectrum (1 = a typical dark site). Matters for SWIR at night.",
+                               valid="Approximate: broadband values typical of dark sites, not a measurement (nightsky.py).")
+    moon_illuminated_fraction: float = ctl(0.0, group="site", label="Moon illuminated", min=0.0, max=1.0, step=0.05,
+                                           typical=(0.0, 1.0), help="Illuminated fraction of the lunar disc (0 = new, 1 = full).",
+                                           valid="Approximate: direct moonlight on the ground only, no scattered moon sky.")
+    moon_elevation_deg: float = ctl(30.0, group="site", label="Moon elevation", unit="deg", min=-90.0, max=90.0, step=1.0,
+                                    typical=(0.0, 80.0), help="Moon elevation above the horizon (below 0 the moon gives no light).")
 
 
 @dataclass
@@ -246,8 +254,17 @@ class DetectorCfg:
                                typical=(1.7, 12.5), help="Long-wave cut-off of the detector response.", when={"detector.kind": "photon"})
     qe_edge_um: float = ctl(0.08, group="sensor", label="QE edge width", unit="µm", min=0.0, exclusive_min=True, max=2.0,
                             step=0.01, typical=(0.02, 0.3), help="10-90 % width of the QE edges.", when={"detector.kind": "photon"})
-    dark_current_e_s: float = ctl(2.0e4, group="sensor", label="Dark current", unit="e⁻/s", min=0.0, max=1e12,
-                                  typical=(1e2, 1e8), log=True, help="Dark-current electron rate per pixel.", when={"detector.kind": "photon"})
+    temperature_k: float = ctl(77.0, group="sensor", label="Detector temperature", unit="K", min=20.0, max=350.0, step=1.0,
+                               typical=(60.0, 300.0), help="Operating temperature of the focal plane; scales the dark current.",
+                               valid="Diffusion-limited dark-current scaling (T^3 exp(-Eg/kT)) from the reference temperature; see THEORY.md.",
+                               when={"detector.kind": "photon"})
+    dark_current_e_s: float = ctl(2.0e4, group="sensor", label="Dark current at reference T", unit="e⁻/s", min=0.0, max=1e12,
+                                  typical=(1e2, 1e8), log=True,
+                                  help="Dark-current electron rate per pixel at the reference temperature below.", when={"detector.kind": "photon"})
+    dark_ref_temp_k: float = ctl(77.0, group="sensor", label="Dark-current reference T", unit="K", min=20.0, max=350.0, step=1.0,
+                                 typical=(60.0, 300.0),
+                                 help="Temperature at which the dark current above applies; the model scales it to the detector temperature.",
+                                 when={"detector.kind": "photon"})
     read_noise_e: float = ctl(40.0, group="sensor", label="Read noise", unit="e⁻", min=0.0, max=5000.0, step=1,
                               typical=(5.0, 300.0), help="Read noise per frame.", when={"detector.kind": "photon"})
     full_well_e: float = ctl(1.0e7, group="sensor", label="Full well", unit="e⁻", min=0.0, exclusive_min=True, max=1e9,
@@ -335,7 +352,7 @@ class Config:
             _check_field(path, f.metadata.get("ctl"), f.type, value, self)
         b, p, a, o, de, s = self.band, self.platform, self.atmosphere, self.optics, self.detector, self.scene
         _require(0.5 <= b.lambda_min_um < b.lambda_max_um <= 14.0, "band wavelengths must satisfy 0.5 <= min < max <= 14 um")
-        _require(1.9 <= b.lambda_min_um, "the filter controls support 1.9-14 um (the LBLRTM-fitted band model itself covers 0.9-14 um)")
+        _require(0.9 <= b.lambda_min_um, "the LBLRTM-fitted band model covers 0.9-14 um")
         _require(a.model in MODELS, f"atmosphere.model must be one of {MODELS}")
         _require(0 <= a.rh_pct <= 100, "rh_pct must be 0..100")
         _require(a.visibility_km > 0.05, "visibility_km must be > 0.05")

@@ -95,3 +95,12 @@ Consequences to keep in view:
   reachable from the build environment), so this entry rests on the AER licence text only.
 * Fitted band-model coefficients (`molecular_band_model.npz`) are this project's fit to the reference
   spectra, not AER data; they carry no AER line parameters.
+
+## Data files derived from third-party sources (Phase 5)
+
+| File | Source | Terms |
+|---|---|---|
+| `src/irsense/data/solar_exo.npz` | The "extraterrestrial" column of the ASTM G173-03 reference spectra published by NREL (derived from SMARTS v2.9.2), 280–4000 nm, W m⁻² nm⁻¹ at 1 AU. The copy used came from the BSD-3-Clause Python package pvlib 0.16.1 (`pvlib/data/ASTMG173.csv`), which redistributes NREL's file; `scripts/extract_solar.py` stores it unchanged. | NREL publishes the file for public use. I did not read ASTM's own terms for the standard G173-03, only the BSD licence of the pvlib copy. pvlib is not a dependency. |
+
+The reflectance tables in `src/irsense/scene.py` are my own construction from published spectral shapes
+(docs/MATERIALS.md); no third-party data is copied.

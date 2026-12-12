@@ -30,6 +30,7 @@ from .cache import StageCache, freeze, stable_hash
 from .config import Config
 from .detector import Detector
 from .optics import Optics
+from . import nightsky as ns
 from .radiometry import SpectralGrid, dL_dT_band, earth_sun_factor, make_grid, planck_photon_nu, solar_exo_irradiance_nu
 from .sensor import peak_pixel_fraction, ttp_probability
 
@@ -72,9 +73,17 @@ def grid_bounds(cfg: Config) -> tuple[float, float]:
     """Wavenumber grid bounds [cm^-1] for the band: the band plus margins, snapped to 5 cm^-1."""
     b = cfg.band
     nu_lo, nu_hi = atm.band_model_range()          # the fitted range of the shipped band model
-    lo = max(nu_lo, 1e4 / (b.lambda_max_um + 0.4))
-    hi = min(nu_hi, 1e4 / (b.lambda_min_um - 0.3))
+    m_long, m_short = (0.15, 0.15) if b.lambda_max_um <= 2.6 else (0.4, 0.3)     # tighter margins for narrow SWIR edges
+    lo = max(nu_lo, 1e4 / (b.lambda_max_um + m_long))
+    hi = min(nu_hi, 1e4 / (b.lambda_min_um - m_short))
     return float(np.floor(lo / 5) * 5), float(np.ceil(hi / 5) * 5)
+
+
+def grid_spacing(cfg: Config) -> float:
+    """Grid step [cm^-1]: 5, or 10 for grids wider than 2500 cm^-1 (the band model is on a 20 cm^-1 grid,
+    so 10 cm^-1 loses nothing there; it keeps SWIR evaluations about as fast as MWIR ones)."""
+    lo, hi = grid_bounds(cfg)
+    return 5.0 if hi - lo <= 2500.0 else 10.0
 
 
 def ground_pressure_hpa(cfg: Config) -> float:
@@ -226,6 +235,7 @@ class AtmosState:
     sky_table: np.ndarray
     E_sun_norm: np.ndarray
     E_sun_horiz: np.ndarray
+    E_sun_z: tuple | None = None      # (heights, beam irradiance at each height [W m^-2 (cm^-1)^-1]) when the sun is up
 
     def illumination(self, depression_deg: float) -> sc.Illumination:
         return sc.Illumination(self.sun_el, self.sun_az, self.E_sun_horiz, self.E_sky, self.sky_mirror(depression_deg))
@@ -246,12 +256,12 @@ def atmos_key(cfg: Config) -> str:
     a = dict(vars(cfg.atmosphere))
     a.pop("wind_ms"); a.pop("cn2_surface")            # read only by stages 1 and 3
     return stable_hash({"atmosphere": a, "site": vars(cfg.site), "p0": ground_pressure_hpa(cfg),
-                        "grid": grid_bounds(cfg)})
+                        "grid": grid_bounds(cfg), "dnu": grid_spacing(cfg)})
 
 
 def _compute_atmos(cfg: Config, key: str) -> AtmosState:
     a, site = cfg.atmosphere, cfg.site
-    grid = make_grid(*grid_bounds(cfg), 5.0)
+    grid = make_grid(*grid_bounds(cfg), grid_spacing(cfg))
     weather, p0, hour = make_weather(cfg), ground_pressure_hpa(cfg), site.local_hour
     T_air = weather.air_temp_k(hour)
     profile = atm.Profile.from_afgl(a.model, T0_k=T_air, rh0=weather.rh_at(hour), p0_hpa=p0,
@@ -265,7 +275,17 @@ def _compute_atmos(cfg: Config, key: str) -> AtmosState:
     el, az = sc.sun_position(site.lat_deg, site.day_of_year, hour)
     clear = pp.Hydrometeors(**{**hydro.__dict__, "cloud_layers": [], "rain_rate_mm_hr": 0.0, "fog_visibility_km": None})
     Cc = a.cloud_cover
-    diffus_el = 36.87                                          # secant 5/3 diffusivity
+    diffus_el = pp.DIFFUSIVITY_EL_DEG                          # secant 5/3 diffusivity
+    day = el > 1.0
+    kc = sc.cloud_solar_factor(Cc)
+    E0 = solar_exo_irradiance_nu(grid.nu, earth_sun_factor(site.day_of_year))
+    E_sun_z = sun_sky = None
+    E_dif = np.zeros_like(grid.nu)
+    if day:
+        zg, Eb = pp.solar_beam_profile(profile, clear, grid, el, E0)
+        E_dif = pp.sky_diffuse_solar(profile, clear, grid, el, (zg, Eb)) * kc       # single scatter, Kasten-Czeplak cloud factor
+        E_sun_z = (zg, Eb * kc)
+        sun_sky = (el, E_sun_z)
     L_clear = pp.sky_radiance(profile, clear, grid, diffus_el)
     cl = None
     if Cc > 0:
@@ -274,22 +294,30 @@ def _compute_atmos(cfg: Config, key: str) -> AtmosState:
         L_over = pp.sky_radiance(profile, cl, grid, diffus_el)
     else:
         L_over = L_clear
-    E_sky = np.pi * ((1 - Cc) * L_clear + Cc * L_over)
+    E_sky = np.pi * ((1 - Cc) * L_clear + Cc * L_over) + E_dif
+    glow = ns.airglow_radiance_nu(grid.nu, site.airglow_scale) if not day else None     # above the atmosphere, zenith
     rows = []
     for e in SKY_ELEV_TABLE:
-        Lc = pp.sky_radiance(profile, clear, grid, e)
-        Lo = pp.sky_radiance(profile, cl, grid, e) if Cc > 0 else Lc
-        rows.append((1 - Cc) * Lc + Cc * Lo)
+        Lc = pp.sky_radiance(profile, clear, grid, e, sun=sun_sky)
+        Lo = pp.sky_radiance(profile, cl, grid, e, sun=sun_sky) if Cc > 0 else Lc
+        row = (1 - Cc) * Lc + Cc * Lo
+        if glow is not None:
+            row = row + glow * ns.van_rhijn(e) * pp.slant_transmittance_to_space(profile, clear, grid, e)
+        rows.append(row)
     sky_table = np.array(rows)
-    if el > 1.0:
-        T_sun = pp.slant_transmittance_to_space(profile, clear, grid, el)
-        E0 = solar_exo_irradiance_nu(grid.nu, earth_sun_factor(site.day_of_year))
-        E_sun_norm = E0 * T_sun * sc.cloud_solar_factor(Cc)
+    if glow is not None:        # airglow irradiance on the ground: pi x radiance at the diffusivity elevation
+        E_sky = E_sky + np.pi * glow * ns.van_rhijn(diffus_el) * pp.slant_transmittance_to_space(profile, clear, grid, diffus_el)
+    if day:
+        E_sun_norm = E_sun_z[1][0]
         E_sun_horiz = E_sun_norm * np.sin(np.radians(el))
     else:
         E_sun_norm = np.zeros_like(grid.nu); E_sun_horiz = np.zeros_like(grid.nu)
+    if site.moon_illuminated_fraction > 0 and site.moon_elevation_deg > 1.0 and not day:
+        T_m = pp.slant_transmittance_to_space(profile, clear, grid, site.moon_elevation_deg)
+        E_sun_horiz = E_sun_horiz + (ns.MOON_FULL_RATIO * ns.moon_phase_factor(site.moon_illuminated_fraction) * E0 * T_m
+                                     * np.sin(np.radians(site.moon_elevation_deg)))
     return AtmosState(key, grid, weather, p0, hour, T_air, profile, hydro, el, az, E_sky, sky_table,
-                      E_sun_norm, E_sun_horiz)
+                      E_sun_norm, E_sun_horiz, E_sun_z)
 
 
 def atmos_stage(cfg: Config) -> tuple[AtmosState, bool]:
@@ -339,7 +367,7 @@ def _compute_path(cfg: Config, atmos: AtmosState, R: float) -> PathEntry:
     geom, dep = path_geometry(cfg, R)
     sun = atmos.sun_el > 1
     ps = pp.integrate_path(atmos.profile, atmos.hydro, geom, atmos.grid,
-                           E_sun_nu=atmos.E_sun_norm if sun else None,
+                           E_sun_z=atmos.E_sun_z if sun else None,
                            cos_theta_scatter=scatter_cos(cfg, atmos, dep) if sun else None)
     I = pp.turbulence_path_integral(geom, cfg.atmosphere.cn2_surface, atmos.sun_el < 0)
     return PathEntry(R, True, dep, ps.tau_total[-1].copy(), ps.L_path[-1].copy(), I)
@@ -732,7 +760,7 @@ def render_image(cfg: Config, thermal: ThermalState, atmos: AtmosState, R_km: fl
         Nb, Nt = rb * t, rt * t
         scene = Nb + field * (Nt - Nb)
         photo = scene + det.self_emission_rate() * t
-        dark = cfg.detector.dark_current_e_s * t
+        dark = det.dark_rate * t
         mean = photo + dark
         shot = rng.poisson(np.maximum(nfr * mean, 0)).astype(float) / nfr
         read = rng.normal(0, cfg.detector.read_noise_e / np.sqrt(nfr), mean.shape)
@@ -848,7 +876,7 @@ def detail(cfg: Config, R_km: float, *, seed: int = 1, thermal: ThermalState | N
         N_scene = rate(tau * Lb) * t
         N_path = rate(Lp) * t
         N_opt = det.self_emission_rate() * t
-        N_dark = cfg.detector.dark_current_e_s * t
+        N_dark = det.dark_rate * t
         dN_vac = F * (rate(Lt) - rate(Lb)) * t
         dN = F * (rate(tau * Lt + Lp) - rb) * t
         Nb, Nt = rb * t, rate(tau * Lt + Lp) * t

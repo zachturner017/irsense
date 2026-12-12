@@ -140,6 +140,6 @@ def test_engine_grid_follows_the_band_models_fitted_range(monkeypatch):
     from irsense import atmosphere as atm
     from irsense import engine
     cfg = Config().with_overrides({"band": {"lambda_min_um": 2.0, "lambda_max_um": 2.4}})
-    assert engine.grid_bounds(cfg)[1] == pytest.approx(1e4 / 1.7, abs=5.0)   # 2.0 um minus the 0.3 um margin
+    assert engine.grid_bounds(cfg)[1] == pytest.approx(1e4 / 1.85, abs=5.0)  # 2.0 um minus the 0.15 um SWIR margin
     with atm.use_band_model(atm.LOWTRAN7_BAND_MODEL_FILE):
         assert engine.grid_bounds(cfg)[1] == 5010.0                   # the Phase 0 model stops at 5010 cm^-1

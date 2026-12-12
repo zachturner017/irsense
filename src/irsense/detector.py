@@ -25,6 +25,34 @@ def spectral_response(grid: SpectralGrid, band: BandCfg, det: DetectorCfg) -> np
     return filt * qe
 
 
+K_B_EV = 8.617333262e-5          # Boltzmann constant [eV/K]
+HC_EV_UM = 1.239841984           # h c in eV um
+
+
+def dark_current_scale(det: DetectorCfg) -> float:
+    """Dark current at ``temperature_k`` relative to ``dark_ref_temp_k`` (photon detectors).
+
+    Diffusion-limited junction current, J ~ n_i^2 ~ T^3 exp(-Eg / kT), with the gap taken from the cut-off
+    wavelength, Eg = 1.2398 / lambda_c [eV] (lambda_c in um):
+
+        D(T) / D(T_ref) = (T / T_ref)^3 exp[(Eg / k)(1 / T_ref - 1 / T)]
+
+    Rogalski, Infrared Detectors, 2nd ed. (2011), ch. 5; the empirical "Rule 07" of Tennant et al. (2008,
+    J. Electron. Mater. 37, 1406) has the same exponential dependence on lambda_c T. One mechanism only: at low
+    temperature generation-recombination and tunnelling currents take over, so this is an upper-end estimate of
+    the cooling benefit; it is a trade-study scaling, not a device model.
+    """
+    if det.kind != "photon" or det.temperature_k == det.dark_ref_temp_k:
+        return 1.0
+    eg = HC_EV_UM / det.qe_cut_off_um
+    T, T0 = det.temperature_k, det.dark_ref_temp_k
+    return float((T / T0) ** 3 * np.exp((eg / K_B_EV) * (1.0 / T0 - 1.0 / T)))
+
+
+def dark_current_rate(det: DetectorCfg) -> float:
+    return det.dark_current_e_s * dark_current_scale(det)
+
+
 @dataclass
 class NoiseBreakdown:
     shot: float
@@ -43,6 +71,11 @@ class Detector:
         self.A_pix = (det.pitch_um * 1e-6) ** 2 * det.fill_factor          # active (photosensitive) area [m^2]
         self.lsb_e = det.full_well_e / 2 ** det.adc_bits
         self._self_emission = None
+
+    @property
+    def dark_rate(self) -> float:
+        """Dark-current electron rate per pixel [e-/s] at the operating temperature."""
+        return dark_current_rate(self.cfg)
 
     # ----------------------------------------------------------------- rates
     def rate_from_radiance(self, L_nu: np.ndarray) -> np.ndarray | float:
@@ -74,7 +107,7 @@ class Detector:
         if c.integration_time_ms != "auto":
             t = np.full(r.shape, float(c.integration_time_ms) * 1e-3)
         else:
-            total = r + self.self_emission_rate() + c.dark_current_e_s
+            total = r + self.self_emission_rate() + self.dark_rate
             t = np.minimum(c.auto_fill_fraction * c.full_well_e / np.maximum(total, 1.0), c.max_integration_ms * 1e-3)
         return float(t) if t.ndim == 0 else t
 
@@ -87,7 +120,7 @@ class Detector:
         scalar = np.ndim(scene_e) == 0 and np.ndim(t_int) == 0
         scene_e, t_int = np.asarray(scene_e, dtype=float), np.asarray(t_int, dtype=float)
         opt_e = self.self_emission_rate() * t_int
-        dark_e = c.dark_current_e_s * t_int
+        dark_e = self.dark_rate * t_int
         sig_e = scene_e + opt_e                        # photo-charge (shot noise source)
         total_e = sig_e + dark_e
         shot = np.sqrt(np.maximum(sig_e, 0.0))

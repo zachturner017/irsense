@@ -51,7 +51,7 @@ src/irsense/
   explain.py     per-plot equations, keys, functions, confidence tags (pure data)
   validity.py    amber notices outside the fitted / validated envelope
   attribution.py what-changed split by stage · uncertainty.py ensemble · sensitivity.py curves · guided.py scenarios
-  bands.py       MWIR / LWIR band presets (illustrative detector-family values); SWIR listed, disabled
+  bands.py       SWIR / eSWIR / MWIR / LWIR band presets (illustrative detector-family values)
   (physics modules unchanged in their equations; hot loops made cheaper)
 src/irsense_server/
   app.py         FastAPI app: /api/schema, /api/presets, /api/evaluate, WS /api/stream, /api/sweep, /api/export
@@ -154,8 +154,8 @@ scalars. Same equations; agreement with the golden files is the check.
 - [x] Phase 1: staged caches, vectorised sensor stage, schema export, API, dead fields wired → report (below)
 - [x] Phase 2: web MVP (photon imager) → results below
 - [x] Phase 3: teaching layer → results below
-- [ ] Phase 4: atmosphere refit against LBLRTM → report (plan below; not started)
-- [ ] Phase 5: SWIR
+- [x] Phase 4: atmosphere refit against LBLRTM → report (below)
+- [x] Phase 5: SWIR → results below (enabled; see what is and is not compared)
 - [ ] Phase 6: IRST
 - [ ] Phase 7: hardening → report
 
@@ -517,6 +517,66 @@ awaits Phase 5 for the detector side.
 repositories; (2) whether a redistributed validation table is acceptable under the HITRAN-derived
 terms, or validation should require a local LBLRTM run; (3) whether the perturbed-atmosphere and
 air-to-air extras are wanted (they add compute).
+
+## Phase 5 results: SWIR (2026-12-12)
+
+Done in the order the prompt lists (its item 1, the band model to 0.9 um, was Phase 4).
+
+**Deviations from the prompt.** (1) The reference is LBLRTM, not LOWTRAN7, as decided in Phase 4; the "SWIR gate" is
+met with the LBLRTM held-out SWIR rows in docs/VALIDATION.md. (2) The solar spectrum is the ASTM G173-03
+extraterrestrial table from NREL, not LOWTRAN7's block data, because the LOWTRAN7 source is not part of this
+project any more (THIRD_PARTY.md). (3) The SWIR preset window is 0.92-1.7 um, not 0.9-1.7, because the band model's
+first usable bin centre is 0.9017 um. (4) No multiple-scattering correction was built: the single-scatter error
+is documented with an order-of-magnitude estimate (docs/THEORY.md) and flagged in the UI, not measured, as no
+multiple-scattering code is installed here. (5) The reflectance spectra are constructed from published shapes,
+not read from the USGS, ASTER or ECOSTRESS libraries (unreachable); docs/MATERIALS.md says so.
+
+**What changed.**
+* `radiometry.solar_exo_irradiance_nu`: tabulated spectrum (was a 5772 K blackbody, low by 6.5 % in 0.9-1.7 um).
+* `propagation`: Rayleigh extinction and scattering in every path (Hansen & Travis), Rayleigh and Henyey-Greenstein
+  phase functions, solar beam attenuated to the scattering height, single-scatter diffuse sky irradiance and an
+  azimuth-averaged sky radiance with sunlight.
+* `nightsky.py` and `site.airglow_scale`, `site.moon_illuminated_fraction`, `site.moon_elevation_deg`: approximate
+  OH airglow with van Rhijn brightening, direct moonlight, flagged approximate.
+* `scene.MATERIALS`: tables run 0.9-14 um with emissivity = 1 - reflectance; snow added.
+* `detector.dark_current_scale` and `detector.temperature_k`, `detector.dark_ref_temp_k`: diffusion-limited dark
+  current scaling with the cut-off wavelength; defaults leave MWIR/LWIR unchanged.
+* `bands.py`: SWIR (InGaAs) and eSWIR (extended InGaAs) presets enabled; config band limits 0.9-14 um.
+* `validity.py` and a "SWIR scene: approximate, not compared" confidence tag.
+* Grid: 10 cm^-1 steps for grids wider than 2500 cm^-1 (0.013 % change in SWIR SNR against 5 cm^-1) and tighter
+  edge margins for bands that end below 2.6 um.
+
+**Effect on MWIR and LWIR** (Rayleigh and the tabulated sun; `tests/golden*` re-baselined with
+`scripts/make_golden.py` and `--phase0`): largest SNR change 0.17 % (MWIR baseline, clear), pd changes up to 0.23
+absolute (light rain, where Pd is steep); LWIR at most 1.4e-5. The Phase 0 goldens are therefore no longer the
+untouched-engine numbers; they are the LOWTRAN7-fit numbers with Phase 5 physics.
+
+**Latency** (this container, 24 ranges, one process; seconds):
+
+| Edit | MWIR | SWIR | eSWIR |
+|---|---|---|---|
+| cold evaluation | 0.34 | 0.58 | 0.60 |
+| sensor edit | 0.03 | 0.03 | 0.04 |
+| atmosphere edit | 0.25 | 0.44 | 0.53 |
+| hour edit | 0.27 | 0.49 | 0.53 |
+
+SWIR and eSWIR atmosphere and site edits are over the 0.4 s target for those edits (they stay under the 2x test
+margin); the cost is the wider grid (570-730 points against 280-400) and the added solar paths. Peak memory in
+the run: 182 MB.
+
+**What is checked** (`tests/test_swir.py`, 20 tests): solar total and band energy against the table; Rayleigh
+against published values and lambda^-4; the standard column and the vertical Rayleigh depth; phase-function
+normalisation and the azimuth-average closed forms; Rayleigh-only diffuse irradiance = tau_R E_n / 2; airglow
+unit conversion by hand, band-energy conservation, van Rhijn and moon-phase closed forms; the dark-current
+scaling by hand; materials (coverage, bounds, water-band dip); Lambertian L = rho E / pi; presets end to end (day
+against night, airglow and moon raise night SNR, detector temperature changes the result).
+
+**Not compared with a reference, and where it will be wrong.** Sky and path radiance in haze, fog, rain, cloud
+and at low sun (multiple scattering); the reflectance values; the airglow level (factor 2-3); the dark-current
+scaling at low temperature. Twilight sky is not modelled. The band-model gate is the only SWIR number that was
+compared with a reference code. An SWIR guided scenario with CI claims was not written: at night the
+extended-target SNR is nearly range-independent and too low for a Pd 0.9 range with the default optics, which makes
+a range-ratio claim awkward; this needs a design decision.
 
 ## Risks
 

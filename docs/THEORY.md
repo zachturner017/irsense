@@ -120,6 +120,82 @@ by construction (`scripts/lblrtm/cases.py`, `check_disjoint`). Hand check: one i
 to its tabulated line strength times column amount within 0.2 % (`tests/test_lblrtm_harness.py`). The
 shipped numbers are in docs/VALIDATION.md and are generated from the data files.
 
+## Shortwave: solar spectrum, scattering and the sky (`radiometry.py`, `propagation.py`, `engine._compute_atmos`)
+
+**Sun.** The exo-atmospheric spectrum is the ASTM G173-03 extraterrestrial table (NREL; from SMARTS 2.9.2) over
+0.28-4.0 um, converted to per-wavenumber units with E_nu = E_lambda 1e7 / nu^2 (lambda in nm), scaled by
+(1 AU / r)^2, and continued beyond 4 um by the 5772 K blackbody scaled to join at 3.8-4.0 um. It replaces the
+earlier 5772 K blackbody, which was low by 6.5 % in the band-integrated 0.9-1.7 um irradiance and 9 % in
+1.0-2.5 um, and off by 10 % rms (up to 19 %) per 20 cm^-1 bin (measured against the table; it ignores the
+Fraunhofer structure and limb darkening). `tests/test_swir.py` checks the total (the solar constant) and a
+band energy against the table.
+
+**Rayleigh.** tau_R(lambda) = 0.008569 lambda^-4 (1 + 0.0113 lambda^-2 + 0.00013 lambda^-4) at 1013.25 hPa,
+lambda in um (Hansen & Travis 1974, as tabulated by Teillet 1990): 0.0973 at 0.55 um, within 1 % of Bodhaine
+et al. (1999, eq. 30) over 0.55-1.7 um. Per layer the scattering coefficient is tau_R(lambda) rho_rel / H_0,
+with rho_rel the air density relative to STP and H_0 = p_0 / (g m N_stp) = 7.99 km the standard column in
+STP-density kilometres. The phase function is p(t) = 3/(16 pi)(1 + cos^2 t), without the small depolarisation
+correction (about 1 %). Rayleigh scattering also attenuates every line of sight, in every band, though below
+1e-4 at 4 um.
+
+**Aerosol, fog, rain, cloud.** One Henyey-Greenstein phase function per path (asymmetry 0.7, from
+`Hydrometeors.hg_asymmetry`; Henyey & Greenstein 1941), single-scatter albedo per component. One asymmetry
+parameter for every particle type and wavelength is a simplification: real aerosol and cloud phase functions
+differ and cloud droplets are more forward-peaked.
+
+**Single-scatter radiance.** Along a path, dL_s = (beta_R p_R + beta_sca,h p_HG) E(z) T ds, with E(z) the solar
+beam irradiance at the scattering height (the ground-level transmittance is *not* applied to high scatterers:
+E(z) = E_0 T(ground->top) / T(ground->z) along the slant path to the sun; exact for Rayleigh and aerosol, a
+ratio of two Curtis-Godson transmittances for the molecular part) and T the transmittance from the scatterer to
+the sensor.
+
+**Sky.** The sky radiance at each elevation is azimuth-averaged relative to the sun (closed form for Rayleigh,
+quadrature for Henyey-Greenstein), which makes the sky independent of where the sensor looks and lets the
+sky table stay a function of site and atmosphere only. The diffuse irradiance on the ground is
+E_dif = sum_z E_n(z) (beta_R / 2 + f_down beta_sca,h) dz T_d(z): per horizontal area a layer dz scatters
+E_n beta dz out of the beam (the cos of the zenith angle of the projected area cancels the 1/cos of the slant
+path), the downward share is 1/2 for Rayleigh (exact, by symmetry) and f_down(sun elevation, g) for
+Henyey-Greenstein (numerical integral over the downward hemisphere), and T_d is the transmittance of a
+diffusivity path (secant 5/3). Clouds enter through the Kasten & Czeplak (1980) global-irradiance factor,
+applied to the beam and to the diffuse term alike. A Rayleigh-only atmosphere must give
+E_dif = tau_R E_n / 2 for small tau_R: `test_rayleigh_only_diffuse_irradiance_is_half_the_scattered_beam`.
+
+**What single scattering leaves out, and how much.** Second and higher orders and the reflection of the
+sky light off the ground and back into the sky are not modelled. A rule of thumb is that the second-order
+term is of order omega times the scattering optical depth along the paths involved, relative to the first.
+For the default atmosphere (23 km visibility) the vertical scattering optical depth of the aerosol is about
+0.08 at 0.92 um, 0.05 at 1.25 um and 0.035 at 1.65 um (Rayleigh adds 0.012, 0.004 and 0.001); for 10 km
+visibility it is 0.16, 0.11 and 0.07; for 5 km visibility 0.33, 0.23 and 0.17. So expect the sky and path
+radiance to be low by a few to ten percent in clear air at high sun and by tens of percent in haze or at low
+sun; clouds, fog and rain are worse. **This is an estimate from the rule of thumb. It was not measured against a
+multiple-scattering code (none is installed in the build environment).** `validity.py` raises an amber
+notice for SWIR bands in daylight when the visibility is below 10 km, or with fog, rain, more than 30 % cloud
+cover, or the sun below 15 deg.
+
+## Night sky and moonlight (`nightsky.py`)
+
+OH airglow (Meinel bands, near 87 km) is the SWIR night background. The above-atmosphere zenith radiance is
+built from three typical dark-site broadband surface brightnesses (J 15.9, H 14.0, Ks 15.0 mag arcsec^-2,
+airglow only), converted with the Vega zero points of Cohen, Wheaton & Megeath (2003) and
+1 arcsec^2 = 2.3504e-11 sr, and given a coarse spectral shape between the three band centres. Slant
+brightening is the van Rhijn factor [1 - (R/(R+h))^2 sin^2 z]^(-1/2), h = 87 km; the light is attenuated by
+the line-of-sight transmittance of the lower atmosphere. Moonlight is direct only, at 2.4e-6 of the solar
+irradiance for a full moon, with the Krisciunas & Schaefer (1991) phase law 10^(-0.4 (0.026|a| + 4e-9 a^4)),
+and is reflected by the ground like sunlight (no scattered moon sky). Both are approximate (airglow varies by a
+factor of two to three with site and time, and the in-band line structure is not resolved); the amber notice
+and the `site.airglow_scale` control say so. Twilight sky is not modelled.
+
+## Detector dark current (`detector.dark_current_scale`)
+
+For a photon detector the dark current at the operating temperature T is scaled from the value given at a
+reference temperature T_ref as D(T)/D(T_ref) = (T/T_ref)^3 exp[(E_g/k)(1/T_ref - 1/T)], the diffusion-limited
+junction current (proportional to n_i^2), with the gap from the QE cut-off wavelength, E_g = 1.2398/lambda_c eV
+(Rogalski 2011, ch. 5; the empirical Rule 07 of Tennant et al. 2008 has the same exponential dependence on
+lambda_c T). A larger gap has the steeper dependence, so 10 K of warming multiplies a 5.3 um cut-off
+detector's dark current by about 80 and a 12.4 um one's by about 8, but the long-wave detector starts from a
+far higher value. At low temperature generation-recombination and tunnelling take over; the scaling is then an
+upper-end estimate of what cooling buys, not a device model. With the default T = T_ref nothing changes.
+
 ## Validity envelope (`validity.py`)
 
 Bounds are read from the shipped data files: the band-model wavenumber grid (fitted range) and the held-out

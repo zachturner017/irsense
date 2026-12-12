@@ -26,6 +26,7 @@ from .validation import BANDS as _BANDS  # noqa: E402
 _BAND_LIMITS = dict(_BANDS)
 WFE_LIMIT_WAVES = 0.18          # Shannon / Hopkins MTF approximation (optics.mtf_wfe docstring)
 LOW_SUN_DEG = 10.0
+SWIR_LIMIT_UM = 2.6              # a band that starts below this sees reflected light and airglow
 
 
 @lru_cache(maxsize=1)
@@ -100,7 +101,7 @@ def check(cfg: Config) -> list[dict]:
                 if bad]
         amber(keys, "atmosphere.py (MolecularBandModel)",
               f"The band model is fitted over {lo:.2f}–{hi:.2f} µm; outside that the molecular absorption is "
-              "extrapolated. SWIR (below 2 µm) is not supported yet.")
+              "extrapolated.")
 
     a_lo, a_hi = env["altitude_km"]
     h = cfg.platform.altitude_agl_m / 1000.0
@@ -148,6 +149,27 @@ def check(cfg: Config) -> list[dict]:
         amber(["site.local_hour", "site.lat_deg", "site.day_of_year"], "propagation.py / scene.py (solar terms)",
               f"Sun {el:.1f}° above the horizon: the single-scatter solar path radiance and the clear-sky solar "
               "irradiance model are least accurate at low sun, and neither is validated.")
+
+    if b.lambda_min_um < SWIR_LIMIT_UM:
+        a_ = cfg.atmosphere
+        keys = ["site.local_hour", "site.lat_deg", "site.day_of_year"]
+        hazy = a_.visibility_km < 10.0 or bool(a_.fog_visibility_km) or a_.rain_rate_mm_hr > 0 or a_.cloud_cover > 0.3
+        if el > 0.0 and (hazy or el < 15.0):
+            why = ("haze, fog, rain or cloud" if hazy else f"the low sun ({el:.1f}°)")
+            amber(keys + ["atmosphere.visibility_km", "atmosphere.cloud_cover"], "propagation.py (single-scatter solar terms)",
+                  f"Reflected sunlight dominates SWIR scene radiance, and the model scatters it once only. With {why} "
+                  "multiple scattering matters, so sky and path radiance are probably underestimated; the size of the "
+                  "error was not measured against a reference code (docs/THEORY.md).")
+        if el <= 0.0:
+            twi = el > -18.0
+            amber(keys + ["site.airglow_scale", "site.moon_illuminated_fraction"], "nightsky.py (airglow, moonlight)",
+                  ("Twilight: scattered twilight sky is not modelled, only airglow and moonlight. " if twi else "")
+                  + "The night-sky radiance is approximate (typical dark-site airglow, direct moonlight only; "
+                    "not compared with a measurement). Scale it with site.airglow_scale.")
+        amber(["scene.background", "scene.target.material"], "scene.py (shortwave reflectance)",
+              "Shortwave reflectance of the built-in materials is approximate: constructed from published spectral "
+              "shapes, not copied from or compared with measured spectra (docs/MATERIALS.md). Load measured spectra "
+              "for a real trade study.")
     return out
 
 

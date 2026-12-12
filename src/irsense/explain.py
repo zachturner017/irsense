@@ -23,6 +23,14 @@ CONFIDENCE = {
               "{lwir_rms:.3f} in 8–12 µm, worst path {worst:.3f}. Aerosol, fog, rain and cloud extinction, path "
               "radiance and solar scattering are not part of that comparison."),
     ),
+    "shortwave": dict(
+        label="SWIR scene: approximate, not compared",
+        level="unchecked",
+        text=("Below 2.6 µm the signal is reflected light. Sunlight is single-scattered only (no multiple scattering), "
+              "the built-in reflectance spectra are constructed from published spectral shapes rather than measured, "
+              "and the night sky is a typical dark-site airglow spectrum with direct moonlight. None of these was "
+              "compared with a reference code or measurement; the molecular transmittance is."),
+    ),
     "radiometry": dict(
         label="Radiometry: unit-tested, not compared",
         level="unchecked",
@@ -143,7 +151,7 @@ EXPLAINERS: dict[str, dict] = {
               "detector.auto_fill_fraction", "band.lambda_min_um", "band.lambda_max_um"],
         functions=["irsense.detector.Detector.rate_from_radiance", "irsense.detector.Detector.integration_time_s",
                    "irsense.optics.Optics.omega_eff", "irsense.sensor.peak_pixel_fraction", "irsense.engine.detail"],
-        confidence=["radiometry", "transmittance", "thermal"],
+        confidence=["radiometry", "transmittance", "shortwave", "thermal"],
     ),
     "spectra": dict(
         title="Spectral radiance and transmittance",
@@ -165,7 +173,7 @@ EXPLAINERS: dict[str, dict] = {
               "atmosphere.visibility_km", "atmosphere.air_temp_c", "scene.target.material", "scene.background"],
         functions=["irsense.scene.surface_leaving_radiance", "irsense.radiometry.planck_nu",
                    "irsense.propagation.integrate_path", "irsense.atmosphere.MolecularBandModel.transmittance"],
-        confidence=["transmittance", "radiometry", "thermal"],
+        confidence=["transmittance", "radiometry", "shortwave", "thermal"],
     ),
     "diurnal": dict(
         title="Diurnal temperatures and thermal crossover",

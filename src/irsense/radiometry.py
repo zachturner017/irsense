@@ -68,12 +68,38 @@ def planck_photon_nu(nu_cm: np.ndarray, T) -> np.ndarray:
     return to_photons(planck_nu(nu_cm, T), nu_cm)
 
 
-def solar_exo_irradiance_nu(nu_cm: np.ndarray, earth_sun_factor: float = 1.0) -> np.ndarray:
-    """Exo-atmospheric solar spectral irradiance (5772 K blackbody) [W m^-2 (cm^-1)^-1].
+_SOLAR = None
 
-    Integrates to ~1361 W m^-2 x ``earth_sun_factor`` (= (1 AU / r)^2).
+
+def _solar_table():
+    global _SOLAR
+    if _SOLAR is None:
+        from .atmosphere import DATA_DIR
+        d = np.load(DATA_DIR / "solar_exo.npz")
+        _SOLAR = (d["lam_nm"].astype(float), d["E_w_m2_nm"].astype(float))
+    return _SOLAR
+
+
+def solar_exo_irradiance_nu(nu_cm: np.ndarray, earth_sun_factor: float = 1.0) -> np.ndarray:
+    """Exo-atmospheric solar spectral irradiance [W m^-2 (cm^-1)^-1].
+
+    0.28-4.0 um: the tabulated extraterrestrial spectrum of ASTM G173-03 (NREL; derived from SMARTS 2.9.2),
+    read from ``data/solar_exo.npz`` [W m^-2 nm^-1 at 1 AU] and converted with E_nu = E_lambda 1e7 / nu^2
+    (lambda = 1e7/nu nm, so |d lambda / d nu| = 1e7/nu^2 nm per cm^-1). Beyond 4.0 um (nu < 2500 cm^-1) the
+    spectrum continues as the 5772 K blackbody scaled by the solid angle of the solar disc and by the
+    ratio of table to blackbody in the 3.8-4.0 um band, so the join has no step. ``earth_sun_factor`` is
+    (1 AU / r)^2 (:func:`earth_sun_factor`).
     """
-    return planck_nu(nu_cm, T_SUN) * OMEGA_SUN * earth_sun_factor
+    nu = np.asarray(nu_cm, dtype=float)
+    lam_nm, E_lam = _solar_table()
+    out = np.interp(1e7 / nu, lam_nm, E_lam) * 1e7 / nu ** 2
+    tail = nu < 1e7 / lam_nm[-1]
+    if np.any(tail):
+        j = (lam_nm >= 3800.0)
+        nu_j = 1e7 / lam_nm[j]
+        k = np.trapezoid(E_lam[j] * 1e7 / nu_j ** 2, nu_j) / np.trapezoid(planck_nu(nu_j, T_SUN) * OMEGA_SUN, nu_j)
+        out = np.where(tail, planck_nu(nu, T_SUN) * OMEGA_SUN * k, out)
+    return out * earth_sun_factor
 
 
 def earth_sun_factor(day_of_year: float) -> float:

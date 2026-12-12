@@ -42,7 +42,7 @@ only the serving host.
 | 7 Synthetic image | one noisy frame of the target at the chosen range, with a noise-seed control |
 
 Top bar: preset (illustrative examples), band switch (MWIR and LWIR set illustrative detector-family
-values; SWIR is shown disabled until the band model covers it), pin a reference (dashed overlay on
+values; SWIR and extended SWIR are InGaAs presets, also illustrative, with approximate solar scatter, night sky and reflectance, flagged in the validity panel), pin a reference (dashed overlay on
 plots 1, 4, 5 and 6), share link, export (results CSV, YAML save and load). Each plot has PNG and
 CSV buttons. The URL holds the config as a diff from the defaults, plus the chosen range and seed.
 
@@ -143,11 +143,11 @@ spectral emissivity: add `scene.materials: {name: {csv: file.csv, albedo:…, k:
   to your own truth data first.
 
 ## Known limitations
-* Molecular absorption is a *band model fitted to LBLRTM* (20 cm⁻¹), not line-by-line. Narrow-line features (laser lines, sub-20 cm⁻¹ filters) need LBLRTM itself. `scripts/build_lblrtm_data.py` and `scripts/fit_band_model.py` regenerate the fit; see `validity.py` for the validated envelope (sensor altitudes, path lengths, bands) and `docs/VALIDATION.md` for the numbers. The filter controls stop at 1.9 µm until the SWIR work.
+* Molecular absorption is a *band model fitted to LBLRTM* (20 cm⁻¹), not line-by-line. Narrow-line features (laser lines, sub-20 cm⁻¹ filters) need LBLRTM itself. `scripts/build_lblrtm_data.py` and `scripts/fit_band_model.py` regenerate the fit; see `validity.py` for the validated envelope (sensor altitudes, path lengths, bands) and `docs/VALIDATION.md` for the numbers. The filter controls run 0.9–14 µm; the SWIR scene physics (single-scatter sunlight, airglow and moonlight, reflectance tables) is checked against closed forms, not against a reference code (docs/THEORY.md, docs/MATERIALS.md).
 * Scattering: single-scatter solar path radiance only (no multiple scattering, no adjacency effect); clouds are gray slabs; fog is a shallow ground layer.
 * Ground is a flat, horizontal, homogeneous Lambertian(+specular) surface; no terrain shading, canopy, or BRDF library. Target is a rectangle (no 3-D self-heating or shadowing).
 * TTP is the simplified single-integral form with a user-supplied V50 (**the default is a placeholder**; use your program's task and calibration).
-* Solar spectrum is a 5772 K blackbody (≈1.5 % band error in MWIR vs measured); emissivity tables are representative literature values, not measured spectra.
+* Solar spectrum is the ASTM G173 extraterrestrial table to 4 µm (blackbody tail beyond); sky scatter is single-scatter only; emissivity tables are representative literature values, not measured spectra.
 * Sub-pixel/mixed-pixel clutter statistics and false-alarm rate from structured clutter are not modelled (Gaussian noise only).
 
 ## Deploying on Render
