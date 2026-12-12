@@ -1,11 +1,11 @@
 // The IRST page: a second, separate use case (point-source search at a stated false-alarm rate).  It has its own
 // schema, presets and results; nothing here touches the imager page's configuration or results.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { evaluateIrst, fetchIrstPresets, fetchIrstSchema, irstShootout } from "./api";
-import type { Cfg, IrstResult, IrstShootout, Notice, Preset, Schema } from "./api";
+import { evaluateIrst, fetchIrstPresets, fetchIrstSchema, irstImage, irstShootout } from "./api";
+import type { Cfg, IrstImage, IrstResult, IrstShootout, Notice, Preset, Schema } from "./api";
 import { Controls } from "./Controls";
 import { fmt } from "./format";
-import { crossText, IrstBudgetPlot, IrstCumPlot, IrstFarPlot, IrstPdPlot, IrstScanPanel, IrstShootoutPanel, IrstSpectrumPlot } from "./plots/IrstPlots";
+import { crossText, IrstBudgetPlot, IrstCumPlot, IrstFarPlot, IrstImagePanel, IrstPdPlot, IrstScanPanel, IrstShootoutPanel, IrstSpectrumPlot } from "./plots/IrstPlots";
 import { decodeHash, defaultsFrom, diff, encodeHash, getPath, merge, sanitize, setPath } from "./schema";
 
 function useThemeKey(): string {
@@ -51,6 +51,9 @@ function IrstExplorer({ schema, presets }: { schema: Schema; presets: Preset[] }
   const [showNotices, setShowNotices] = useState(false);
   const [shoot, setShoot] = useState<IrstShootout | null>(null);
   const [shootBusy, setShootBusy] = useState(false);
+  const [seed, setSeed] = useState(1);
+  const [image, setImage] = useState<IrstImage | null>(null);
+  const [imageErr, setImageErr] = useState<string | null>(null);
   const themeKey = useThemeKey();
   const seq = useRef(0);
   const ctl = useRef<AbortController | null>(null);
@@ -88,6 +91,23 @@ function IrstExplorer({ schema, presets }: { schema: Schema; presets: Preset[] }
       .catch((e: Error) => setError(`Band comparison: ${e.message}`))
       .finally(() => setShootBusy(false));
   };
+  const imgRange = res?.spectra?.range_km ?? null;
+  useEffect(() => {
+    if (imgRange === null) return;
+    const ac = new AbortController();
+    const t = setTimeout(() => {
+      irstImage(cfg, imgRange, seed, ac.signal)
+        .then((d) => {
+          setImage(d);
+          setImageErr(null);
+        })
+        .catch((e: Error) => e.name !== "AbortError" && setImageErr(e.message));
+    }, 250);
+    return () => {
+      clearTimeout(t);
+      ac.abort();
+    };
+  }, [cfg, imgRange, seed]);
   useEffect(() => setShoot(null), [cfg]);                    // a comparison belongs to the settings it was run with
   const onChange = (key: string, value: unknown) => {
     setCfg((c) => setPath(c, key, value as never));
@@ -207,6 +227,7 @@ function IrstExplorer({ schema, presets }: { schema: Schema; presets: Preset[] }
               <IrstSpectrumPlot res={res} themeKey={themeKey} />
               <IrstCumPlot res={res} themeKey={themeKey} />
               <IrstScanPanel res={res} azCenter={Number(getPath(cfg, "geometry.los_azimuth_deg"))} elCenter={Number(getPath(cfg, "scan.el_center_deg"))} />
+              <IrstImagePanel im={image} seed={seed} onSeed={setSeed} error={imageErr} />
               <IrstShootoutPanel data={shoot} busy={shootBusy} onRun={runShootout} themeKey={themeKey} />
             </div>
             <footer className="prov">

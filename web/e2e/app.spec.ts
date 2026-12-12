@@ -549,3 +549,14 @@ test("IRST page: fluctuation and cloud controls appear only when chosen", async 
   await expect(page.locator(".control[data-key='background.cloud_height_m']")).toHaveCount(1);
   await expect(page.getByTestId("irst-headline-pd90")).not.toBeEmpty();
 });
+
+test("IRST page: synthetic image panel shows two frames and amber notices", async ({ page }) => {
+  await page.goto("/?view=irst");
+  await expect(page.getByTestId("irst-image-stats")).toContainText("Source peak statistic", { timeout: 60_000 });
+  await expect(page.getByTestId("irst-frame")).toBeVisible();
+  await expect(page.getByTestId("irst-zimage")).toBeVisible();
+  await expect(page.getByTestId("irst-image-notices")).toContainText("synthetic");
+  const before = await page.getByTestId("irst-image-stats").textContent();
+  await page.getByTestId("irst-image-new").click();
+  await expect(page.getByTestId("irst-image-stats")).not.toHaveText(before ?? "", { timeout: 30_000 });
+});

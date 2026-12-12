@@ -293,6 +293,22 @@ def create_app(static_dir: str | Path | None = None) -> FastAPI:
             bands = await asyncio.to_thread(irst.band_shootout, cfg)
         return engine._jsonable(dict(bands=bands, note="Generic detector-family defaults per band; same source, geometry, optics and detection settings."))
 
+    @app.post("/api/irst/image")
+    async def irst_image(request: Request):
+        body = await _json_body(request)
+        cfg = parse_irst_config(body.get("config"))
+        rng_km, seed, size = body.get("range_km"), body.get("seed", 1), body.get("size", 64)
+        if not (isinstance(rng_km, (int, float)) and 0 < rng_km <= 300):
+            raise ApiError("range_km must be in (0, 300] km")
+        if not (isinstance(seed, int) and 0 <= seed < 2 ** 31) or isinstance(seed, bool):
+            raise ApiError("seed must be a non-negative integer")
+        if not (isinstance(size, int) and 16 <= size <= 128 and size % 2 == 0) or isinstance(size, bool):
+            raise ApiError("size must be an even integer in 16..128")
+        try:
+            return await asyncio.to_thread(irst.render_sky_image, cfg, float(rng_km), seed, size)
+        except ValueError as e:
+            raise ApiError(str(e)) from None
+
     @app.get("/api/guided")
     def guided_scenarios():
         return dict(scenarios=guided.public())

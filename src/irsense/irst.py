@@ -57,17 +57,18 @@ def to_imager_config(icfg: IrstConfig, ranges_km=None) -> Config:
 
 
 # ----------------------------------------------------------------------------- point-source sampling
-def point_pixel_fraction(ifov: float, otf_radial, *, active_width: float = 1.0, smear_rad: float = 0.0,
-                         phase_mode: str = "mean") -> float:
-    """Fraction of a point source's energy collected by the brightest pixel's active area.
+PSF_OS, PSF_N = 5, 160           # point-image lattice: samples per pixel, tile size in samples
 
-    The point image (inverse transform of the system OTF, optics only) is sampled on a lattice with 5 samples per pixel;
-    the energy in a pixel is the sum of the samples inside its active window (width ``active_width`` x pixel, edge samples
-    weighted by the part inside).  The 5 x 5 source positions on the lattice are all inside a pixel (none sits on an edge)
-    and are averaged ('mean') or the worst/best one is taken.  With a fully active pixel and a blur much smaller than the
-    pixel the fraction tends to 1: the point is always inside some pixel.
+
+def point_energy_box(ifov: float, otf_radial, *, active_width: float = 1.0, smear_rad: float = 0.0) -> np.ndarray:
+    """Energy of a unit point source that falls in the active window centred on each lattice sample.
+
+    The point image (inverse transform of the system OTF, optics only) is sampled on a lattice with ``PSF_OS`` samples per
+    pixel; the energy in a pixel is the sum of the samples inside its active window (width ``active_width`` x pixel, edge samples
+    weighted by the part inside).  Element [j, i] is the energy collected by a pixel whose centre is lattice sample (j, i) when
+    the source sits on sample (0, 0).
     """
-    os_, N = 5, 160
+    os_, N = PSF_OS, PSF_N
     dx = ifov / os_
     f, radii, inverse, _c = _freq_grid(N, dx)
     otf = np.asarray(otf_radial(radii))[inverse] * np.abs(np.sinc(f * smear_rad))[None, :]
@@ -77,7 +78,19 @@ def point_pixel_fraction(ifov: float, otf_radial, *, active_width: float = 1.0, 
     w = np.zeros(N)
     w[k % N] = np.clip(width / 2 - np.abs(k) + 0.5, 0.0, 1.0)
     Wf = np.fft.fft(w).real
-    box = np.fft.ifft2(np.fft.fft2(psf) * Wf[None, :] * Wf[:, None]).real     # energy in the window centred on each sample
+    return np.fft.ifft2(np.fft.fft2(psf) * Wf[None, :] * Wf[:, None]).real
+
+
+def point_pixel_fraction(ifov: float, otf_radial, *, active_width: float = 1.0, smear_rad: float = 0.0,
+                         phase_mode: str = "mean") -> float:
+    """Fraction of a point source's energy collected by the brightest pixel's active area.
+
+    The 5 x 5 source positions on the lattice (see :func:`point_energy_box`) are all inside a pixel (none sits on an edge) and are
+    averaged ('mean') or the worst/best one is taken.  With a fully active pixel and a blur much smaller than the pixel the fraction
+    tends to 1: the point is always inside some pixel.
+    """
+    box = point_energy_box(ifov, otf_radial, active_width=active_width, smear_rad=smear_rad)
+    os_ = PSF_OS
     peaks = np.array([box[a::os_, b::os_].max() for a in range(os_) for b in range(os_)])
     peaks = np.clip(peaks, 0.0, 1.0)
     return float({"mean": peaks.mean(), "worst": peaks.min(), "best": peaks.max()}[phase_mode])
@@ -326,7 +339,7 @@ def evaluate(icfg: IrstConfig, ranges_km=None, *, detail_range_km: float | None 
     sigma_fl = src.fluct_sigma if src.fluctuation == "lognormal" else 0.0
     n = len(ranges)
     keys = ("elevation_deg", "tau_band", "irradiance_w_m2", "signal_e", "frac", "t_int_ms", "bg_e", "sigma_noise",
-            "sigma_clutter", "snr", "scr", "sigma_shot", "sigma_dark", "sigma_read", "sigma_fpn", "sigma_quant", "sigma_edge")
+            "sigma_clutter", "snr", "scr", "sigma_shot", "sigma_dark", "sigma_read", "sigma_fpn", "sigma_quant", "sigma_edge", "clutter_fine_e", "edge_level_e")
     out = {k: np.full(n, np.nan) for k in keys}
     idx = np.array([i for i, p in enumerate(paths) if p.valid], int)
     I_nu = intensity_nu(g.nu, src.temperature_k, src.area_m2, src.emissivity)
@@ -403,6 +416,8 @@ def evaluate(icfg: IrstConfig, ranges_km=None, *, detail_range_km: float | None 
         sig_e = gfrac * np.sqrt(p_e * (1.0 - p_e)) * det.rate_from_radiance(edge_dL) * t if edge_on else np.zeros(idx.size)
         sig_c = np.hypot(sig_c0, sig_e)
         sigma = np.hypot(nb.total, sig_c)
+        out["clutter_fine_e"][idx] = cl.clutter_rms_fraction * det.rate_from_radiance(bg_base) * t
+        out["edge_level_e"][idx] = det.rate_from_radiance(edge_dL) * t
         out["elevation_deg"][idx] = -dep
         out["tau_band"][idx] = g.integrate(det.S * tau * I_nu[None, :]) / np.maximum(g.integrate(det.S * I_nu), 1e-300)
         out["irradiance_w_m2"][idx] = g.integrate(I_nu[None, :] * tau, axis=-1) / (R * 1e3) ** 2
@@ -514,3 +529,115 @@ def band_shootout(icfg: IrstConfig, ranges_km=None, bands=None) -> list[dict]:
         out.append(dict(band=name, label=b["label"], ranges_km=r["ranges_km"], pd=r["pd"], r50=r["headline"]["r50"], r90=r["headline"]["r90"],
                         snr=r["snr"], threshold_sigma=r["headline"]["threshold_sigma"]))
     return out
+
+
+# ----------------------------------------------------------------------------- synthetic image
+def clutter_field(n: int, ifov: float, theta_c: float, p: float, mtf, rng, *, apply_mtf: bool = True) -> np.ndarray:
+    """One realisation of the clutter field of ``clutter.py`` on an n x n pixel grid, in units of ``sigma`` (the fine-scale rms).
+
+    White Gaussian noise is shaped in the Fourier domain by the amplitude sqrt(S(f)) T(f) / IFOV, which gives a pixel variance
+    sum_f S T^2 df^2 (df = 1 / (n IFOV)), i.e. the model's spectrum S(f) = C (1 + (2 pi f theta_c)^2)^(-p/2) seen through the system
+    MTF T.  Frequencies above the grid's Nyquist limit cannot be drawn, so the variance is slightly lower than the model's integral.
+    """
+    f1 = np.fft.fftfreq(n, d=ifov)
+    fr = np.hypot(*np.meshgrid(f1, f1))
+    c = 2.0 * np.pi * theta_c ** 2 * (p - 2.0)
+    S = c * (1.0 + (2.0 * np.pi * fr * theta_c) ** 2) ** (-p / 2.0)
+    T = np.asarray(mtf(fr.ravel()), float).reshape(fr.shape) if apply_mtf else 1.0
+    A = np.sqrt(S) * T / ifov
+    A[0, 0] = 0.0                                          # the mean is the background level, not clutter
+    return np.fft.ifft2(np.fft.fft2(rng.standard_normal((n, n))) * A).real
+
+
+def local_mean_subtract(img: np.ndarray, ifov: float, window_sigma_rad: float) -> np.ndarray:
+    """Subtract a Gaussian-weighted local mean (the model's background-removing filter), by FFT (periodic edges)."""
+    n = img.shape[0]
+    f1 = np.fft.fftfreq(n, d=ifov)
+    fr2 = sum(np.meshgrid(f1, f1)[i] ** 2 for i in range(2))
+    H = 1.0 - np.exp(-2.0 * np.pi ** 2 * window_sigma_rad ** 2 * fr2)
+    return np.fft.ifft2(np.fft.fft2(img) * H).real
+
+
+def render_sky_image(icfg: IrstConfig, range_km: float, seed: int = 1, size: int = 64, *, with_source: bool = True) -> dict:
+    """A synthetic look at one range: one random draw of the statistics the Pd calculation assumes.
+
+    Pixel electrons = background level + structured clutter (the clutter model's power-law field through the system MTF; a
+    cloud/clear mask for the cloud background) + Gaussian noise of the model's total noise + the point source's image (PSF sampled at a
+    random sub-pixel phase, times a log-normal factor when fluctuation is on).  The detection statistic is the local-mean-subtracted
+    frame over the model's total noise sigma, compared with the threshold k.  Not a rendering of real sky or measured data.
+    """
+    if size < 16 or size > 128 or size % 2:
+        raise ValueError("size must be an even number of pixels in 16..128")
+    r = evaluate(icfg, [range_km], detail_range_km=range_km)
+    if r["snr"][0] is None:
+        raise ValueError("no valid path at this range (shorter than the altitude difference)")
+    cfg = to_imager_config(icfg)
+    atmos, _ = engine.atmos_stage(cfg)
+    (path,), _ = engine.path_stage(cfg, atmos, [range_km])
+    g = atmos.grid
+    opt = Optics(cfg.optics, cfg.detector.pitch_um)
+    det = Detector(g, cfg.band, cfg.detector, cfg.optics, opt)
+    lam_s, lam_w = engine.effective_wavelengths(g, det)
+    r0 = [pp.fried_from_integral(path.turb_integral, lam) for lam in lam_s]
+    cl, bc, src, dc = icfg.clutter, icfg.background, icfg.source, icfg.detection
+    t = r["t_int_ms"][0] * 1e-3
+    active = np.sqrt(cfg.detector.fill_factor)
+    scan_rate = np.radians(icfg.scan.scan_rate_deg_s) if icfg.scan.mode == "panoramic" else 0.0
+    rng = np.random.default_rng(seed)
+
+    def mtf_c(nu):
+        return opt.mtf_system(nu, lam_s, lam_w, r0_by_lam=r0, t_int_s=t, pixel_active=active)
+
+    def radial(nu):
+        return opt.mtf_system(nu, lam_s, lam_w, r0_by_lam=r0, t_int_s=0.0, pixel_active=1.0, include_pixel=False)
+
+    M = 2 * size                                    # draw on a larger periodic tile, show the middle
+    theta_c = cl.clutter_corr_mrad * 1e-3
+    img = np.full((M, M), r["bg_e"][0], float)
+    if cl.clutter_rms_fraction > 0:
+        img += r["clutter_fine_e"][0] * clutter_field(M, opt.ifov, theta_c, cl.clutter_exponent, mtf_c, rng)
+    edge_pixels = 0.0
+    if bc.kind == "cloud" and bc.cloud_edge_density > 0 and r["edge_level_e"][0]:
+        base = clutter_field(M, opt.ifov, theta_c, cl.clutter_exponent, lambda f: np.ones_like(f), rng)
+        mask = (base > np.quantile(base, 1.0 - bc.cloud_edge_density)).astype(float)
+        f1 = np.fft.fftfreq(M, d=opt.ifov)
+        T = np.asarray(mtf_c(np.hypot(*np.meshgrid(f1, f1)).ravel()), float).reshape(M, M)
+        img += r["edge_level_e"][0] * np.fft.ifft2(np.fft.fft2(mask) * T).real
+        edge_pixels = float(mask.mean())
+    img += r["sigma_noise"][0] * rng.standard_normal((M, M))
+    amp = 1.0
+    if with_source and src.fluctuation == "lognormal" and src.fluct_sigma > 0:
+        amp = float(np.exp(-0.5 * src.fluct_sigma ** 2 + src.fluct_sigma * rng.standard_normal()))
+    c0 = M // 2
+    peak_e = 0.0
+    if with_source:
+        box = point_energy_box(opt.ifov, radial, active_width=active, smear_rad=(cfg.optics.los_rate_urad_s * 1e-6 + scan_rate) * t)
+        a, b = (int(v) for v in rng.integers(-(PSF_OS // 2), PSF_OS // 2 + 1, size=2))      # sub-pixel phase of the source
+        I_nu = intensity_nu(g.nu, src.temperature_k, src.area_m2, src.emissivity)
+        A_ap = aperture_area_m2(cfg.optics.aperture_diameter_m, cfg.optics.obscuration_ratio)
+        total_e = float(signal_rate_e_s(g, det.S, I_nu, path.tau[None, :], np.array([range_km]), A_ap, cfg.optics.transmission)[0]) * t * amp
+        for j in range(-4, 5):
+            for i in range(-4, 5):
+                img[c0 + j, c0 + i] += total_e * box[(b + PSF_OS * j) % PSF_N, (a + PSF_OS * i) % PSF_N]
+        peak_e = float(total_e * box[b % PSF_N, a % PSF_N])
+    sigma_total = float(np.hypot(r["sigma_noise"][0], r["sigma_clutter"][0]))
+    z = local_mean_subtract(img, opt.ifov, 0.5 * cl.clutter_window_px * opt.ifov) / sigma_total
+    h0, h1 = c0 - size // 2, c0 + size // 2
+    crop, zc = img[h0:h1, h0:h1], z[h0:h1, h0:h1]
+    k = r["headline"]["threshold_sigma"]
+    cx = size // 2
+    over = np.argwhere(zc > k)
+    far = [(int(j), int(i)) for j, i in over if max(abs(j - cx), abs(i - cx)) > 1]
+    near = zc[cx - 1:cx + 2, cx - 1:cx + 2]
+    notices = [n for n in r["notices"] if n["module"].startswith(("clutter.py", "irst.py (Gaussian", "irst.py (fluct", "irst.py (cloud", "irst.py (sea", "irst.py (point"))]
+    notices.append(dict(level="amber", label="synthetic image", keys=["clutter.clutter_rms_fraction", "detection.false_alarms_per_hour"],
+                        module="irst.py (synthetic image)",
+                        reason="One random draw of the statistics the Pd calculation assumes (Gaussian noise, a Matern-type clutter field, a two-level cloud mask, "
+                               "log-normal fluctuation, a PSF at a random sub-pixel phase). It is not a rendering of real sky, cloud or sea and cannot show the "
+                               "heavy noise tails or structure real sensors have; the statistics were not compared with measurements."))
+    return engine._jsonable(dict(
+        range_km=range_km, seed=seed, size=size, ifov_urad=opt.ifov * 1e6, frame_e=crop, z=zc, threshold_sigma=k,
+        peak_z=float(near.max()), model_snr=r["snr"][0], source_peak_e=peak_e, fluctuation_factor=amp, sigma_total_e=sigma_total,
+        bg_e=r["bg_e"][0], cloud_fraction=edge_pixels, false_pixels=far,
+        expected_false_pixels=size * size * r["headline"]["pfa_look"], notices=notices, source_pixel=[cx, cx],
+        n_looks_note=f"one look of {dc.frames_integrated} averaged frame(s); {dc.confirm_m}-of-{r['confirm']['n']} confirmation is not drawn"))

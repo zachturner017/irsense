@@ -361,7 +361,15 @@ material at the chosen temperature plus the Cox–Munk glint (Cox and Munk 1954,
 
 **Worked example:** `docs/IRST_EXAMPLE.md` recomputes one case independently of `irst.py`; `tests/test_irst_example.py` enforces agreement.
 
-**Not modelled:** target plume, hot parts, recovery-temperature heating and warning time (left out by decision), a synthetic sky image, scan
+**Synthetic image.** `render_sky_image` draws one frame at one range: mean background, a Gaussian random clutter field built in the Fourier
+domain with the power spectrum of the clutter model (amplitude sqrt(S)·MTF, DC removed, tile twice the image size so it is periodic and
+limited by the pixel Nyquist frequency), an optional two-level cloud-edge field, Gaussian noise at the budget's sigma, and the source placed
+with the sub-pixel energy fraction at a random phase and scaled by one log-normal draw. The detection statistic is the local-mean-subtracted
+frame over sqrt(noise² + residual clutter²). Test: the clutter field's variance matches the analytic filtered fraction, the statistic's
+std is about 1 without a source, and the mean peak statistic is close to the model SNR. It is one random sample of the assumptions, not
+real sky or measured data.
+
+**Not modelled:** target plume, hot parts, recovery-temperature heating and warning time (left out by decision), scan
 dynamics, heavy-tailed noise, multiple scattering in cloud. **Not compared with any reference or measurement:** the clutter and cloud
 parameters, the source parameters, the glint model and the Gaussian tail are assumptions, flagged by amber notices; the atmosphere and
 detector parts carry the imager's validation (docs/VALIDATION.md), and paths longer than the validated horizontal length are extrapolated and flagged.

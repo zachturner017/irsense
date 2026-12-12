@@ -514,3 +514,38 @@ export async function irstShootout(config: Cfg, signal?: AbortSignal): Promise<I
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return (await r.json()) as IrstShootout;
 }
+
+export interface IrstImage {
+  range_km: number;
+  seed: number;
+  size: number;
+  ifov_urad: number;
+  frame_e: number[][];
+  z: number[][];
+  threshold_sigma: number;
+  peak_z: number;
+  model_snr: number;
+  source_peak_e: number;
+  fluctuation_factor: number;
+  sigma_total_e: number;
+  bg_e: number;
+  cloud_fraction: number;
+  false_pixels: [number, number][];
+  expected_false_pixels: number;
+  notices: Notice[];
+  source_pixel: [number, number];
+  n_looks_note: string;
+}
+export async function irstImage(config: Cfg, range_km: number, seed: number, signal?: AbortSignal): Promise<IrstImage> {
+  const r = await fetch("api/irst/image", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ config, range_km, seed, size: 64 }), signal });
+  if (!r.ok) {
+    let msg = `HTTP ${r.status}`;
+    try {
+      msg = ((await r.json()) as { detail?: string }).detail ?? msg;
+    } catch {
+      /* keep the status */
+    }
+    throw new Error(msg);
+  }
+  return (await r.json()) as IrstImage;
+}

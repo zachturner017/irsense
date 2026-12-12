@@ -659,7 +659,7 @@ backgrounds, a band comparison endpoint and panel, the scan/sun diagram, and `do
 recomputed independently of `irst.py`, enforced by `tests/test_irst_example.py`).
 
 Phase 6 gate: physics tests pass and one worked case is reproduced independently. **Left out of Phase 6 by decision:** plume, hot parts,
-recovery-temperature heating and warning time. **Not built:** the point-target sky image. Cloud, sea, clutter, fluctuation and the Gaussian
+recovery-temperature heating and warning time. **Synthetic sky image:** built (one random draw of the assumed statistics at one range). Cloud, sea, clutter, fluctuation and the Gaussian
 tail are unverified assumptions (amber notices); nothing on the IRST page was compared with measurements.
 
 ## Risks

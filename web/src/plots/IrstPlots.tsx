@@ -1,8 +1,8 @@
 // IRST page plots: detection probability and SNR vs range, noise and clutter budget, range vs false-alarm rate,
 // and the source spectrum with the atmosphere and detector response.
-import { type ReactElement, useMemo } from "react";
+import { type ReactElement, useEffect, useMemo, useRef } from "react";
 import uPlot from "uplot";
-import type { IrstResult, IrstShootout } from "../api";
+import type { IrstImage, IrstResult, IrstShootout } from "../api";
 import { alpha, DASH, fmt, fmtKm, series, theme, toCsv } from "../format";
 import { axis, Chart, hline, vline } from "./Chart";
 import { Panel } from "./Panel";
@@ -298,6 +298,84 @@ export function IrstShootoutPanel({ data, busy, onRun, themeKey }: { data: IrstS
             </tbody>
           </table>
           {ok.length > 0 && ok[0].ranges_km && <LinePlot id="irst-shoot" x={ok[0].ranges_km} lines={lines} xLabel="Slant range (km)" yLabel="Probability of detection" logX yRange={[0, 1.02]} themeKey={themeKey} height={190} />}
+        </>
+      )}
+    </Panel>
+  );
+}
+
+function drawImage(cv: HTMLCanvasElement, a: number[][], lo: number, hi: number, im: IrstImage, marks: boolean) {
+  const n = im.size, S = 5;
+  cv.width = n * S;
+  cv.height = n * S;
+  const ctx = cv.getContext("2d")!;
+  const img = ctx.createImageData(n, n);
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const v = Math.max(0, Math.min(1, (a[j][i] - lo) / (hi - lo)));
+      const k = 4 * (j * n + i);
+      img.data[k] = img.data[k + 1] = img.data[k + 2] = Math.round(255 * Math.sqrt(v));
+      img.data[k + 3] = 255;
+    }
+  const off = document.createElement("canvas");
+  off.width = off.height = n;
+  off.getContext("2d")!.putImageData(img, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(off, 0, 0, n * S, n * S);
+  if (marks) {
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#e0a000";
+    const [sy, sx] = im.source_pixel;
+    ctx.beginPath();
+    ctx.arc((sx + 0.5) * S, (sy + 0.5) * S, 4 * S, 0, 2 * Math.PI);
+    ctx.stroke();
+    ctx.strokeStyle = "#e03030";
+    for (const [j, i] of im.false_pixels) ctx.strokeRect(i * S - 1, j * S - 1, S + 2, S + 2);
+  }
+}
+
+export function IrstImagePanel({ im, seed, onSeed, error }: { im: IrstImage | null; seed: number; onSeed: (s: number) => void; error: string | null }) {
+  const a = useRef<HTMLCanvasElement>(null);
+  const b = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    if (!im || !a.current || !b.current) return;
+    const flat = im.frame_e.flat().slice().sort((x, y) => x - y);
+    drawImage(a.current, im.frame_e, flat[Math.floor(0.01 * flat.length)], flat[Math.floor(0.999 * flat.length)], im, false);
+    drawImage(b.current, im.z, -3, Math.max(im.threshold_sigma + 1, im.peak_z + 0.5), im, true);
+  }, [im]);
+  return (
+    <Panel
+      id="irst-image"
+      title="8 · Synthetic look at one range (64 × 64 pixels)"
+      note={
+        <>
+          One random draw of the statistics the Pd calculation assumes, at the range of the spectrum panel. Left: frame in electrons (background, clutter, noise, source). Right: detection statistic, the local-mean-subtracted
+          frame over the model's total noise; the yellow circle marks the source, red boxes mark pixels above the threshold of {im ? fmt(im.threshold_sigma, 3) : "…"} σ elsewhere.{" "}
+          <button type="button" className="small" data-testid="irst-image-new" onClick={() => onSeed(seed + 1)}>
+            New draw
+          </button>
+        </>
+      }
+    >
+      {error && <p className="empty">{error}</p>}
+      {im && (
+        <>
+          <div className="img-pair">
+            <canvas ref={a} className="export pixelated image" role="img" aria-label="Synthetic frame in electrons" data-testid="irst-frame" />
+            <canvas ref={b} className="export pixelated image" role="img" aria-label="Synthetic detection statistic" data-testid="irst-zimage" />
+          </div>
+          <p className="note" data-testid="irst-image-stats">
+            Source peak statistic {fmt(im.peak_z, 3)} σ in this draw (the model's mean SNR is {fmt(im.model_snr, 3)}
+            {im.fluctuation_factor !== 1 ? `; this draw's intensity factor is ${fmt(im.fluctuation_factor, 3)}` : ""}). Other pixels above threshold: {im.false_pixels.length} (expected {fmt(im.expected_false_pixels, 2)} per look).
+            Pixel scale {fmt(im.ifov_urad, 3)} µrad; {im.n_looks_note}.
+          </p>
+          <ul className="amber-list" data-testid="irst-image-notices">
+            {im.notices.map((n, i) => (
+              <li key={i}>
+                <b>⚠ {n.module}</b>: {n.reason}
+              </li>
+            ))}
+          </ul>
         </>
       )}
     </Panel>

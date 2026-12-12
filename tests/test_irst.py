@@ -300,3 +300,77 @@ def test_band_shootout_covers_every_band():
     out = irst.band_shootout(IrstConfig.from_dict({"geometry": {"range_num": 8}}))
     assert [o["band"] for o in out] == ["SWIR", "eSWIR", "MWIR", "LWIR"]
     assert all("r90" in o or "error" in o for o in out)
+
+
+# ---------------------------------------------------------------- synthetic image
+from irsense.clutter import filtered_fraction  # noqa: E402
+
+
+def test_clutter_field_variance_matches_the_models_filtered_fraction():
+    ifov, th, p = 5e-5, 2e-3, 3.0
+    mtf = lambda f: np.exp(-2 * (np.pi * 0.4 * ifov * f) ** 2) * np.abs(np.sinc(f * ifov))
+    ws = 0.5 * 9 * ifov
+    rng = np.random.default_rng(1)
+    sd = np.mean([irst.local_mean_subtract(irst.clutter_field(256, ifov, th, p, mtf, rng), ifov, ws).std() for _ in range(16)])
+    assert sd == pytest.approx(filtered_fraction(th, p, mtf, ifov, ws), rel=0.05)
+
+
+def test_unfiltered_clutter_field_variance_below_the_fine_scale_sigma():
+    ifov, th, p = 5e-5, 2e-3, 3.0
+    x = irst.clutter_field(256, ifov, th, p, lambda f: np.ones_like(f), np.random.default_rng(2), apply_mtf=False)
+    from irsense.clutter import variance_fraction_below
+    assert x.var() == pytest.approx(variance_fraction_below(0.5 / ifov, th, p), rel=0.15)   # only frequencies up to Nyquist exist
+
+
+@pytest.fixture(scope="module")
+def noise_only():
+    return IrstConfig.from_dict({"clutter": {"clutter_rms_fraction": 0.0}})
+
+
+def test_image_statistic_is_unit_variance_without_a_source(noise_only):
+    sd = [np.array(irst.render_sky_image(noise_only, 115.0, seed=s, with_source=False)["z"]).std() for s in range(1, 9)]
+    assert np.mean(sd) == pytest.approx(1.0, abs=0.03)
+
+
+def test_source_peak_matches_the_model_snr_on_average(noise_only):
+    ims = [irst.render_sky_image(noise_only, 115.0, seed=s) for s in range(1, 25)]
+    snr = ims[0]["model_snr"]
+    assert np.mean([i["peak_z"] for i in ims]) == pytest.approx(snr, rel=0.12)       # peak of a 3x3 patch: a little high
+
+
+def test_image_is_reproducible_and_seeds_differ(noise_only):
+    a, b, c = (irst.render_sky_image(noise_only, 115.0, seed=s) for s in (4, 4, 5))
+    assert a["z"] == b["z"] and a["z"] != c["z"]
+
+
+def test_fluctuation_factor_has_unit_mean_in_images():
+    cfg = IrstConfig.from_dict({"source": {"fluctuation": "lognormal", "fluct_sigma": 0.5}, "clutter": {"clutter_rms_fraction": 0.0}})
+    f = [irst.render_sky_image(cfg, 115.0, seed=s, size=16)["fluctuation_factor"] for s in range(1, 41)]
+    assert np.mean(f) == pytest.approx(1.0, abs=0.15) and np.std(f) > 0.2
+
+
+def test_cloud_image_has_cloud_pixels_and_assumption_notices():
+    geo = {"source_altitude_m": 6000.0, "sensor_altitude_m": 2000.0}
+    cfg = IrstConfig.from_dict({"geometry": geo, "background": {"kind": "cloud", "cloud_optical_depth": 20.0, "cloud_height_m": 9000, "cloud_edge_density": 0.3}})
+    im = irst.render_sky_image(cfg, 40.0, seed=2)
+    assert 0.2 < im["cloud_fraction"] < 0.4
+    assert any(n["module"].startswith("irst.py (cloud") for n in im["notices"])
+    assert any(n["label"] == "synthetic image" for n in im["notices"])
+
+
+def test_image_rejects_bad_size_and_invalid_range(noise_only):
+    with pytest.raises(ValueError):
+        irst.render_sky_image(noise_only, 115.0, size=15)
+    with pytest.raises(ValueError):
+        irst.render_sky_image(IrstConfig.from_dict({"geometry": {"sensor_altitude_m": 8000, "source_altitude_m": 0}}), 5.0)
+
+
+def test_image_endpoint_validates_and_returns():
+    from fastapi.testclient import TestClient
+    from irsense_server.app import create_app
+    c = TestClient(create_app())
+    ok = c.post("/api/irst/image", json={"config": {}, "range_km": 100, "seed": 2, "size": 32})
+    assert ok.status_code == 200 and len(ok.json()["z"]) == 32 and len(ok.json()["frame_e"][0]) == 32
+    for bad in ({"range_km": -1}, {"range_km": 100, "size": 33}, {"range_km": 100, "seed": -1}, {"range_km": 100, "seed": True}):
+        assert c.post("/api/irst/image", json={"config": {}, **bad}).status_code == 422
+    assert c.post("/api/irst/image", json={"config": {"bogus": 1}, "range_km": 100}).status_code == 422
