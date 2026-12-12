@@ -25,7 +25,7 @@ export function ExplainButton({ id }: { id: string }) {
       type="button"
       className="small"
       aria-pressed={active}
-      aria-label="How this is computed"
+      aria-label="ƒ How this is computed"
       title="How this is computed"
       data-testid={`explain-${id}`}
       onClick={() => open(active ? null : { kind: "plot", id })}

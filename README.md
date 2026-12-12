@@ -115,6 +115,31 @@ are unchanged. Its presets are in `configs/irst/` and are generic, illustrative 
 cloud/sea backgrounds, a synthetic one-range sky image (one random draw of the assumed statistics), a band comparison and a worked example (`docs/IRST_EXAMPLE.md`) are included. The clutter, the cloud and sea
 models, the source and the Gaussian noise tail are assumptions (see `docs/THEORY.md`, "IRST page").
 
+## Install and run offline (fresh clone)
+
+Needs Python 3.12 or newer (3.13 is what the lockfile was built and tested on). Node.js is not needed: the built frontend is committed.
+Only the install step touches the network (PyPI); after it, nothing does.
+
+```
+git clone <this repository> && cd irsense
+python -m venv .venv && . .venv/bin/activate
+pip install -r requirements-lock.txt && pip install --no-deps '.[web]'     # or: pip install --no-deps -e '.[web]' while developing
+irsense serve                                                              # http://127.0.0.1:8000 ; the IRST page is /?view=irst
+```
+
+A non-editable install bundles the example configs and the built frontend into the package (`irsense_server/_bundle/`, copied by
+`setup.py`), so it does not need the source tree. For an air-gapped machine, download the wheels listed in `requirements-lock.txt`
+on a connected machine (`pip download -r requirements-lock.txt -d wheels`), copy `wheels/` over and install with
+`pip install --no-index --find-links wheels ...`.
+
+**Limits the server enforces:** request bodies 1 MB; at most 400 ranges per imager request and 120 per IRST request; 64 sweep values;
+two concurrent sweep jobs; IRST calculations two at a time with at most six waiting (then HTTP 429); synthetic images 16–128 px;
+server binds 127.0.0.1 unless `--host` says otherwise (it prints a warning).
+
+**Accessibility:** controls are keyboard operable, charts and images carry text labels and every chart has a CSV export, and the two pages pass
+automated axe-core WCAG 2 A/AA checks in light and dark themes (`web/e2e/a11y.spec.ts`). Automated checks find only part of the
+problems; screen-reader use has not been tested by a person.
+
 ## Signal chain
 
 ```

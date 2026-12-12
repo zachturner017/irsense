@@ -22,8 +22,9 @@ UI text uses the operating system's fonts; no other fonts, icons or images are b
 ## Frontend build and test tools (not shipped)
 
 Pinned in `web/package.json` and `web/package-lock.json`: TypeScript, Vite, @vitejs/plugin-react,
-@types/react, @types/react-dom and @playwright/test (Apache-2.0). They run only at build or test
-time.
+@types/react, @types/react-dom and @playwright/test (Apache-2.0), and @axe-core/playwright with axe-core
+(MPL-2.0; the accessibility checks in `web/e2e/a11y.spec.ts`). They run only at build or test time and are not
+bundled into `web/dist/`.
 
 ## Python runtime dependencies
 

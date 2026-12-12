@@ -157,7 +157,7 @@ scalars. Same equations; agreement with the golden files is the check.
 - [x] Phase 4: atmosphere refit against LBLRTM → report (below)
 - [x] Phase 5: SWIR → results below (enabled; see what is and is not compared)
 - [x] Phase 6: IRST (narrowed scope: generic point source; see "IRST page, second slice")
-- [ ] Phase 7: hardening → report
+- [x] Phase 7: hardening → report (below)
 
 ## Phase 1 results (2026-12-11)
 
@@ -673,3 +673,17 @@ tail are unverified assumptions (amber notices); nothing on the IRST page was co
 | Unbounded memory in caches | fixed LRU sizes per stage (stage 3 entries ~14 KB each) |
 | Thread safety under concurrent WebSocket clients | one lock per cache; stages are pure, duplicate computation is harmless |
 | SWIR / IRST need geometry the band model was not fitted for | validity envelope + gates in Phases 4–6 |
+
+## Phase 7 results (2026-12-12)
+
+Delivered: packaging for non-editable installs (`setup.py` copies `configs/` and `web/dist/` into `irsense_server/_bundle/`; the app
+and `irsense init` fall back to it when the source tree is absent), resource limits on the IRST endpoints (120 ranges, two concurrent
+calculations, six queued, then 429; before this a 400-range request took about 16 s and requests were unbounded), an accessibility pass
+(axe-core WCAG 2 A/AA in `web/e2e/a11y.spec.ts`: fixed a filled-button contrast of about 4.0 and link-text contrast in the drawer, and
+the "How" button's accessible name, which did not contain its visible text), the IRST section of the generated `docs/VALIDATION.md`,
+`THIRD_PARTY.md` (axe-core, dev only), and the README install-and-limits section.
+
+Gate: a fresh clone installs into a clean venv from the lockfile (`pip install --no-deps .`), and the installed server, run from a
+different directory, served the page, 2 imager presets and 5 IRST presets and answered `/api/irst/evaluate`. Not tested: an air-gapped
+machine as such (the app makes no runtime requests and the Playwright suite passes with non-local requests blocked), Windows or macOS,
+Python 3.10–3.12 (`pyproject.toml` says `>=3.10` but the lock needs 3.12+), and screen readers.

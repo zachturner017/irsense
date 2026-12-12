@@ -74,7 +74,10 @@ def main(argv=None) -> int:
             print(f"warning: binding to {a.host} exposes the API beyond this machine", file=sys.stderr)
         uvicorn.run(create_app(), host=a.host, port=a.port, ws_max_size=1_000_000, log_level="info")
     elif a.cmd == "init":
-        print((Path(__file__).resolve().parents[2] / "configs" / "mwir_uav_baseline.yaml").read_text())
+        src_cfg = Path(__file__).resolve().parents[2] / "configs"
+        if not src_cfg.is_dir():
+            src_cfg = Path(__file__).resolve().parents[1] / "irsense_server" / "_bundle" / "configs"
+        print((src_cfg / "mwir_uav_baseline.yaml").read_text())
     return 0
 
 

@@ -54,6 +54,8 @@ MAX_RANGES = 400
 MAX_SWEEP_VALUES = 64
 MAX_BODY_BYTES = 1_000_000
 MAX_CONCURRENT_JOBS = 2
+IRST_MAX_RANGES = 120           # the IRST schema's range_num limit; 400 ranges take about 16 s
+IRST_MAX_QUEUED = 6             # IRST requests waiting for one of the two compute slots before the server answers 429
 BACKGROUND_IDLE_S = 0.3         # idle time after a full result before attribution / ensemble start
 
 
@@ -163,11 +165,16 @@ def compute(cfg: Config, ranges, fidelity: str, detail_req: dict | None, cancel=
 
 
 # ============================================================================ presets
+def _asset_dir(source_tree: Path, bundled: str) -> Path:
+    """The source-tree directory when it exists (checkout or editable install), else the copy bundled into the package by setup.py."""
+    return source_tree if source_tree.is_dir() else Path(__file__).resolve().parent / "_bundle" / bundled
+
+
 def presets_dir() -> Path:
     env = os.environ.get("IRSENSE_PRESETS_DIR")
     if env:
         return Path(env)
-    return Path(irsense.__file__).resolve().parents[2] / "configs"
+    return _asset_dir(Path(irsense.__file__).resolve().parents[2] / "configs", "configs")
 
 
 def load_presets() -> list[dict]:
@@ -271,15 +278,31 @@ def create_app(static_dir: str | Path | None = None) -> FastAPI:
     def irst_presets():
         return dict(presets=load_irst_presets())
 
+    irst_slots = asyncio.Semaphore(2)
+    irst_waiting = [0]
+
+    async def irst_compute(fn, *args, **kw):
+        """Run an IRST computation in a thread, two at a time; answer 429 when too many are already waiting."""
+        if irst_slots.locked() and irst_waiting[0] >= IRST_MAX_QUEUED:
+            raise HTTPException(429, "the IRST calculation queue is full; try again in a moment")
+        irst_waiting[0] += 1
+        try:
+            async with irst_slots:
+                return await asyncio.to_thread(fn, *args, **kw)
+        finally:
+            irst_waiting[0] -= 1
+
     @app.post("/api/irst/evaluate")
     async def irst_evaluate(request: Request):
         body = await _json_body(request)
         cfg = parse_irst_config(body.get("config"))
         ranges = parse_ranges(body.get("ranges_km"))
+        if ranges is not None and len(ranges) > IRST_MAX_RANGES:
+            raise ApiError(f"ranges_km must hold at most {IRST_MAX_RANGES} values on the IRST page")
         dr = body.get("detail_range_km")
         if dr is not None and not (isinstance(dr, (int, float)) and 0 < dr <= 300):
             raise ApiError("detail_range_km must be in (0, 300] km")
-        res = await asyncio.to_thread(irst.evaluate, cfg, ranges, detail_range_km=dr)
+        res = await irst_compute(irst.evaluate, cfg, ranges, detail_range_km=dr)
         res["provenance"] = provenance(irst.to_imager_config(cfg))
         return res
 
@@ -290,7 +313,7 @@ def create_app(static_dir: str | Path | None = None) -> FastAPI:
         body = await _json_body(request)
         cfg = parse_irst_config(body.get("config"))
         async with shootout_lock:                      # four atmosphere evaluations: one request at a time
-            bands = await asyncio.to_thread(irst.band_shootout, cfg)
+            bands = await irst_compute(irst.band_shootout, cfg)
         return engine._jsonable(dict(bands=bands, note="Generic detector-family defaults per band; same source, geometry, optics and detection settings."))
 
     @app.post("/api/irst/image")
@@ -305,7 +328,7 @@ def create_app(static_dir: str | Path | None = None) -> FastAPI:
         if not (isinstance(size, int) and 16 <= size <= 128 and size % 2 == 0) or isinstance(size, bool):
             raise ApiError("size must be an even integer in 16..128")
         try:
-            return await asyncio.to_thread(irst.render_sky_image, cfg, float(rng_km), seed, size)
+            return await irst_compute(irst.render_sky_image, cfg, float(rng_km), seed, size)
         except ValueError as e:
             raise ApiError(str(e)) from None
 
@@ -591,7 +614,7 @@ def create_app(static_dir: str | Path | None = None) -> FastAPI:
         return dict(config=d, dropped=dropped)
 
     # ------------------------------------------------------------------ frontend
-    static = Path(static_dir) if static_dir else Path(__file__).resolve().parents[2] / "web" / "dist"
+    static = Path(static_dir) if static_dir else _asset_dir(Path(__file__).resolve().parents[2] / "web" / "dist", "dist")
     if (static / "index.html").exists():
         from fastapi.staticfiles import StaticFiles
         app.mount("/", StaticFiles(directory=static, html=True), name="static")

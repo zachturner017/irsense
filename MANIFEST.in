@@ -1,0 +1,3 @@
+recursive-include configs *.yaml
+recursive-include web/dist *
+include THIRD_PARTY.md LICENSE

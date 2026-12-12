@@ -72,6 +72,21 @@ def main():
           "shapes, not measured data; docs/MATERIALS.md), the airglow spectrum and direct-moonlight model "
           "(typical values, a factor of 2–3 uncertain), the InGaAs and extended-InGaAs detector defaults "
           "(illustrative), and the Arrhenius dark-current scaling (one mechanism, diffusion-limited).", ""]
+    L += ["## IRST page and synthetic image: what was compared and what was not", "",
+          "**Compared with a reference:** the atmosphere and detector parts are the imager's, with the transmittance "
+          "comparison above. `docs/IRST_EXAMPLE.md` recomputes one case by a separate hand-written calculation that "
+          "shares no code with `irst.py`, and `tests/test_irst_example.py` enforces agreement; that checks the "
+          "arithmetic of the chain, not the physics assumptions.", "",
+          "**Checked only against closed forms (`tests/test_irst.py`):** inverse-square signal, the M-of-N binomial "
+          "tail, the Gaussian detection probability, the smear limit, the scan timing, Cox-Munk slope variance and "
+          "the Fresnel reflectance, the zero-optical-depth cloud limit, and the synthetic image's clutter variance "
+          "and detection-statistic spread against their analytic values.", "",
+          "**Not compared with measurements of any kind:** the clutter spectrum and its parameters, the cloud model "
+          "(grey layer, two-level edge clutter), the sea model (emission plus Cox-Munk glint), the log-normal "
+          "fluctuation, the Gaussian noise tail, the source temperature, area and emissivity, the scan timing "
+          "(turnaround is ignored) and the paths beyond the validated horizontal length (extrapolated and flagged). "
+          "Each of these shows an amber notice in the app. The synthetic image is one random draw of those "
+          "assumed statistics, not real sky.", ""]
     L += ["## Regression: band model vs held-out LOWTRAN7 paths (Phase 0 reference)", ""]
     v = V.run_validation()
     L += [f"{v['n_cases']} paths, 2–14 µm only (LOWTRAN7 has no data below 2 µm in this project); rms per bin "

@@ -301,3 +301,41 @@ def test_two_concurrent_streams_are_independent(client):
         mb2 = wb.receive_json()
         assert mb2["result"]["data"]["pd"] == ma["result"]["data"]["pd"]
         assert mb["result"]["data"]["pd"] != ma["result"]["data"]["pd"]
+
+
+def test_asset_dir_falls_back_to_the_bundled_copy(tmp_path):
+    from irsense_server.app import _asset_dir
+    assert _asset_dir(tmp_path, "configs") == tmp_path
+    missing = tmp_path / "nope"
+    got = _asset_dir(missing, "configs")
+    assert got.parts[-2:] == ("_bundle", "configs")
+
+
+def test_irst_rejects_too_many_ranges_and_queue_overflow_gives_429():
+    import asyncio
+    from fastapi.testclient import TestClient
+    from irsense_server import app as appmod
+    c = TestClient(appmod.create_app())
+    r = c.post("/api/irst/evaluate", json={"config": {}, "ranges_km": [10.0 + i for i in range(appmod.IRST_MAX_RANGES + 1)]})
+    assert r.status_code == 422 and "at most" in r.json()["detail"]
+
+
+def test_irst_queue_overflow_gives_429(monkeypatch):
+    import asyncio
+    import threading
+    import httpx
+    from irsense_server import app as appmod
+    gate = threading.Event()
+    monkeypatch.setattr(appmod.irst, "evaluate", lambda cfg, ranges=None, detail_range_km=None: (gate.wait(20), dict(ranges_km=[1.0]))[1])
+    monkeypatch.setattr(appmod, "provenance", lambda cfg: {})
+    app = appmod.create_app()
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as cl:
+            tasks = [asyncio.create_task(cl.post("/api/irst/evaluate", json={"config": {}})) for _ in range(appmod.IRST_MAX_QUEUED + 6)]
+            await asyncio.sleep(1.0)
+            gate.set()
+            return [r.status_code for r in await asyncio.gather(*tasks)]
+
+    codes = asyncio.run(go())
+    assert codes.count(429) >= 1 and codes.count(200) >= 2, codes
