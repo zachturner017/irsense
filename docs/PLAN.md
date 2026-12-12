@@ -638,6 +638,20 @@ at the user's request. Not the IRST mode: the target is still an extended box se
 * Not in this slice: point-target intensity, plume emission, scan and false-alarm statistics, cloud and sea
   backgrounds (cloud edges and glint), Phase 6's remaining components.
 
+## IRST page, first slice (2026-12-12)
+
+Phase 6 is built as a second page, as the user asked, so the generic imager page is unaffected. Scope was narrowed to a
+generic grey-body point source (temperature, area, emissivity): no plume, hot-part, Mach-heating or warning-time model.
+
+- `irst_config.py`: its own config and control schema; the band, atmosphere, site, optics and detector sections reuse the
+  imager's dataclasses, and thermal-detector and ground-weather keys are not offered.
+- `irst.py`: intensity, aperture irradiance, point-source PSF fraction, noise plus angular clutter, Pd and false-alarm rate
+  with M-of-N, detection range at Pd 0.5 and 0.9 against the allowed false-alarm rate.
+- API `/api/irst/{schema,presets,evaluate}`; page at `?view=irst` with an Imager | IRST switch; presets in `configs/irst/`.
+- Tests: `tests/test_irst.py` (inverse square, M-of-N closed form, threshold by hand, PSF-fraction limits, scaling, schema).
+- Not done (slice B): scan/search timing, cumulative Pd, fluctuation, cloud and sea backgrounds, the band shootout in IRST
+  mode, and `docs/IRST_EXAMPLE.md` (the Phase 6 gate), so Phase 6 stays open.
+
 ## Risks
 
 | Risk | Mitigation |

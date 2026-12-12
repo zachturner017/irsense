@@ -1,0 +1,3 @@
+# GENERIC, ILLUSTRATIVE point-source search: a small warm grey body against clear sky. Not measured data.
+# Assumed: source 320 K, 0.1 m2, emissivity 0.8; 0.15 m aperture, 15 um pixels, 640x512 MWIR photon detector.
+name: Generic point source vs sky, MWIR (illustrative)

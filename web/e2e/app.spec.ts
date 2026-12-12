@@ -490,3 +490,33 @@ test("an airborne target shows what is behind it in the geometry panel", async (
   await waitFull(page, n);
   await expect.poll(async () => await page.locator("#panel-geometry").textContent()).toContain("behind target: sky");
 });
+
+test("IRST page: separate controls and results, imager page unchanged", async ({ page }) => {
+  await ready(page);
+  const imagerKeys = await page.locator("[data-key]").count();
+  await page.getByTestId("page-irst").click();
+  await expect(page).toHaveURL(/view=irst/);
+  await expect(page.getByTestId("irst-headline-pd90")).not.toBeEmpty({ timeout: 30_000 });
+  await expect(page.locator("#panel-irst-pd")).toBeVisible();
+  await expect(page.locator("#panel-irst-budget")).toBeVisible();
+  await expect(page.locator("#panel-irst-far")).toBeVisible();
+  await expect(page.locator("#panel-irst-spectrum")).toBeVisible();
+  // IRST-only controls are present; imager-only ones (thermal target, platform depression) are not
+  expect(await page.locator("[data-key='source.temperature_k']").count()).toBeGreaterThan(0);
+  expect(await page.locator("[data-key='platform.depression_deg']").count()).toBe(0);
+  const before = await page.getByTestId("irst-headline-pd90").textContent();
+  await numBox(page, "source.area_m2").fill("0.02");
+  await expect.poll(async () => await page.getByTestId("irst-headline-pd90").textContent(), { timeout: 30_000 }).not.toBe(before);
+  // back to the imager: its state is untouched
+  await page.getByTestId("page-imager").click();
+  await ready(page);
+  expect(await page.locator("[data-key]").count()).toBe(imagerKeys);
+});
+
+test("IRST page: false-alarm rate moves the detection range", async ({ page }) => {
+  await page.goto("/?view=irst");
+  await expect(page.getByTestId("irst-headline-pd90")).not.toBeEmpty({ timeout: 30_000 });
+  const a = await page.getByTestId("irst-headline-pd90").textContent();
+  await numBox(page, "detection.false_alarms_per_hour").fill("0.001");
+  await expect.poll(async () => await page.getByTestId("irst-headline-pd90").textContent(), { timeout: 30_000 }).not.toBe(a);
+});

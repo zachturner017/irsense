@@ -106,6 +106,15 @@ is at `/api/openapi.json` (FastAPI's Swagger page is disabled because it loads f
 
 Outputs per run: `report.html` (self-contained), 15 PNG figures, one CSV per scenario, `summary.json`.
 
+### IRST page (point-source search)
+
+`/?view=irst` (the **IRST** switch in the top bar) is a separate page with its own, narrower controls: a generic grey-body
+source (temperature, area, emissivity), sensor and atmosphere, angular clutter, and detection set by an allowed false-alarm
+rate with M-of-N confirmation. It shares only the physics stages with the imager; the imager page, its configs and results
+are unchanged. Its presets are in `configs/irst/` and are generic, illustrative assumptions. Scan timing, cumulative Pd and
+cloud/sea backgrounds are not built yet; the clutter, the source and the Gaussian noise tail are assumptions (see
+`docs/THEORY.md`, "IRST page").
+
 ## Signal chain
 
 ```

@@ -415,3 +415,70 @@ export class Stream {
     this.ws?.close();
   }
 }
+
+// ------------------------------------------------------------------------------------- IRST page
+export interface IrstCrossing {
+  value_km: number | null;
+  status: "within" | "beyond" | "never";
+  level: number;
+}
+export interface IrstResult {
+  ranges_km: number[];
+  pd: Series;
+  pd_far: { far_per_hour: number; pfa_look: number; threshold_sigma: number; pd: Series }[];
+  range_vs_far: { far_per_hour: number; r50: IrstCrossing; r90: IrstCrossing }[];
+  headline: {
+    r50: IrstCrossing;
+    r90: IrstCrossing;
+    pfa_look: number;
+    threshold_sigma: number;
+    looks_per_s: number;
+    n_pixels: number;
+    far_check_per_hour: number;
+    snr_max: number | null;
+    ifov_urad: number;
+    fov_deg: [number, number];
+    sun_el_deg: number;
+    background: string[];
+  };
+  spectra: { range_km: number; lam_um: number[]; intensity_w_sr_per_um: number[]; tau: number[]; response: number[] } | null;
+  confirm: { m: number; n: number };
+  notices: Notice[];
+  elevation_deg: Series;
+  tau_band: Series;
+  irradiance_w_m2: Series;
+  signal_e: Series;
+  frac: Series;
+  t_int_ms: Series;
+  bg_e: Series;
+  sigma_noise: Series;
+  sigma_clutter: Series;
+  snr: Series;
+  scr: Series;
+  sigma_shot: Series;
+  sigma_dark: Series;
+  sigma_read: Series;
+  sigma_fpn: Series;
+  sigma_quant: Series;
+  provenance: Provenance;
+}
+export const fetchIrstSchema = () => getJson<Schema>("api/irst/schema");
+export const fetchIrstPresets = () => getJson<{ presets: Preset[] }>("api/irst/presets");
+export async function evaluateIrst(config: Cfg, detailRange: number | null, signal?: AbortSignal): Promise<IrstResult> {
+  const r = await fetch("api/irst/evaluate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ config, detail_range_km: detailRange }),
+    signal,
+  });
+  if (!r.ok) {
+    let msg = `HTTP ${r.status}`;
+    try {
+      msg = ((await r.json()) as { detail?: string }).detail ?? msg;
+    } catch {
+      /* keep the status text */
+    }
+    throw new Error(msg);
+  }
+  return (await r.json()) as IrstResult;
+}

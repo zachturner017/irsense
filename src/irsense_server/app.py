@@ -43,7 +43,9 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 import irsense
 from irsense import attribution, cache, engine, explain, guided, sensitivity, uncertainty, validity
+from irsense import irst
 from irsense.config import Config, control_schema
+from irsense.irst_config import IrstConfig, irst_control_schema
 from irsense.provenance import provenance
 
 from .jobs import JobManager, TooManyJobs
@@ -189,6 +191,29 @@ def load_presets() -> list[dict]:
     return out
 
 
+def parse_irst_config(raw: Any) -> IrstConfig:
+    if raw is None:
+        raw = {}
+    if not isinstance(raw, dict):
+        raise ApiError("config must be a JSON object")
+    try:
+        return IrstConfig.from_dict(raw)
+    except (ValueError, TypeError) as e:
+        raise ApiError(str(e)) from None
+
+
+def load_irst_presets() -> list[dict]:
+    out = []
+    for p in sorted((presets_dir() / "irst").glob("*.yaml")):
+        try:
+            d = yaml.safe_load(p.read_text()) or {}
+            cfg = IrstConfig.from_dict(d)
+        except (OSError, ValueError, yaml.YAMLError):
+            continue
+        out.append(dict(id=p.stem, name=cfg.name, illustrative=True, config=cfg.to_dict()))
+    return out
+
+
 # ============================================================================ app
 def create_app(static_dir: str | Path | None = None) -> FastAPI:
     # docs_url/redoc_url off: FastAPI's doc pages load Swagger/ReDoc from a CDN, which breaks offline use
@@ -237,6 +262,26 @@ def create_app(static_dir: str | Path | None = None) -> FastAPI:
     async def explain_all():
         # the LOWTRAN7 comparison behind the confidence tags takes about a second once, then is cached
         return await asyncio.to_thread(explain.all_explainers)
+
+    @app.get("/api/irst/schema")
+    def irst_schema():
+        return irst_control_schema()
+
+    @app.get("/api/irst/presets")
+    def irst_presets():
+        return dict(presets=load_irst_presets())
+
+    @app.post("/api/irst/evaluate")
+    async def irst_evaluate(request: Request):
+        body = await _json_body(request)
+        cfg = parse_irst_config(body.get("config"))
+        ranges = parse_ranges(body.get("ranges_km"))
+        dr = body.get("detail_range_km")
+        if dr is not None and not (isinstance(dr, (int, float)) and 0 < dr <= 300):
+            raise ApiError("detail_range_km must be in (0, 300] km")
+        res = await asyncio.to_thread(irst.evaluate, cfg, ranges, detail_range_km=dr)
+        res["provenance"] = provenance(irst.to_imager_config(cfg))
+        return res
 
     @app.get("/api/guided")
     def guided_scenarios():

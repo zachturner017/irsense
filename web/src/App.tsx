@@ -11,6 +11,7 @@ import { GeometryPlot } from "./plots/GeometryPlot";
 import { DiurnalPlot, ImagePlot, MtfPlot, SpectraPlot } from "./plots/DetailPlots";
 import { crossingText, NoisePlot, PdPlot } from "./plots/RangePlots";
 import { WaterfallPlot } from "./plots/Waterfall";
+import { IrstApp } from "./Irst";
 import { decodeHash, defaultsFrom, diff, encodeHash, getPath, merge, sanitize, setPath } from "./schema";
 
 interface Pinned {
@@ -50,6 +51,11 @@ function useThemeKey(): string {
 }
 
 export function App() {
+  if (new URLSearchParams(location.search).get("view") === "irst") return <IrstApp />;
+  return <ImagerApp />;
+}
+
+function ImagerApp() {
   const [schema, setSchema] = useState<Schema | null>(null);
   const [presets, setPresets] = useState<Preset[]>([]);
   const [bands, setBands] = useState<Record<string, BandPreset>>({});
@@ -324,6 +330,10 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
     <div className={view || scenario ? "app with-drawer" : "app"}>
       <header className="topbar">
         <h1>irsense</h1>
+        <nav className="segmented" aria-label="Page">
+          <a href="?" className="seg-link active" aria-current="page" data-testid="page-imager">Imager</a>
+          <a href="?view=irst" className="seg-link" data-testid="page-irst">IRST</a>
+        </nav>
         <label className="preset">
           <span>Preset</span>
           <select value={presetId} onChange={(e) => applyPreset(e.currentTarget.value)} aria-label="Preset">

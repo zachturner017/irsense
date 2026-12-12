@@ -304,6 +304,39 @@ differs slightly by curvature); and stage attribution ("what changed") is not av
 second path. None of it was compared with a reference code or data. In fixed-depression geometry mode the target's
 altitude follows from the range, so the altitude control is ignored there.
 
+## IRST page: point-source chain (`irst.py`)
+
+A second page for searching for a small source at a stated false-alarm rate. It has its own configuration
+(`irst_config.py`) and shares only the engine stages (atmosphere, paths, detector, optics) with the imager; the imager's
+inputs and results do not depend on it. The source is generic: a grey body with a temperature, an area and an emissivity.
+Each step below is a formula that `tests/test_irst.py` checks by hand.
+
+1. Intensity, `I(ν) = ε A B(ν, T)` [W sr⁻¹ (cm⁻¹)⁻¹], with `B` Planck's spectral radiance per wavenumber.
+2. Aperture irradiance, `E(ν) = I(ν) τ(ν, R) / R²`: the inverse-square law with the band-model path transmittance.
+3. Electrons per frame, `S = F t A_ap τ_opt ∫ S_det(ν) E(ν) / (h c ν) dν`, with `A_ap = π D² (1 − ε_obs²) / 4`. `S_det`
+   is the filter times the quantum efficiency. `F` is the fraction of the point image the brightest pixel's active area
+   collects: the inverse transform of the system MTF (optics, wavefront error, jitter, Fried-parameter turbulence), sampled
+   on a 5× lattice; the 25 source positions on that lattice are averaged (or the worst/best taken) per the pixel-phase
+   setting. For a blur much smaller than the pixel `F → 1`, and for a blur much wider than the pixel `F` scales with the
+   active area (both tested).
+4. Noise: the imager's photon noise budget for the background pixel (shot noise of background and signal, dark shot, read,
+   quantisation, fixed pattern; averaging `N` frames divides all but the fixed pattern by √N), plus structured clutter
+   from the same parametric model as the imager with the correlation length fixed in angle (mrad) instead of metres.
+   The background is the sky path radiance, or the ground through its own path when the sensor looks down past the source.
+   Clutter is removed by a local-mean subtraction and the system MTF, not by a matched filter, so it is called "clutter
+   after local-mean subtraction" here. `σ² = σ_noise² + σ_clutter²`.
+5. Single look, `Pd₁ = Q(k − SNR)`, `SNR = S/σ`, `k = Q⁻¹(Pfa)` (Gaussian noise).
+6. M-of-N confirmation, `P_MN(p) = Σ_{j=M..N} C(N,j) p^j (1−p)^(N−j)`, applied to `Pd₁` for the confirmed Pd and to the
+   per-look `Pfa` for false alarms (the same pixel must fire; there is no association gate).
+7. False-alarm rate, `FAR = 3600 · N_pix · (f / N_avg) · P_MN(Pfa)` per hour, with frame rate `f` and `N_avg` frames averaged
+   per look. The page takes the allowed `FAR` and solves for `Pfa` by bisection (the result is checked back through the formula).
+
+**Not modelled on this page yet:** scan and search timing (field of regard, dwell, revisit, smear limit), cumulative Pd over
+scans, target fluctuation, cloud and sea backgrounds, heavy-tailed noise. **Not compared with any reference or measurement:**
+the clutter parameters, the source parameters and the Gaussian tail are assumptions, flagged by amber notices; the atmosphere
+and detector parts carry the imager's validation (docs/VALIDATION.md), and paths longer than the validated horizontal length
+are extrapolated and flagged.
+
 ## Validity envelope (`validity.py`)
 
 Bounds are read from the shipped data files: the band-model wavenumber grid (fitted range) and the held-out

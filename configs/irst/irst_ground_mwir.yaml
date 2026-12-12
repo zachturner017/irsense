@@ -1,0 +1,9 @@
+# GENERIC, ILLUSTRATIVE: the same source seen from above, with the ground behind it. Not measured data.
+name: Generic point source vs ground, MWIR (illustrative)
+geometry:
+  sensor_altitude_m: 8000
+  source_altitude_m: 500
+  range_start_km: 9
+  range_stop_km: 60
+clutter:
+  clutter_rms_fraction: 0.03

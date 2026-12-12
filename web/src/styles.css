@@ -240,3 +240,10 @@ svg.bar .neg { fill: var(--series-2); }
 .geo-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: start; }
 .geo-row svg.geo { width: 100%; height: auto; max-height: 260px; }
 .geo-row svg.geo:first-child { grid-column: 1 / -1; max-height: 240px; }
+
+/* page switch (Imager | IRST) */
+.segmented .seg-link { padding: 4px 10px; text-decoration: none; color: var(--text-secondary); border: 1px solid var(--axis); background: var(--surface-1); font: inherit; font-size: 13px; }
+.segmented .seg-link:first-child { border-radius: 6px 0 0 6px; }
+.segmented .seg-link:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
+.segmented .seg-link.active { background: var(--text-primary); color: var(--surface-1); }
+.banner ul { margin: 0; padding-left: 18px; }

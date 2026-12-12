@@ -1,0 +1,11 @@
+# GENERIC, ILLUSTRATIVE: night, a cooler source, frame averaging and 3-of-5 confirmation. Not measured data.
+name: Generic point source at night, MWIR (illustrative)
+site:
+  local_hour: 2.0
+source:
+  temperature_k: 300
+  area_m2: 0.1
+detection:
+  frames_integrated: 4
+  confirm_m: 3
+  confirm_n: 5
