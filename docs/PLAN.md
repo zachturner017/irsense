@@ -197,6 +197,17 @@ W15. **Condition and breed inputs.** Region atmospheres and breed signatures are
 W16. **Placeholders.** Every requirement value, star threshold, tolerance and reference answer not yet set by
     `solve`/`freeze` is the literal `PLACEHOLDER`. `check` lists them as warnings; the judge and the fairness tests
     (tasks 4 and 5) refuse to grade a placeholder.
+W17. **Ledger entries store the design as well as the diff.** The technical doc's entry has only `diff`. An entry
+    also keeps `design` (what the player chose, e.g. `{band: LWIR}`), because a reopened puzzle is pre-filled with its
+    old answer and a share link must re-validate each move; `diff` is derived from it (the puzzle's `locks` only, a
+    band expanded to its whole preset) and `validate` refuses a ledger whose diff does not match its design.
+W18. **Share link compression.** The technical doc says "a compressed diff in the URL, like the explorer's share link";
+    the explorer's link is base64url JSON without compression (`web/src/schema.ts`). The ledger link is compressed:
+    raw deflate (what the browser's built-in `DecompressionStream('deflate-raw')` reads, no library) then base64url,
+    prefixed `w1.`.
+W19. **Shared settings between pages.** The technical doc names band, atmosphere, optics and detector as the shared
+    sections. Only those are copied, and only keys the other page offers (so `detector.kind` and the imager's surface
+    weather never reach the IRST page); geometry, site and the targets stay per page.
 
 ## Task list
 
@@ -747,7 +758,7 @@ Chapters 1–2 of Wyrmsight (six puzzles, two Provings, one change request), bui
 "Slice-one work breakdown". Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W16 above.
 
 - [x] 1. Data model and loader (`model.py`, `loader.py`), `irsense wyrmsight check`; Ch 1–2 YAML with placeholders
-- [ ] 2. Ledger (`ledger.py`): replay, reopen, save format, share-link encoding
+- [x] 2. Ledger (`ledger.py`): replay, reopen, save format, share-link encoding
 - [ ] 3. IRST attribution in the engine (`irst_attribution.py`), confidence tag, layering test
 - [ ] 4. Judge (`judge.py`): metrics, validity gate, stars
 - [ ] 5. `solve` and `freeze` CLI; six puzzles and two Provings with engine-set values
@@ -789,4 +800,24 @@ every reference and must-fail design. 1.1's 25 % tolerance is the design doc's g
 
 Tests: 47 new (`tests/wyrmsight/test_content.py`); full suite 549 passed, 5 skipped (was 502 passed, 5 skipped).
 No existing file's behaviour changed; `irsense/cli.py` gained the `wyrmsight` dispatch only.
+
+### Task 2 results: ledger (2026-12-12)
+
+Built (`src/irsense/wyrmsight/ledger.py`; `LedgerEntry` and `SaveGame` in `model.py`):
+
+| Item | Check (`tests/wyrmsight/test_ledger.py`, 36 tests) |
+|---|---|
+| Replay: a page's design is the defaults plus the active entries' diffs in seq order (`guided.merge`); a band lock is the whole preset; only a puzzle's `locks` persist (1.3's explored hour does not) | replay equals `with_overrides` of the merged diff; empty ledger equals the defaults |
+| Shared sections (band, atmosphere, optics, detector) copied to the other page, filtered to keys it offers (W19) | LWIR locked on the IRST page appears on the imager page; geometry does not |
+| Lock rules: a locked puzzle can be relocked only by a change request that names it; designs must be legal moves and not placeholders | refusal cases |
+| Reopen: appends an entry with `supersedes` and `reopened_by`; old entries never edited; both versions kept; later decisions stay locked | |
+| `validate`: consecutive seq, one active entry per puzzle, supersede chain, request names the puzzle, page matches, design legal, diff derived from design, replayed configs valid | 9 broken-ledger cases plus an invalid replayed config |
+| Entry provenance: model and schema version and the hash of the page config itself (W6) | IRST-only keys change the hash |
+| Save format `wyrmsight-save/1`: JSON round trip (byte-identical on the second pass), newer formats refused, older ones through `MIGRATIONS` (empty; the hook is tested with a fake format 0), tampered diffs refused, a save naming a removed puzzle resumes at the chapter start | |
+| Share link (W18): `w1.` + base64url(raw deflate(JSON of the active decisions)); decoding re-locks every move, caps the decompressed size at 64 KB and refuses non-base64url text | round trip gives identical configs and token; Node's built-in `DecompressionStream('deflate-raw')` decoded a token by hand |
+
+Not done here (by the plan): regrade on an engine-version change (task 9 with `POST /replay`), the change-request
+engine's two-reopen termination limit (task 6), browser autosave (task 9).
+
+Tests: 36 new; full suite 585 passed, 5 skipped.
 

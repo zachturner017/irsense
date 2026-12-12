@@ -296,3 +296,36 @@ class Campaign:
 
     def placeholders(self) -> dict[str, list[str]]:
         return {pid: p.placeholders() for pid, p in self.puzzles.items() if p.placeholders()}
+
+
+# ----------------------------------------------------------------------------- the player's design (ledger.py)
+SAVE_STATES = ("brief", "predict", "design", "testfire", "debrief", "lock", "change_request")
+
+
+@dataclass(frozen=True)
+class LedgerEntry:
+    """One locked decision. ``design`` is what the player chose (unlocked id -> value, as in a candidate); ``diff`` is
+    the part that persists: the overrides of the puzzle's ``locks`` (a band choice expands to its whole preset block).
+    ``result`` and ``provenance`` are a cache and a cross-check, never the record of a grade (technical doc)."""
+    seq: int
+    puzzle: str
+    page: str
+    design: dict
+    diff: dict
+    rationale: str = ""
+    prediction: dict | None = None      # {kind, value, correct}
+    result: dict | None = None          # {pass, margin, stars}: cache only
+    hints_used: int = 0
+    provenance: dict | None = None      # {model_version, schema_version, config_hash}
+    supersedes: int | None = None       # seq of the entry this one replaces
+    reopened_by: str | None = None      # change request that reopened the decision
+
+
+@dataclass(frozen=True)
+class SaveGame:
+    campaign: dict                      # {id, version, content_hash}
+    engine: dict                        # {model_version, schema_version, data_files}
+    ledger: tuple[LedgerEntry, ...]
+    player: dict = field(default_factory=lambda: {"lens": "guild"})
+    position: dict = field(default_factory=dict)      # {chapter, puzzle, state}
+    pending_requests: tuple = ()
