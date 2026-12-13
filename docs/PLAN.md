@@ -1345,3 +1345,18 @@ and the hour label); Node 13.
 
 Still open for Chapter 1 1.0: the three-person playtest with a fresh-reader check, which needs people. Chapter 2 is
 outside Chapter 1's 1.0 (its screens are unchecked and its predictions have no `resolve`).
+
+### UX rework item 1 results: one task per screen (2026-12-13)
+
+- The puzzle slate is now a workbench. On the left is the working material: the equation cards the answers actually use (`in_use` in `/api/wyrmsight/puzzle`, true when the card's formula is one of the answer metrics) and the method. On the right are the answer boxes, the calculator, hints and Test-fire. Below 900 px it is one column, so the answer boxes come straight after the table. On entering the design, the workbench scrolls to the top once.
+- Cards that are not in use, and the spectrum plot, sit in a collapsed "Other reference" section.
+- The slice table shows only the rows that overlap an answer band, plus one row either side. "…" rows mark the gaps, and a "Show all 19 slices" toggle brings back the rest.
+- Once committed, the prediction collapses to one line ("Your prediction: …").
+- The "read it off the plot" Peak column is gone where no peak is asked. The 1.1 slate plot has no table. The Prologue 0.3 comparison plot keeps only the band-share column (new `peak` prop).
+- The Prologue steps use the same two-column layout, with cards first and a trimmed table.
+- At 1440 px the page's main column widens to 1060 px.
+- Tests:
+  - New Playwright tests "UX 1" for 1.1. At 1440x900, slice rows 3, 4, 8 and 11, the card in use and both answer boxes are inside the viewport. Row 19 stays out until "Show all" is pressed. Other reference starts collapsed, and the page has no "read it off the plot". At 390x844, the answer boxes come within 250 px after the table.
+  - Updated the two existing 1.1 tests for the one-line prediction and the collapsed plot.
+  - pytest 753 passed, 5 skipped. Playwright 43/43.
+- Left for later items: 390 px still overflows sideways (item 5). After a wrong answer the debrief sits below the workbench, out of view at 1440 (item 4's "Try again").

@@ -75,3 +75,14 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 .ws-upload:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ws-save-note { margin: 8px 16px 0; display: block; }
 .ws-needed { margin: 4px 0 0; padding: 6px 10px; border-left: 4px solid var(--accent); background: var(--page); border-radius: 4px; }
+/* UX item 1: the work beside the slate */
+@media (min-width: 1101px) { .ws-main { grid-template-columns: minmax(0, 1060px) 260px; } }
+.ws-work { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 14px; align-items: start; scroll-margin-top: 8px; }
+.ws-work .ws-slate { margin: 0; }
+.ws-work-material .ws-eqcard:first-child { margin-top: 0; }
+.ws-work-material .ws-table { margin-top: 0; }
+.ws-gap td { text-align: center; color: var(--text-secondary); }
+.ws-predicted { margin: 10px 0 0; }
+.ws-other { margin-top: 12px; }
+.ws-other summary { cursor: pointer; font-weight: 600; }
+@media (max-width: 900px) { .ws-work { grid-template-columns: 1fr; } }

@@ -1,7 +1,8 @@
 // Wyrmsight view (/?view=wyrmsight). The puzzle loop for every graded puzzle: brief, predict, design (the unlocked
 // controls with the engine's preview) and the slate, test-fire, debrief, lock with a reason; then any change request the
 // lock fired, the chapter's end, and the next puzzle. A reopened decision starts with its old design filled in.
-import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { clearStoredSave, fetchCampaign, fetchPuzzle, judge, loadPrologue, loadStoredSave, lock, replay, storeSave, warm } from "./api";
 import type { Campaign, ChangeRequest, Judging, PendingRequest, Puzzle, Regrade, SaveGame, Verdict } from "./api";
 import { initial, parseNumber, percentToFraction, reduce, toDraft } from "./state";
@@ -301,8 +302,14 @@ export function WyrmsightApp() {
               </button>
             ) : null}
 
-            {loop.phase !== "brief" ? (
-              <fieldset className="ws-predict" disabled={loop.phase !== "predict"} data-testid="ws-predict">
+            {loop.phase !== "brief" && loop.phase !== "predict" ? (
+              // once committed, the prediction shrinks to one line so the work sits near the top (UX item 1)
+              <p className="ws-predicted" data-testid="ws-predict">
+                Your prediction: <strong>{choiceLabel(loop.prediction, lens)}</strong> <span className="ws-note">(committed: {puzzle.predict.prompt})</span>
+              </p>
+            ) : null}
+            {loop.phase === "predict" ? (
+              <fieldset className="ws-predict" data-testid="ws-predict">
                 <legend>Predict before you see: {puzzle.predict.prompt}</legend>
                 {(puzzle.predict.choices ?? []).map((c) => (
                   <label key={c} className="ws-choice">
@@ -328,15 +335,25 @@ export function WyrmsightApp() {
                     showDiurnal={puzzle.unlocked.some((u) => u.key === "site.local_hour")} />
                 ) : null}
                 {hasSlate ? (
-                  <Slate puzzle={puzzle} answers={loop.answers} editable={loop.phase === "design"}
-                    onAnswer={(id, text) => dispatch({ type: "answer", id, text })} />
-                ) : null}
-                <HintLadder puzzle={puzzle} shown={loop.hintsShown} onHint={() => dispatch({ type: "hint", max: puzzle.hint_ladder.length })}
-                  canAsk={loop.phase === "design"} />
-                <button type="button" className="primary" disabled={!(loop.phase === "design" && judging() !== null)} onClick={testFire}
-                  data-testid="ws-fire">
-                  {loop.phase === "testfire" ? "Test-firing…" : "Test-fire"}
-                </button>
+                  <Workbench puzzle={puzzle} answers={loop.answers} editable={loop.phase === "design"}
+                    onAnswer={(id, text) => dispatch({ type: "answer", id, text })} scrollTo={loop.phase === "design"}>
+                    <HintLadder puzzle={puzzle} shown={loop.hintsShown} onHint={() => dispatch({ type: "hint", max: puzzle.hint_ladder.length })}
+                      canAsk={loop.phase === "design"} />
+                    <button type="button" className="primary" disabled={!(loop.phase === "design" && judging() !== null)} onClick={testFire}
+                      data-testid="ws-fire">
+                      {loop.phase === "testfire" ? "Test-firing…" : "Test-fire"}
+                    </button>
+                  </Workbench>
+                ) : (
+                  <>
+                    <HintLadder puzzle={puzzle} shown={loop.hintsShown} onHint={() => dispatch({ type: "hint", max: puzzle.hint_ladder.length })}
+                      canAsk={loop.phase === "design"} />
+                    <button type="button" className="primary" disabled={!(loop.phase === "design" && judging() !== null)} onClick={testFire}
+                      data-testid="ws-fire">
+                      {loop.phase === "testfire" ? "Test-firing…" : "Test-fire"}
+                    </button>
+                  </>
+                )}
               </>
             ) : null}
 
@@ -382,11 +399,23 @@ export function WyrmsightApp() {
   );
 }
 
-function Slate(props: {
+/** The work for an estimate: the material it needs (the equation in use, the slice rows that matter) beside the
+ * slate (answer boxes, calculator, hints, test-fire). Everything else is under "Other reference" (UX item 1). */
+function Workbench(props: {
   puzzle: Puzzle; answers: Record<string, string>; editable: boolean; onAnswer: (id: string, text: string) => void;
+  scrollTo: boolean; children: ReactNode;
 }) {
   const { puzzle } = props;
   const [expr, setExpr] = useState("");
+  const ref = useRef<HTMLDivElement>(null);
+  const scrolled = useRef(false);
+  useEffect(() => {
+    // on entering the design, bring the work to the top of the screen once, so the learner need not scroll to it
+    if (props.scrollTo && !scrolled.current && ref.current) {
+      scrolled.current = true;
+      ref.current.scrollIntoView({ block: "start" });
+    }
+  }, [props.scrollTo]);
   let result: string;
   try {
     result = expr.trim() ? String(Number(calc(expr).toPrecision(6))) : "";
@@ -394,50 +423,62 @@ function Slate(props: {
     result = (e as Error).message;
   }
   const percent = puzzle.answer.some((a) => a.metric === "band_emission_fraction");
+  const bands = puzzle.answer.filter((a) => a.metric === "band_emission_fraction")
+    .map((a) => [Number(a.args.lambda_min_um), Number(a.args.lambda_max_um)] as [number, number]);
+  const cards = puzzle.equations.filter((eq) => eq.support.includes("card"));
+  const inUse = cards.filter((eq) => eq.in_use);
+  const other = cards.filter((eq) => !eq.in_use);
+  const sliceTemp = puzzle.method?.kind === "slice_table" ? puzzle.method.args.temperature_k : null;
   return (
-    <section className="ws-slate" aria-labelledby="ws-slate-h">
-      <h3 id="ws-slate-h">The guild's slate</h3>
-      {puzzle.method ? (
-        <details open className="ws-method">
-          <summary>What to work from</summary>
-          <MethodView method={puzzle.method} />
-          {puzzle.method.kind === "slice_table" ? (
-            <SpectrumPlot id="slate" temperatures={[puzzle.method.args.temperature_k]} />
+    <>
+      <div className="ws-work" ref={ref} data-testid="ws-work">
+        <div className="ws-work-material" data-testid="ws-work-material">
+          {inUse.map((eq) => <EquationCardView key={eq.id} eq={eq} />)}
+          {puzzle.method ? <MethodView method={puzzle.method} bands={bands} /> : null}
+        </div>
+        <section className="ws-slate" aria-labelledby="ws-slate-h">
+          <h3 id="ws-slate-h">The guild's slate</h3>
+          {puzzle.answer.map((a) => a.kind === "interval" ? (
+            <fieldset key={a.id} className="ws-answer ws-interval" disabled={!props.editable}>
+              <legend>{a.prompt} (within {a.tolerance.abs ?? 0} {a.unit ?? ""} of the engine; at most 3 h wide)</legend>
+              <label>From <input type="text" inputMode="decimal" value={props.answers[`${a.id}:lo`] ?? ""}
+                onChange={(e) => props.onAnswer(`${a.id}:lo`, e.target.value)} data-testid={`ws-answer-${a.id}-lo`} /> h</label>
+              <label>to <input type="text" inputMode="decimal" value={props.answers[`${a.id}:hi`] ?? ""}
+                onChange={(e) => props.onAnswer(`${a.id}:hi`, e.target.value)} data-testid={`ws-answer-${a.id}-hi`} /> h</label>
+              <span className="ws-note">Hours of the day, 0 to 24 (6.5 is 06:30).</span>
+            </fieldset>
+          ) : (
+            <label key={a.id} className="ws-answer">
+              <span>{a.prompt}{a.tolerance.rel ? ` (within ${a.tolerance.rel * 100}%)` : ""}</span>
+              <span className="ws-input">
+                <input type="text" inputMode="decimal" value={props.answers[a.id] ?? ""} disabled={!props.editable}
+                  onChange={(e) => props.onAnswer(a.id, e.target.value)} data-testid={`ws-answer-${a.id}`}
+                  aria-describedby={a.metric === "band_emission_fraction" ? "ws-unit" : undefined} /> {a.metric === "band_emission_fraction" ? "%" : a.unit ?? ""}
+              </span>
+            </label>
+          ))}
+          {percent ? <span id="ws-unit" className="ws-note">Enter shares in percent.</span> : null}
+          {puzzle.answer.some((a) => a.kind !== "interval") ? (
+            <>
+              <label className="ws-calc">
+                Calculator <input type="text" value={expr} onChange={(e) => setExpr(e.target.value)} placeholder="e.g. 1.20 + 0.23"
+                  data-testid="ws-calc" />
+                <output data-testid="ws-calc-out">{result}</output>
+              </label>
+              <p className="ws-note">Constants: pi, e, h, c, k, sigma (SI); functions exp, ln, log10, sqrt, abs; powers with ^.</p>
+            </>
           ) : null}
+          {props.children}
+        </section>
+      </div>
+      {other.length || sliceTemp !== null ? (
+        <details className="ws-other" data-testid="ws-other-reference">
+          <summary>Other reference</summary>
+          {other.map((eq) => <EquationCardView key={eq.id} eq={eq} />)}
+          {sliceTemp !== null ? <SpectrumPlot id="slate" temperatures={[sliceTemp]} explore={false} table={false} /> : null}
         </details>
       ) : null}
-      {puzzle.equations.filter((eq) => eq.support.includes("card")).map((eq) => <EquationCardView key={eq.id} eq={eq} />)}
-      {puzzle.answer.map((a) => a.kind === "interval" ? (
-        <fieldset key={a.id} className="ws-answer ws-interval" disabled={!props.editable}>
-          <legend>{a.prompt} (within {a.tolerance.abs ?? 0} {a.unit ?? ""} of the engine; at most 3 h wide)</legend>
-          <label>From <input type="text" inputMode="decimal" value={props.answers[`${a.id}:lo`] ?? ""}
-            onChange={(e) => props.onAnswer(`${a.id}:lo`, e.target.value)} data-testid={`ws-answer-${a.id}-lo`} /> h</label>
-          <label>to <input type="text" inputMode="decimal" value={props.answers[`${a.id}:hi`] ?? ""}
-            onChange={(e) => props.onAnswer(`${a.id}:hi`, e.target.value)} data-testid={`ws-answer-${a.id}-hi`} /> h</label>
-          <span className="ws-note">Hours of the day, 0 to 24 (6.5 is 06:30).</span>
-        </fieldset>
-      ) : (
-        <label key={a.id} className="ws-answer">
-          <span>{a.prompt}{a.tolerance.rel ? ` (within ${a.tolerance.rel * 100}%)` : ""}</span>
-          <span className="ws-input">
-            <input type="text" inputMode="decimal" value={props.answers[a.id] ?? ""} disabled={!props.editable}
-              onChange={(e) => props.onAnswer(a.id, e.target.value)} data-testid={`ws-answer-${a.id}`}
-              aria-describedby={a.metric === "band_emission_fraction" ? "ws-unit" : undefined} /> {a.metric === "band_emission_fraction" ? "%" : a.unit ?? ""}
-          </span>
-        </label>
-      ))}
-      {percent ? <span id="ws-unit" className="ws-note">Enter shares in percent.</span> : null}
-      {puzzle.answer.some((a) => a.kind !== "interval") ? (
-        <>
-          <label className="ws-calc">
-            Calculator <input type="text" value={expr} onChange={(e) => setExpr(e.target.value)} placeholder="e.g. 2897.8/305"
-              data-testid="ws-calc" />
-            <output data-testid="ws-calc-out">{result}</output>
-          </label>
-          <p className="ws-note">Constants: pi, e, h, c, k, sigma (SI); functions exp, ln, log10, sqrt, abs; powers with ^.</p>
-        </>
-      ) : null}
-    </section>
+    </>
   );
 }
 

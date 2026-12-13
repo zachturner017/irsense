@@ -76,7 +76,11 @@ def puzzle_public(p: M.Puzzle, c: M.Campaign | None = None) -> dict:
                              for r in p.requirement if not M.is_placeholder(r.value)],
                 story=_text(p.story), teaches=list(p.teaches),
                 hints=[h["text"] for h in T.hint_ladder(c, p)], hint_ladder=T.hint_ladder(c, p),
-                equations=[T.equation_card(c.equations[e]) | dict(support=list(p.support.get(e, ()))) for e in p.needs],
+                # in_use: the equation computes one of the slate's answers (shown beside the slate; the rest are
+                # "other reference", UX item 1)
+                equations=[T.equation_card(c.equations[e]) | dict(support=list(p.support.get(e, ())),
+                                                                  in_use=c.equations[e].formula in {a.metric for a in p.answer})
+                           for e in p.needs],
                 method=T.method(p.method))
 
 

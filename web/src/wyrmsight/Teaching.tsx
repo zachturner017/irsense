@@ -40,19 +40,43 @@ export function EquationCardView({ eq }: { eq: EquationCard }) {
   );
 }
 
-export function MethodView({ method }: { method: Method }) {
+/** The slice rows a puzzle needs: those overlapping an answer's band, plus one row either side for context. */
+export function neededSlices(slices: { lo_um: number; hi_um: number }[], bands: [number, number][]): Set<number> {
+  const keep = new Set<number>();
+  slices.forEach((r, i) => {
+    if (bands.some(([lo, hi]) => r.hi_um > lo && r.lo_um < hi)) [i - 1, i, i + 1].forEach((j) => j >= 0 && j < slices.length && keep.add(j));
+  });
+  return keep;
+}
+
+export function MethodView({ method, bands = [] }: { method: Method; bands?: [number, number][] }) {
+  const [all, setAll] = useState(false);
   if (method.kind === "spectrum_plot") return <SpectrumPlot id="method" temperatures={method.args.temperatures_k} />;
   if (method.kind === "slice_table") {
+    const keep = neededSlices(method.slices, bands);
+    const trimmed = bands.length > 0 && keep.size < method.slices.length;
+    const rows: (typeof method.slices[number] | null)[] = [];
+    method.slices.forEach((r, i) => {
+      if (!trimmed || all || keep.has(i)) rows.push(r);
+      else if (rows[rows.length - 1] !== null) rows.push(null);              // one "…" row per gap
+    });
     return (
-      <table className="ws-table ws-slices" data-testid="ws-slice-table">
-        <caption>Share of a {method.args.temperature_k} K body's glow in each one-micron slice</caption>
-        <thead><tr><th scope="col">Slice</th><th scope="col">Share of all its glow</th></tr></thead>
-        <tbody>
-          {method.slices.map((r) => (
-            <tr key={r.lo_um}><th scope="row">{r.lo_um}–{r.hi_um} µm</th><td>{(r.fraction * 100).toFixed(2)} %</td></tr>
-          ))}
-        </tbody>
-      </table>
+      <div>
+        <table className="ws-table ws-slices" data-testid="ws-slice-table">
+          <caption>Share of a {method.args.temperature_k} K body's glow in each one-micron slice</caption>
+          <thead><tr><th scope="col">Slice</th><th scope="col">Share of all its glow</th></tr></thead>
+          <tbody>
+            {rows.map((r, i) => r ? (
+              <tr key={r.lo_um} data-testid={`ws-slice-${r.lo_um}`}><th scope="row">{r.lo_um}–{r.hi_um} µm</th><td>{(r.fraction * 100).toFixed(2)} %</td></tr>
+            ) : <tr key={`gap-${i}`} className="ws-gap" aria-hidden="true"><td colSpan={2}>…</td></tr>)}
+          </tbody>
+        </table>
+        {trimmed ? (
+          <button type="button" onClick={() => setAll(!all)} data-testid="ws-slices-all" aria-expanded={all}>
+            {all ? "Show only the slices you need" : `Show all ${method.slices.length} slices`}
+          </button>
+        ) : null}
+      </div>
     );
   }
   return <p className="ws-note">Read the {method.args.plot} plot.</p>;

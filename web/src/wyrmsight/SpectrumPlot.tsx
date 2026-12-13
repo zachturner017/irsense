@@ -22,8 +22,10 @@ export function useDark(): string {
   return dark ? "dark" : "light";
 }
 
-export function SpectrumPlot({ temperatures, explore = true, initialBand = null, id }: {
+export function SpectrumPlot({ temperatures, explore = true, initialBand = null, id, table = true, peak = true }: {
   temperatures: number[]; explore?: boolean; initialBand?: [number, number] | null; id: string;
+  /** the peak and share table; off where no peak is asked (UX item 1) */
+  table?: boolean; peak?: boolean;
 }) {
   const themeKey = useDark();
   const [extra, setExtra] = useState(620);
@@ -106,17 +108,17 @@ export function SpectrumPlot({ temperatures, explore = true, initialBand = null,
           {bandOn && !bandValid ? <span className="ws-note" role="alert">The band must run from short to long, inside 0.5–40 µm.</span> : null}
         </div>
       ) : null}
-      {spec ? (
+      {spec && table && (peak || spec.band) ? (
         <table className="ws-table" data-testid={`ws-spectrum-table-${id}`}>
           <caption className="ws-note">Computed from the engine's Planck function.</caption>
           <thead>
-            <tr><th scope="col">Body</th><th scope="col">Peak</th>{spec.band ? <th scope="col">Share in {spec.band[0]}–{spec.band[1]} µm</th> : null}</tr>
+            <tr><th scope="col">Body</th>{peak ? <th scope="col">Peak</th> : null}{spec.band ? <th scope="col">Share in {spec.band[0]}–{spec.band[1]} µm</th> : null}</tr>
           </thead>
           <tbody>
             {spec.curves.map((c) => (
               <tr key={c.temperature_k}>
                 <th scope="row">{c.temperature_k} K {nameOf(c.temperature_k)}</th>
-                <td>{explore ? "read it off the plot" : `${c.peak_um.toFixed(2)} µm`}</td>
+                {peak ? <td>{explore ? "read it off the plot" : `${c.peak_um.toFixed(2)} µm`}</td> : null}
                 {spec.band ? <td>{c.band_share === undefined ? "" : explore && temperatures.includes(c.temperature_k) ? "work it out" : `${(c.band_share * 100).toFixed(2)} %`}</td> : null}
               </tr>
             ))}

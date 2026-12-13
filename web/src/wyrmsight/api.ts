@@ -185,7 +185,7 @@ export interface Puzzle extends PuzzleSummary {
   locks: string[];
   story: string;
   teaches: string[];
-  equations: (EquationCard & { support: string[] })[];
+  equations: (EquationCard & { support: string[]; in_use: boolean })[];
   method: Method | null;
 }
 

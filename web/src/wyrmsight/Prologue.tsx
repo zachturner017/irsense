@@ -119,7 +119,8 @@ function GuidedStep({ id, campaign }: { id: string; campaign: Campaign }) {
       <p className="ws-mentor">{campaign.mentors[p.mentor]?.name}</p>
       <Paragraphs text={p.story} testId="ws-story" />
       <p className="ws-brief" data-testid="ws-brief"><strong>{p.brief}</strong></p>
-      {p.method ? <MethodView method={p.method} /> : null}
+      <div className="ws-work" data-testid="ws-work">
+      <div className="ws-work-material" data-testid="ws-work-material">
       {p.equations.map((eq) => (
         <div key={eq.id}>
           {eq.support.includes("card") ? <EquationCardView eq={eq} /> : null}
@@ -129,6 +130,9 @@ function GuidedStep({ id, campaign }: { id: string; campaign: Campaign }) {
           ) : null}
         </div>
       ))}
+      {p.method ? <MethodView method={p.method} bands={p.answer.filter(isShare)
+        .map((a) => [Number(a.args.lambda_min_um), Number(a.args.lambda_max_um)] as [number, number])} /> : null}
+      </div>
 
       <section className="ws-slate" aria-labelledby="ws-slate-h">
         <h3 id="ws-slate-h">Your slate</h3>
@@ -151,6 +155,7 @@ function GuidedStep({ id, campaign }: { id: string; campaign: Campaign }) {
         </button>
         <span className="ws-note"> Not graded: the guild checks your working and shows its own.</span>
       </section>
+      </div>
       {err ? <p className="banner error" role="alert">{err}</p> : null}
 
       {verdict ? (
@@ -178,7 +183,7 @@ function GuidedStep({ id, campaign }: { id: string; campaign: Campaign }) {
           {shareAnswer && p.method?.kind === "slice_table" ? (
             <>
               <p>Compare your sum with the shaded area on the plot:</p>
-              <SpectrumPlot id="compare" explore={false} temperatures={[p.method.args.temperature_k]}
+              <SpectrumPlot id="compare" explore={false} peak={false} temperatures={[p.method.args.temperature_k]}
                 initialBand={[Number(shareAnswer.args.lambda_min_um), Number(shareAnswer.args.lambda_max_um)]} />
             </>
           ) : null}

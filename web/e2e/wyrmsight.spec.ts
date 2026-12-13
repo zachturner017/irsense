@@ -59,7 +59,8 @@ test("puzzle 1.1: predict, miss, revise, pass, lock, resume after reload", async
   await expect(page.getByTestId("ws-commit")).toBeDisabled();
   await page.getByLabel("Far Glow 8–12 µm").check();
   await page.getByTestId("ws-commit").click();
-  await expect(page.getByLabel("Far Glow 8–12 µm")).toBeDisabled();          // the prediction is frozen
+  await expect(page.getByTestId("ws-predict")).toContainText("Far Glow 8–12 µm"); // the prediction is frozen
+  await expect(page.getByLabel("Far Glow 8–12 µm")).toHaveCount(0);
 
   // the calculator
   await page.getByTestId("ws-calc").fill("2897.8/305");
@@ -106,9 +107,11 @@ test("puzzle 1.1: story, slice table, labelled hint ladder, and the working afte
   await page.getByTestId("ws-to-predict").click();
   await page.getByLabel("Middle Glow 3–5 µm").check();
   await page.getByTestId("ws-commit").click();
-  // what to work from: the 305 K slice table, the spectrum, and both reference cards
+  // what to work from: the 305 K slice table and both reference cards; the spectrum waits under "Other reference"
   await expect(page.getByTestId("ws-slice-table")).toContainText("Share of a 305 K body's glow");
   await expect(page.getByTestId("ws-slice-table")).toContainText("3–4 µm");
+  await expect(page.getByTestId("ws-spectrum-slate")).toBeHidden();
+  await page.getByTestId("ws-other-reference").locator("summary").click();
   await expect(page.getByTestId("ws-spectrum-slate")).toBeVisible();
   await expect(page.getByTestId("ws-card-wien-peak")).toBeVisible();
   await expect(page.getByTestId("ws-card-band-share-sum")).toBeVisible();
@@ -325,7 +328,7 @@ test("saving: a reload resumes mid-puzzle, a save file loads, and an engine chan
   await page.getByTestId("ws-hint").click();
   await page.reload();                                                        // resumes with the slate as it was
   await expect(page.getByTestId("ws-answer-mwir-share")).toHaveValue("1.5");
-  await expect(page.getByLabel("Far Glow 8–12 µm")).toBeChecked();
+  await expect(page.getByTestId("ws-predict")).toContainText("Far Glow 8–12 µm");
   await expect(page.getByTestId("ws-hint-nudge")).toBeVisible();
   await page.getByTestId("ws-answer-lwir-share").fill("27");
   await page.getByTestId("ws-fire").click();
@@ -357,4 +360,45 @@ test("saving: a reload resumes mid-puzzle, a save file loads, and an engine chan
   await expect(page.getByTestId("ws-position")).toContainText("Brightest Is Not Best");
   await page.reload();                                                        // the regraded save carries this engine
   await expect(page.getByTestId("ws-regrade")).toHaveCount(0);
+});
+
+test("UX 1: on 1440x900 puzzle 1.1 shows the needed rows, the card in use and every answer box without scrolling", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await fresh(page);
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByLabel("Far Glow 8–12 µm").check();
+  await page.getByTestId("ws-commit").click();
+  await expect(page.getByTestId("ws-answer-lwir-share")).toBeVisible();
+  await page.waitForTimeout(400);                                              // let the one-time scroll settle
+  const inView = async (loc: import("@playwright/test").Locator) => {
+    const b = await loc.boundingBox();
+    expect(b, "element has a box").not.toBeNull();
+    expect(b!.y).toBeGreaterThanOrEqual(0);
+    expect(b!.y + b!.height).toBeLessThanOrEqual(900);
+  };
+  for (const lo of ["3", "4", "8", "11"]) await inView(page.getByTestId(`ws-slice-${lo}`));
+  await inView(page.locator(".ws-work-material .ws-eqcard").first());
+  await inView(page.getByTestId("ws-answer-mwir-share"));
+  await inView(page.getByTestId("ws-answer-lwir-share"));
+  // rows far from the bands are trimmed until asked for, and other reference is collapsed
+  await expect(page.getByTestId("ws-slice-19")).toHaveCount(0);
+  await expect(page.getByTestId("ws-other-reference")).not.toHaveAttribute("open", "");
+  await page.getByTestId("ws-slices-all").click();
+  await expect(page.getByTestId("ws-slice-19")).toBeVisible();
+  // 1.1 asks for no peak, so no "read it off the plot" peak table anywhere
+  await page.getByTestId("ws-other-reference").locator("summary").click();
+  await expect(page.getByTestId("ws-spectrum-slate")).toBeVisible();
+  await expect(page.getByText("read it off the plot")).toHaveCount(0);
+});
+
+test("UX 1: on a phone the answer boxes come straight after the table", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await fresh(page);
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByLabel("Far Glow 8–12 µm").check();
+  await page.getByTestId("ws-commit").click();
+  const table = await page.getByTestId("ws-slice-table").boundingBox();
+  const answer = await page.getByTestId("ws-answer-mwir-share").boundingBox();
+  expect(answer!.y).toBeGreaterThan(table!.y + table!.height);
+  expect(answer!.y - (table!.y + table!.height)).toBeLessThan(250);
 });
