@@ -64,3 +64,43 @@ def method(m: M.Method | None) -> dict | None:
     if m.kind == "slice_table":
         out["slices"] = F.emission_slices(**{k: float(v) for k, v in m.args.items()})
     return out
+
+
+SPECTRUM_GRID = (0.5, 40.0, 400)       # µm from, µm to, points (log-spaced): covers a 1500 K forge to a 200 K stone
+MAX_CURVES = 6
+
+
+def spectrum(temperatures_k: list[float], band: tuple[float, float] | None = None) -> dict:
+    """Blackbody curves for the lesson plot: radiance per µm, each curve's peak, and its share in ``band``."""
+    import numpy as np
+    if not temperatures_k or len(temperatures_k) > MAX_CURVES:
+        raise ValueError(f"give 1 to {MAX_CURVES} temperatures")
+    if any(not (50.0 <= t <= 6000.0) for t in temperatures_k):
+        raise ValueError("temperatures must be between 50 and 6000 K")
+    if band is not None and not (0.5 <= band[0] < band[1] <= 40.0):
+        raise ValueError("the band must lie between 0.5 and 40 µm, short edge first")
+    lo, hi, n = SPECTRUM_GRID
+    lam = np.geomspace(lo, hi, n)
+    curves = []
+    for t in temperatures_k:
+        c = dict(temperature_k=t, radiance=[float(v) for v in F.spectral_radiance_um(lam, t)],
+                 peak_um=F.peak_wavelength_um(t))
+        if band is not None:
+            c["band_share"] = F.band_emission_fraction(band[0], band[1], t)
+        curves.append(c)
+    return dict(lam_um=[float(x) for x in lam], curves=curves, band=list(band) if band else None,
+                wien_b_um_k=F.wien_constant_um_k(), unit="W m⁻² sr⁻¹ µm⁻¹",
+                functions=["irsense.radiometry.planck_nu", "irsense.wyrmsight.formulas.spectral_radiance_um"])
+
+
+def lesson(campaign: M.Campaign, ls: M.Lesson) -> dict:
+    sections = []
+    for s in ls.sections:
+        if s.kind == "text":
+            sections.append(dict(kind="text", text=fill(s.text.text)))
+        elif s.kind == "plot":
+            sections.append(dict(kind="plot", plot=s.ref, args=dict(s.args)))
+        else:
+            sections.append(dict(kind=s.kind, equation=equation_card(campaign.equations[s.ref])))
+    return dict(id=ls.id, chapter=ls.chapter, title=ls.title, mentor=ls.mentor, story=fill(ls.story.text),
+                teaches=[dict(id=c, name=campaign.concepts[c].name) for c in ls.teaches], sections=sections)

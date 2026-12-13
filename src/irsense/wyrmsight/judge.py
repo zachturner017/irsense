@@ -157,7 +157,10 @@ def judge(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: di
         raise JudgeError("; ".join(probs))
     if not isinstance(hints_used, int) or hints_used < 0:
         raise JudgeError("hints_used must be a non-negative integer")
-    _check_prediction(puzzle, prediction)
+    if puzzle.graded:
+        _check_prediction(puzzle, prediction)
+    elif prediction is not None:
+        raise JudgeError(f"{puzzle.id} is a guided step: it takes no prediction")
 
     overrides = puzzle_config(campaign, ledger, puzzle, candidate)
     try:
@@ -199,11 +202,13 @@ def judge(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: di
                             off=None if ok or err is None else ("high" if err > 0 else "low"),
                             tolerance={k: v for k, v in (("rel", a.tolerance.rel), ("abs", a.tolerance.abs)) if v is not None}))
     all_answers_ok = all(a["passed"] for a in ans_out)
+    # graded puzzles reveal the engine's number and working once every answer is within tolerance (until then the
+    # slate says only which way an answer is off, so a retry is still an estimate); a guided step always shows them,
+    # so a wrong answer teaches (principle 7, PLAN.md W26)
+    reveal = all_answers_ok or not puzzle.graded
     for a, out in zip(puzzle.answer, ans_out):
-        # the engine's number and working are revealed once every answer is within tolerance; until then the slate
-        # says only which way an answer is off, so a retry is still an estimate
-        out["reference"] = ref[a.id] if all_answers_ok else None
-        out["working"] = _working(a, ref[a.id]) if all_answers_ok else None
+        out["reference"] = ref[a.id] if reveal else None
+        out["working"] = _working(a, ref[a.id]) if reveal else None
     unknown = set(answers) - {a.id for a in puzzle.answer}
     if unknown:
         raise JudgeError(f"unknown answer ids: {sorted(unknown)}")
@@ -211,8 +216,8 @@ def judge(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: di
     passed = all(r["passed"] for r in req_out) and all_answers_ok and not gate
     correct_choice = resolve_prediction(puzzle, ref)
     pred_correct = None if correct_choice is None or prediction is None else prediction == correct_choice
-    stars = dict(margin=margin_stars(puzzle.stars.margin, margin) if passed else 0,
-                 insight=insight_stars(pred_correct, hints_used) if passed else 0)
+    stars = dict(margin=margin_stars(puzzle.stars.margin, margin) if passed and puzzle.graded else 0,
+                 insight=insight_stars(pred_correct, hints_used) if passed and puzzle.graded else 0)
     mis = [dict(id=m.id, text=m.text.text) for m in puzzle.debrief.misconceptions
            if pred_correct is False and (m.when is None or m.when == prediction)]
     cfg_hash = stable_hash(cfg.to_dict())
@@ -222,7 +227,8 @@ def judge(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: di
         prediction=dict(kind=puzzle.predict.kind, value=prediction, correct=pred_correct, answer=correct_choice),
         debrief=dict(misconceptions=mis, explain=list(puzzle.debrief.explain)),
         steps={k: {m: v for m, v in st.items() if m not in ("snr", "ranges_km", "envelope_notices")} for k, st in step_results.items()},
-        entry=dict(puzzle=puzzle.id, design=candidate, prediction=dict(kind=puzzle.predict.kind, value=prediction, correct=pred_correct),
+        graded=puzzle.graded,
+        entry=None if not puzzle.graded else dict(puzzle=puzzle.id, design=candidate, prediction=dict(kind=puzzle.predict.kind, value=prediction, correct=pred_correct),
                    result=dict(passed=bool(passed), margin=margin, stars=stars), hints_used=hints_used),
         provenance=dict(model_version=__version__, content_hash=campaign.content_hash, config_hash=cfg_hash))
 
@@ -264,6 +270,16 @@ def _answer_ok(a: M.AnswerItem, given, ref: float) -> tuple[bool, float | None]:
     return bool(abs(err) <= tol), err
 
 
+def _slice_steps(lo: float, hi: float, T: float) -> list[str]:
+    """For a band with whole-micron edges, the same share as a sum of one-micron slices (the table method)."""
+    if lo != int(lo) or hi != int(hi) or not 0 < hi - lo <= 20:
+        return []
+    from .formulas import emission_slices
+    rows = emission_slices(T, lo, hi, 1.0)
+    terms = " + ".join(f"{r['fraction'] * 100:.2f}" for r in rows)
+    return [f"Adding the one-micron slices from the table: {terms} = {sum(r['fraction'] for r in rows) * 100:.2f} %."]
+
+
 def _working(a: M.AnswerItem, ref: float) -> dict:
     if a.metric == "band_emission_fraction":
         lo, hi, T = a.args["lambda_min_um"], a.args["lambda_max_um"], a.args["temperature_k"]
@@ -273,6 +289,7 @@ def _working(a: M.AnswerItem, ref: float) -> dict:
                    f"Planck radiance B_ν(T) at T = {T:g} K integrated over that band (radiometry.planck_nu, Simpson's rule).",
                    f"Total radiance of a blackbody: σT⁴/π = {SIGMA * T ** 4 / math.pi:.2f} W m⁻² sr⁻¹ (Stefan–Boltzmann).",
                    f"Wien peak: {wien_constant_um_k():.1f} µm·K / {T:g} K = {wien_constant_um_k() / T:.2f} µm.",
+                   *_slice_steps(lo, hi, T),
                    f"Share in band: {ref * 100:.2f} %."],
             functions=["irsense.radiometry.planck_nu", "irsense.wyrmsight.formulas.band_emission_fraction"])
     if a.metric == "peak_wavelength_um":

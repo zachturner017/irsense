@@ -7,6 +7,9 @@ it. Grading runs through the IRST page's compute slots (two at a time, then a sh
     GET  /api/wyrmsight/puzzle/{id}     brief, prediction form, slate answers, unlocked controls, hint tiers
     POST /api/wyrmsight/judge           {save, puzzle, candidate?, answers?, prediction, hints_used?} -> verdict
     POST /api/wyrmsight/lock            same body plus rationale -> {save, verdict, requests}; refused unless it passes
+    GET  /api/wyrmsight/lesson/{id}     a lesson: story, sections, equation cards with engine numbers filled in
+    GET  /api/wyrmsight/spectrum        ?t=305&t=1500[&lo=8&hi=12]: blackbody curves, peaks and band shares (engine Planck)
+    POST /api/wyrmsight/check           {puzzle, answers, hints_used?} for a guided (ungraded) step: always shows working
 
 ``lock`` grades the design again rather than trusting a verdict sent by the browser, so a save only ever holds passed
 decisions. Change requests (``requests``) arrive with task 6; the list is empty until then.
@@ -16,7 +19,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Any, Awaitable, Callable
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 
 from irsense.wyrmsight import judge as J
 from irsense.wyrmsight import ledger as L
@@ -36,7 +39,7 @@ def _text(t: M.Text | None) -> str | None:
 
 
 def puzzle_summary(p: M.Puzzle) -> dict:
-    return dict(id=p.id, chapter=p.chapter, title=p.title, type=p.type, page=p.page, mentor=p.mentor,
+    return dict(id=p.id, chapter=p.chapter, title=p.title, type=p.type, page=p.page, mentor=p.mentor, graded=p.graded,
                 gradeable=not [x for x in p.placeholders() if not x.startswith("test.")])
 
 
@@ -54,11 +57,11 @@ def puzzle_public(p: M.Puzzle, c: M.Campaign | None = None) -> dict:
     return dict(**puzzle_summary(p), brief=_text(p.brief),
                 predict=dict(kind=p.predict.kind, prompt=_text(p.predict.prompt),
                              choices=list(p.predict.choices) if p.predict.choices else None, unit=p.predict.unit),
-                answer=[dict(id=a.id, kind=a.kind, metric=a.metric, prompt=_text(a.prompt), unit=a.unit,
+                answer=[dict(id=a.id, kind=a.kind, metric=a.metric, prompt=_text(a.prompt), unit=a.unit, args=dict(a.args),
                              tolerance={k: v for k, v in (("rel", a.tolerance.rel), ("abs", a.tolerance.abs))
                                         if v is not None and not M.is_placeholder(v)}) for a in p.answer],
                 unlocked=unlocked, steps=[s.label for s in p.steps], locks=list(p.locks), placeholders=p.placeholders(),
-                story=_text(p.story), teaches=list(p.teaches), graded=p.graded,
+                story=_text(p.story), teaches=list(p.teaches),
                 hints=[h["text"] for h in T.hint_ladder(c, p)], hint_ladder=T.hint_ladder(c, p),
                 equations=[T.equation_card(c.equations[e]) | dict(support=list(p.support.get(e, ()))) for e in p.needs],
                 method=T.method(p.method))
@@ -97,10 +100,11 @@ def make_router(json_body: Callable[[Request], Awaitable[dict]], compute: Callab
     def get_campaign():
         c = campaign()
         return dict(id=c.id, version=c.version, title=c.title, content_hash=c.content_hash,
-                    # the Prologue is served once its view exists (task T2)
                     chapters=[dict(id=ch.id, number=ch.number, title=ch.title, beat=_text(ch.beat), proving=ch.proving,
-                                   puzzles=[puzzle_summary(c.puzzles[pid]) for pid in ch.puzzles])
-                              for ch in c.chapters if not ch.prologue],
+                                   prologue=ch.prologue, puzzles=[puzzle_summary(c.puzzles[pid]) for pid in ch.puzzles],
+                                   sequence=[dict(kind=k, id=x, title=(c.lessons[x] if k == "lesson" else c.puzzles[x]).title)
+                                             for k, x in ch.sequence])
+                              for ch in c.chapters],
                     mentors={m.id: dict(name=m.name, role=m.role) for m in c.mentors.values()},
                     lexicon=[dict(term=e.term, real=e.real, key=e.key, preset=e.preset, output=e.output, page=e.page)
                              for e in c.lexicon],
@@ -120,11 +124,43 @@ def make_router(json_body: Callable[[Request], Awaitable[dict]], compute: Callab
         kw = parse_common(body)
         return await run_judge(save, body["puzzle"], kw)
 
+    @r.get("/lesson/{lid}")
+    def get_lesson(lid: str):
+        from irsense.wyrmsight import teaching as T
+        c = campaign()
+        ls = c.lessons.get(lid)
+        if ls is None:
+            raise HTTPException(404, f"unknown lesson {lid!r}")
+        return T.lesson(c, ls)
+
+    @r.get("/spectrum")
+    def get_spectrum(t: list[float] = Query(...), lo: float | None = None, hi: float | None = None):
+        # about 2 ms, so it runs inline rather than in the IRST compute slots (a lesson slider calls it often)
+        from irsense.wyrmsight import teaching as T
+        if (lo is None) != (hi is None):
+            raise api_error("give both lo and hi, or neither")
+        try:
+            return T.spectrum(list(t), (lo, hi) if lo is not None else None)
+        except ValueError as e:
+            raise api_error(str(e)) from None
+
+    @r.post("/check")
+    async def post_check(request: Request):
+        body = await json_body(request)
+        kw = parse_common(body)
+        if campaign().puzzles[body["puzzle"]].graded:
+            raise api_error("this puzzle is graded: use /judge with a save and a prediction")
+        if body.get("prediction") is not None or body.get("candidate"):
+            raise api_error("a guided step takes answers only")
+        return await run_judge(L.new_save(campaign()), body["puzzle"], kw)
+
     @r.post("/lock")
     async def post_lock(request: Request):
         body = await json_body(request)
         save = parse_save(body.get("save"))
         kw = parse_common(body)
+        if not campaign().puzzles[body["puzzle"]].graded:
+            raise api_error("a guided step is not recorded in the ledger")
         rationale = body.get("rationale")
         if not isinstance(rationale, str) or not rationale.strip():
             raise api_error("a one-line rationale is required to lock a decision")

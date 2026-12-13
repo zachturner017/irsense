@@ -32,3 +32,20 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 .ws-ledger ol { padding-left: 18px; margin: 0; }
 .ws-ledger li { margin-bottom: 6px; }
 @media (max-width: 1100px) { .ws-main { grid-template-columns: 1fr; } }
+/* Prologue and lessons (task T2) */
+.ws-story p { font-size: 14px; line-height: 1.55; margin: 0 0 8px; font-style: italic; }
+.ws-nav { display: flex; align-items: center; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+.ws-nav button.primary { margin-top: 0; }
+.ws-spectrum { margin: 12px 0; }
+.ws-spectrum-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+.ws-num { width: 64px; }
+.ws-table { border-collapse: collapse; margin: 8px 0; font-variant-numeric: tabular-nums; }
+.ws-table th, .ws-table td { border: 1px solid var(--border); padding: 3px 8px; text-align: left; }
+.ws-table caption { text-align: left; padding-bottom: 4px; }
+.ws-slices td { text-align: right; }
+.ws-eqcard { margin: 12px 0; border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 6px; padding: 8px 12px; }
+.ws-eqcard h4 { margin: 0 0 4px; font-size: 13px; }
+.ws-symbols { margin: 4px 0; padding-left: 18px; }
+.ws-derivation, .ws-example { margin: 10px 0; }
+.ws-derivation summary, .ws-example summary { cursor: pointer; font-weight: 600; }
+.ws-answer-check { margin-bottom: 8px; }

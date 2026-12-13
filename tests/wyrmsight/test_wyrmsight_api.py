@@ -27,10 +27,12 @@ def body(save_, **kw):
 
 def test_campaign(client):
     c = client.get("/api/wyrmsight/campaign").json()
-    assert c["title"] == "Wyrmsight" and [ch["number"] for ch in c["chapters"]] == [1, 2]
-    p11 = c["chapters"][0]["puzzles"][0]
+    assert c["title"] == "Wyrmsight" and [ch["number"] for ch in c["chapters"]] == [0, 1, 2]
+    assert c["chapters"][0]["prologue"] is True
+    assert [s["kind"] for s in c["chapters"][0]["sequence"]] == ["lesson", "puzzle", "puzzle"]
+    p11 = c["chapters"][1]["puzzles"][0]
     assert p11["id"] == "ch1-p1-heat-seen" and p11["gradeable"] is True
-    assert c["chapters"][0]["puzzles"][1]["gradeable"] is False         # still placeholders
+    assert c["chapters"][1]["puzzles"][1]["gradeable"] is False         # still placeholders
     assert c["new_save"]["format"] == "wyrmsight-save/1" and c["new_save"]["position"]["puzzle"] == "ch1-p1-heat-seen"
     assert c["mentors"]["alchemist"]["name"]
 
@@ -92,3 +94,58 @@ def test_lock_refusals(client, save):
 def test_existing_endpoints_untouched(client):
     assert client.get("/api/health").json()["status"] == "ok"
     assert client.get("/api/irst/schema").status_code == 200
+
+
+# ----------------------------------------------------------------------------- the Prologue (task T2)
+def test_lesson(client):
+    ls = client.get("/api/wyrmsight/lesson/ch0-l1-everything-glows").json()
+    assert ls["story"].startswith("Dusk at the Aerie")
+    kinds = [s["kind"] for s in ls["sections"]]
+    assert "plot" in kinds and kinds[-1] == "derivation"
+    der = ls["sections"][-1]["equation"]
+    assert der["id"] == "wien-peak" and len(der["derivation"]) == 4 and "2897.8" in der["symbols"][2]["meaning"]
+    assert client.get("/api/wyrmsight/lesson/nope").status_code == 404
+
+
+def test_spectrum(client):
+    from irsense.wyrmsight import formulas as F
+    r = client.get("/api/wyrmsight/spectrum", params=[("t", 305), ("t", 1500), ("lo", 8), ("hi", 12)]).json()
+    assert [c["temperature_k"] for c in r["curves"]] == [305, 1500]
+    assert r["curves"][0]["peak_um"] == pytest.approx(F.peak_wavelength_um(305.0))
+    assert r["curves"][0]["band_share"] == pytest.approx(F.band_emission_fraction(8, 12, 305.0))
+    assert len(r["lam_um"]) == len(r["curves"][1]["radiance"])
+    for bad in ([("t", 305), ("lo", 8)], [("t", 10)], [("t", 305), ("lo", 12), ("hi", 8)], [("t", 300)] * 7):
+        assert client.get("/api/wyrmsight/spectrum", params=bad).status_code == 422, bad
+
+
+def test_check_guided_step_shows_working_even_when_wrong(client):
+    from irsense.wyrmsight import formulas as F
+    v = client.post("/api/wyrmsight/check", json=dict(puzzle="ch0-p2-peak", answers={"peak-drake": 9.5, "peak-forge": 3.0,
+                                                                                     "peak-stone": 11.6})).json()
+    assert v["graded"] is False and v["passed"] is False and v["entry"] is None and v["stars"] == {"margin": 0, "insight": 0}
+    by = {a["id"]: a for a in v["answers"]}
+    assert by["peak-drake"]["passed"] and not by["peak-forge"]["passed"] and by["peak-forge"]["off"] == "high"
+    assert by["peak-forge"]["reference"] == pytest.approx(F.peak_wavelength_um(1500.0))
+    assert by["peak-forge"]["working"]["steps"]                     # a wrong answer shows the working (principle 7)
+
+
+def test_check_slices_step(client):
+    from irsense.wyrmsight import formulas as F
+    ref = F.band_emission_fraction(8, 12, 250.0)
+    v = client.post("/api/wyrmsight/check", json=dict(puzzle="ch0-p3-slices", answers={"stone-8-12": ref})).json()
+    assert v["passed"] is True
+    assert any("Adding the one-micron slices" in s for s in v["answers"][0]["working"]["steps"])
+
+
+@pytest.mark.parametrize("payload,frag", [
+    (dict(puzzle="ch1-p1-heat-seen", answers=GOOD), "graded"),
+    (dict(puzzle="ch0-p2-peak", answers={}, prediction="x"), "answers only"),
+])
+def test_check_refusals(client, payload, frag):
+    r = client.post("/api/wyrmsight/check", json=payload)
+    assert r.status_code == 422 and frag in r.json()["detail"]
+
+
+def test_guided_steps_cannot_be_locked(client, save):
+    r = client.post("/api/wyrmsight/lock", json=dict(save=save, puzzle="ch0-p2-peak", answers={}, rationale="x"))
+    assert r.status_code == 422 and "not recorded" in r.json()["detail"]

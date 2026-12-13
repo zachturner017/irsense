@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { initial, percentToFraction, reduce, type Event, type LoopState } from "./state.ts";
 import { calc } from "./calc.ts";
+import { parsePrologue } from "./api.ts";
 
 const run = (s: LoopState, ...es: Event[]) => es.reduce(reduce, s);
 let n = 0;
@@ -76,4 +77,12 @@ t("slate calculator", () => {
   for (const bad of ["", "1+", "foo", "2*(3", "1 2", "alert(1)"]) assert.throws(() => calc(bad));
 });
 
+
+t("prologue progress parses defensively", () => {
+  assert.deepEqual(parsePrologue(null, 3), { step: 0, done: false });
+  assert.deepEqual(parsePrologue('{"step":2,"done":true}', 3), { step: 2, done: true });
+  assert.deepEqual(parsePrologue('{"step":9}', 3), { step: 2, done: false });        // clamped to the last step
+  assert.deepEqual(parsePrologue('{"step":-1,"done":"yes"}', 3), { step: 0, done: false });
+  assert.deepEqual(parsePrologue("not json", 3), { step: 0, done: false });
+});
 console.log(`${n} tests passed`);

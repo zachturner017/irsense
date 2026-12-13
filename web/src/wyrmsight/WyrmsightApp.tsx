@@ -1,26 +1,13 @@
 // Wyrmsight view (/?view=wyrmsight). Slice-one MVP: the puzzle loop for puzzles the engine can grade today (1.1);
 // the others show as "being set from engine runs" until their values are frozen.
 import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
-import { clearStoredSave, fetchCampaign, fetchPuzzle, judge, loadStoredSave, lock, storeSave } from "./api";
+import { clearStoredSave, fetchCampaign, fetchPuzzle, judge, loadPrologue, loadStoredSave, lock, storeSave } from "./api";
 import type { Campaign, Judging, Puzzle, SaveGame, Verdict } from "./api";
 import { initial, percentToFraction, reduce } from "./state";
 import { calc } from "./calc";
+import { Tex } from "./Tex";
+import { Prologue } from "./Prologue";
 import "./wyrmsight.css";
-
-let texModule: Promise<typeof import("../tex")> | null = null;
-
-function Tex({ tex }: { tex: string }) {
-  const [html, setHtml] = useState<string | null>(null);
-  useEffect(() => {
-    texModule ??= import("../tex");
-    let live = true;
-    void texModule.then((m) => live && setHtml(m.renderTex(tex)));
-    return () => {
-      live = false;
-    };
-  }, [tex]);
-  return html ? <div className="ws-tex" dangerouslySetInnerHTML={{ __html: html }} /> : <code>{tex}</code>;
-}
 
 const pct = (x: number) => `${(x * 100).toPrecision(3)} %`;
 
@@ -32,12 +19,15 @@ export function WyrmsightApp() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [rationale, setRationale] = useState("");
   const [loop, dispatch] = useReducer(reduce, initial(""));
+  const [inPrologue, setInPrologue] = useState(false);
 
   useEffect(() => {
     document.title = "Wyrmsight · irsense";
     fetchCampaign()
       .then((c) => {
         setCampaign(c);
+        const pro = c.chapters.find((ch) => ch.prologue);
+        setInPrologue(pro !== undefined && !loadPrologue(pro.sequence.length).done);
         const stored = loadStoredSave();
         setSave(stored && stored.campaign?.id === c.id ? stored : c.new_save);
       })
@@ -117,7 +107,9 @@ export function WyrmsightApp() {
   if (loadError) return <div className="ws"><p className="banner error" role="alert">Could not load the game: {loadError}</p></div>;
   if (!campaign || !save) return <div className="ws"><p role="status">Loading the guild's ledger…</p></div>;
 
-  const chapter = campaign.chapters.find((c) => c.puzzles.some((p) => p.id === position)) ?? campaign.chapters[0];
+  const chapter = campaign.chapters.find((c) => c.puzzles.some((p) => p.id === position))
+    ?? campaign.chapters[campaign.chapters.length - 1];
+  const prologue = campaign.chapters.find((c) => c.prologue);
   const mentor = puzzle ? campaign.mentors[puzzle.mentor] : null;
 
   return (
@@ -125,9 +117,11 @@ export function WyrmsightApp() {
       <header className="ws-top">
         <h1>Wyrmsight</h1>
         <span className="ws-pos" data-testid="ws-position">
-          Chapter {chapter.number}: {chapter.title}{summary ? ` · ${summary.title}` : ""}
+          {inPrologue && prologue ? `Prologue: ${prologue.title}`
+            : `Chapter ${chapter.number}: ${chapter.title}${summary ? ` · ${summary.title}` : ""}`}
         </span>
         <span className="ws-grow" />
+        {prologue && !inPrologue ? <button type="button" onClick={() => setInPrologue(true)} data-testid="ws-open-prologue">Prologue</button> : null}
         <button type="button" onClick={download}>Download save</button>
         <button type="button" onClick={restart} data-testid="ws-restart">Start over</button>
         <nav className="segmented" aria-label="Pages">
@@ -137,7 +131,9 @@ export function WyrmsightApp() {
       </header>
 
       <main className="ws-main">
-        {!puzzle ? (
+        {inPrologue ? (
+          <Prologue campaign={campaign} onDone={() => setInPrologue(false)} />
+        ) : !puzzle ? (
           <NotYet campaign={campaign} save={save} position={position} />
         ) : (
           <article className="ws-card" aria-labelledby="ws-title">

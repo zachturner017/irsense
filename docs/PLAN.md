@@ -253,6 +253,12 @@ W29. **Lessons for every new idea in Chapters 1–2 (principle 6).** The docs in
 W30. **Prologue answer tolerances are game rules.** Steps 0.2 and 0.3 accept answers within 5 % of the engine's value.
     That is not an engine number: it lets a player use b rounded to 2898 µm·K, or round a slice sum, and still match.
     The steps are ungraded, so the tolerance decides only whether the working is shown as confirmation or correction.
+W31. **Prologue progress is kept beside the save, not in it.** The save format is unchanged (still version 1): the
+    Prologue makes no ledger decisions, so its step and "done" flag live in browser storage (`wyrmsight.prologue.v1`).
+    A downloaded save therefore does not carry Prologue progress; a player loading a save on a new browser sees the
+    Prologue again and can skip it. The lesson's explorable spectrum hides the exact peaks and band shares of the three
+    story bodies, and its temperature slider moves in 30 K steps that skip 250, 305 and 1500 K, so the plot cannot be
+    used to read off the answers to 0.2, 0.3 or 1.1; a body the player adds shows every number.
 
 ## Task list
 
@@ -801,7 +807,7 @@ recorded under Phase 4, with the AER notice and acknowledgement in `THIRD_PARTY.
 
 Chapters 1–2 of Wyrmsight (six puzzles, two Provings, one change request), built in the order of the technical doc's
 "Slice-one work breakdown", with teaching tasks T1–T3 added before task 5 (Zach's teaching principles, 2026-12-13).
-Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W30 above. A fresh-reader check joins task 10's playtest.
+Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W31 above. A fresh-reader check joins task 10's playtest.
 
 - [x] 1. Data model and loader (`model.py`, `loader.py`), `irsense wyrmsight check`; Ch 1–2 YAML with placeholders
 - [x] 2. Ledger (`ledger.py`): replay, reopen, save format, share-link encoding
@@ -809,7 +815,7 @@ Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W30 above
 - [~] 4. Judge (`judge.py`): metrics, validity gate, stars (core done for the MVP; `crossover_hours`, economy rules pending)
 - [x] T1. Teaching schema and content tests: story opening, `teaches`, `needs`, `support`, equations library,
   four-tier hint ladder, `lesson` type, teach-before-test order check; Prologue and lesson data (W25, W26, W29)
-- [ ] T2. Prologue playable: engine spectrum endpoint, lesson view with explorable spectrum, steps 0.1–0.3 (W26, W27)
+- [x] T2. Prologue playable: engine spectrum endpoint, lesson view with explorable spectrum, steps 0.1–0.3 (W26, W27)
 - [ ] T3. Puzzle 1.1 reworked: slice table and plot in the prompt, new hint ladder, working shown on a wrong answer (W28)
 - [ ] 5. `solve` and `freeze` CLI; six puzzles and two Provings with engine-set values
 - [ ] 6. Change-request engine (`requests.py`) and the redeploy request
@@ -971,3 +977,43 @@ frontend file changed.
 Not done here: the Prologue view and the spectrum endpoint (T2); rendering the ladder, equation cards, slice table and
 working on a wrong answer in the 1.1 view (T3); judging ungraded steps without a prediction (T2). Lesson text other
 than the Prologue's is a draft for task 10's story pass.
+
+### Task T2 results: playable Prologue (2026-12-13)
+
+What was built:
+- **API** (`wyrmsight_api.py`, `teaching.py`).
+  - `GET /api/wyrmsight/lesson/{id}` returns a lesson's story and sections, with equation cards and derivations
+    filled in from the engine.
+  - `GET /api/wyrmsight/spectrum?t=…[&lo=&hi=]` returns blackbody curves from the engine's Planck function, with each
+    curve's peak and its share in the band. It allows 1–6 temperatures in 50–6000 K and a band inside 0.5–40 µm, and
+    takes about 2 ms, so it runs inline rather than in the IRST compute slots.
+  - `POST /api/wyrmsight/check` checks a guided step: answers only, no save and no prediction.
+  - `/campaign` now includes the Prologue chapter and every chapter's `sequence` of lessons and puzzles.
+  - `/lock` refuses guided steps.
+- **Judge.** An ungraded step takes no prediction, gives no stars and no ledger entry, and always returns the engine's
+  number and working, including for a wrong answer (principle 7). For a band with whole-micron edges, the working now
+  includes the slice sum ("Adding the one-micron slices from the table: … = 20.65 %").
+- **View** (`Prologue.tsx`, `SpectrumPlot.tsx`, `Tex.tsx`; `WyrmsightApp.tsx` routes to it).
+  - A new player opens on the Prologue.
+  - 0.1: story, the explorable spectrum (log axes, a body you can add at 200–2000 K, a band you can shade, a table
+    under the plot), and the "work it through" derivation revealed one step at a time, ending in the reference card.
+  - 0.2: story, brief, the spectrum to read from, the reference card, the derivation and the worked example (as the
+    puzzle's `support` lists), a slate in µm with a calculator, the four-tier hint ladder, and Check. A wrong answer
+    opens "How to get there" with the engine's working.
+  - 0.3: the 250 K slice table and the slate in percent. After Check, the plot shades 8–12 µm with its share, so the
+    player can compare their sum with the plotted answer.
+  - Back, Next, "Skip the Prologue" and "Begin Chapter 1". Progress survives a reload (W31). A Prologue button in the
+    top bar reopens it.
+
+Checks run:
+- 7 new API tests (lesson, spectrum, check of each step including a wrong answer, refusals, no lock).
+- 1 new node test for parsing Prologue progress.
+- A new Playwright play-through of the whole Prologue: it explores the plot, makes a wrong forge peak, sees the
+  working, corrects it, adds the slices, compares with the plot, reloads, begins Chapter 1, and confirms the ledger
+  is untouched. Axe checks run on the lesson and on step 0.2 in light and dark themes.
+- The 1.1 tests now start with the Prologue marked done.
+- Full pytest: 696 passed, 5 skipped. Full Playwright: 38/38, including the existing views and their latency tests.
+  Node tests: 9 passed. web/dist rebuilt.
+
+Screenshots: `/mnt/project-files/wyrmsight/prologue-0-1-lesson.png`, `prologue-0-2-wrong-answer.png`,
+`prologue-0-3-slices.png`.

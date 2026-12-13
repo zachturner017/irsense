@@ -26,11 +26,28 @@ test.afterEach(() => {
   expect(errors, "page errors").toEqual([]);
 });
 
+/** A new player who has finished the Prologue, at puzzle 1.1. */
 async function fresh(page: Page) {
+  await page.goto("/?view=wyrmsight");
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem("wyrmsight.prologue.v1", JSON.stringify({ step: 2, done: true }));
+  });
+  await page.reload();
+  await expect(page.getByTestId("ws-brief")).toContainText("305 K");
+}
+
+/** A brand-new player: the game opens on the Prologue. */
+async function newcomer(page: Page) {
   await page.goto("/?view=wyrmsight");
   await page.evaluate(() => localStorage.clear());
   await page.reload();
-  await expect(page.getByTestId("ws-brief")).toContainText("305 K");
+  await expect(page.getByTestId("ws-prologue")).toBeVisible();
+}
+
+async function axe(page: Page) {
+  const res = await new AxeBuilder({ page }).withTags(AXE).analyze();
+  expect(res.violations.map((v) => `${v.id}: ${v.nodes[0]?.target?.join(" ")}`)).toEqual([]);
 }
 
 const AXE = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
@@ -83,7 +100,74 @@ test("puzzle 1.1: predict, miss, revise, pass, lock, resume after reload", async
   await expect(page.getByTestId("ws-brief")).toContainText("305 K");
 });
 
+test("Prologue: lesson, peaks with a wrong answer that teaches, slices, then Chapter 1", async ({ page }) => {
+  await newcomer(page);
+  await expect(page.getByTestId("ws-position")).toContainText("Prologue: The Aerie Calls");
+  // 0.1: the story comes first, then the explorable spectrum
+  await expect(page.getByTestId("ws-story")).toContainText("Dusk at the Aerie");
+  await expect(page.getByTestId("ws-spectrum-table-lesson-2")).toContainText("305 K copper drake");
+  await page.getByTestId("ws-spec-extra-on").check();
+  await expect(page.getByTestId("ws-spectrum-table-lesson-2")).toContainText("620 K your body");
+  await page.getByTestId("ws-spec-band-on").check();
+  await expect(page.getByTestId("ws-spectrum-table-lesson-2")).toContainText("Share in 8–12 µm");
+  await expect(page.getByTestId("ws-spectrum-table-lesson-2")).toContainText("work it out");   // story bodies stay hidden
+  await page.getByTestId("ws-derivation").locator("summary").click();
+  for (let i = 0; i < 4; i++) await page.getByTestId("ws-derive-next").click();
+  await expect(page.getByTestId("ws-card-wien-peak")).toContainText("2897.8 µm·K");
+  await axe(page);
+
+  // 0.2: a wrong forge peak shows how to get there
+  await page.getByTestId("ws-next").click();
+  await expect(page.getByTestId("ws-brief")).toContainText("peak equation");
+  await expect(page.getByTestId("ws-card-wien-peak")).toBeVisible();
+  await page.getByTestId("ws-answer-peak-drake").fill("9.5");
+  await page.getByTestId("ws-answer-peak-forge").fill("3");
+  await page.getByTestId("ws-answer-peak-stone").fill("11.6");
+  await page.getByTestId("ws-check").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("Here is the working");
+  await expect(page.getByTestId("ws-ref-peak-forge")).toHaveText("1.93 µm");
+  await expect(page.getByTestId("ws-debrief")).toContainText("too high");
+  await expect(page.getByTestId("ws-debrief").getByText("How to get there")).toBeVisible();
+  await page.getByTestId("ws-answer-peak-forge").fill("1.93");
+  await page.getByTestId("ws-check").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("Well worked");
+  await axe(page);
+
+  // 0.3: add the slices, compare with the plotted answer
+  await page.getByTestId("ws-next").click();
+  await expect(page.getByTestId("ws-slice-table")).toContainText("8–9 µm");
+  await page.getByTestId("ws-hint").click();
+  await expect(page.locator(".ws-hint")).toContainText("four slices");
+  await page.getByTestId("ws-answer-stone-8-12").fill("20.6");
+  await page.getByTestId("ws-check").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("Well worked");
+  await expect(page.getByTestId("ws-ref-stone-8-12")).toHaveText("20.65 %");
+  await expect(page.getByTestId("ws-spectrum-table-compare")).toContainText("20.65 %");
+
+  // progress survives a reload; finishing opens puzzle 1.1, and the ledger is untouched
+  await page.reload();
+  await expect(page.getByTestId("ws-slice-table")).toBeVisible();
+  await page.getByTestId("ws-begin").click();
+  await expect(page.getByTestId("ws-brief")).toContainText("305 K");
+  await expect(page.getByTestId("ws-ledger")).toContainText("No decisions locked yet");
+  await page.reload();
+  await expect(page.getByTestId("ws-brief")).toContainText("305 K");
+  await page.getByTestId("ws-open-prologue").click();
+  await expect(page.getByTestId("ws-prologue")).toBeVisible();
+});
+
 for (const scheme of ["light", "dark"] as const) {
+  test(`axe: Prologue lesson and step, ${scheme} theme`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await newcomer(page);
+    await expect(page.getByTestId("ws-spectrum-table-lesson-2")).toBeVisible();
+    await axe(page);
+    await page.getByTestId("ws-next").click();
+    await page.getByTestId("ws-hint").click();
+    await expect(page.getByTestId("ws-card-wien-peak")).toBeVisible();
+    await axe(page);
+  });
+
   test(`axe: Wyrmsight brief and slate, ${scheme} theme`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme });
     await fresh(page);
