@@ -4,7 +4,7 @@ export type SaveGame = {
   campaign: { id: string; version: string; content_hash: string };
   engine: Record<string, unknown>;
   player: { lens?: string };
-  position: { chapter?: number; puzzle?: string | null; state?: string };
+  position: { chapter?: number; puzzle?: string | null; state?: string; draft?: import("./state").Draft };
   pending_requests: PendingRequest[];
   ledger: LedgerEntry[];
 };
@@ -21,6 +21,24 @@ export interface LedgerEntry {
   hints_used: number;
   supersedes?: number | null;
   reopened_by?: string | null;
+  answers?: Record<string, unknown> | null;
+}
+
+export interface Regrade {
+  regraded: { seq: number; puzzle: string; before: { passed?: boolean; stars?: Record<string, number> };
+    after: { passed: boolean; stars: Record<string, number> }; changed: boolean }[];
+  skipped: { seq: number; puzzle: string; reason: string }[];
+  flagged: boolean;
+  now_failing: string[];
+  requests: ChangeRequest[];
+}
+
+export interface ReplayOut {
+  save: SaveGame;
+  engine: { changed: boolean; differences: string[] };
+  content: { changed: boolean };
+  regrade: Regrade | null;
+  progress: { locked: string[]; total: number; next: string | null };
 }
 
 export interface PuzzleSummary {
@@ -264,6 +282,8 @@ export const judge = (save: SaveGame, j: Judging) => call<Verdict>("api/wyrmsigh
 export const lock = (save: SaveGame, j: Judging, rationale: string, reopened_by: string | null = null) =>
   call<{ save: SaveGame; verdict: Verdict; requests: ChangeRequest[] }>("api/wyrmsight/lock",
     { save, ...j, rationale, ...(reopened_by ? { reopened_by } : {}) });
+export const replay = (save: unknown, force_regrade = false) =>
+  call<ReplayOut>("api/wyrmsight/replay", { save, force_regrade });
 export const preview = (save: SaveGame, puzzle: string, candidate: Record<string, unknown>) =>
   call<Preview>("api/wyrmsight/preview", { save, puzzle, candidate });
 export const stepAttribution = (save: SaveGame, puzzle: string, candidate: Record<string, unknown>) =>

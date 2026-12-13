@@ -1,6 +1,6 @@
 // Run: node --experimental-strip-types src/wyrmsight/state.test.ts   (no test framework needed)
 import assert from "node:assert/strict";
-import { initial, parseNumber, percentToFraction, reduce, type Event, type LoopState } from "./state.ts";
+import { initial, parseNumber, percentToFraction, reduce, toDraft, type Event, type LoopState } from "./state.ts";
 import { calc } from "./calc.ts";
 import { parsePrologue } from "./api.ts";
 
@@ -120,5 +120,20 @@ t("plain numbers parse defensively", () => {
   assert.equal(parseNumber(" 17,25 "), 17.25);
   assert.equal(parseNumber("6h"), null);
   assert.equal(parseNumber(""), null);
+});
+t("a reload resumes the puzzle in progress", () => {
+  const mid = run(initial("p", { band: "MWIR" }), { type: "toPredict" }, { type: "predict", value: "x" }, { type: "commitPrediction" },
+    { type: "answer", id: "a", text: "1.5" }, { type: "hint", max: 4 }, { type: "set", id: "band", value: "LWIR" },
+    { type: "testfire" });
+  const back = run(initial("p", { band: "MWIR" }), { type: "resume", draft: JSON.parse(JSON.stringify(toDraft(mid))) });
+  assert.equal(back.phase, "design");                    // a test-fire in flight is not resumed: fire again
+  assert.equal(back.prediction, "x");
+  assert.deepEqual(back.answers, { a: "1.5" });
+  assert.equal(back.candidate.band, "LWIR");
+  assert.equal(back.hintsShown, 1);
+  // an uncommitted prediction resumes at predict; another puzzle's draft is ignored
+  const pre = run(initial("p"), { type: "toPredict" }, { type: "predict", value: "x" });
+  assert.equal(run(initial("p"), { type: "resume", draft: toDraft(pre) }).phase, "predict");
+  assert.equal(run(initial("q"), { type: "resume", draft: toDraft(mid) }).phase, "brief");
 });
 console.log(`${n} tests passed`);

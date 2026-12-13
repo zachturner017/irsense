@@ -313,3 +313,46 @@ test("Chapter 1: band choice, roosting hours, First Proving, redeploy report, ch
   await expect(page.getByTestId("ws-position")).toContainText("The Thirsty Sky");
   await expect(page.getByTestId("ws-ledger")).toContainText("The First Proving");
 });
+
+test("saving: a reload resumes mid-puzzle, a save file loads, and an engine change regrades", async ({ page }) => {
+  await fresh(page);
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByLabel("Far Glow 8–12 µm").check();
+  await page.getByTestId("ws-commit").click();
+  await page.getByTestId("ws-answer-mwir-share").fill("1.5");
+  await page.getByTestId("ws-hint").click();
+  await page.reload();                                                        // resumes with the slate as it was
+  await expect(page.getByTestId("ws-answer-mwir-share")).toHaveValue("1.5");
+  await expect(page.getByLabel("Far Glow 8–12 µm")).toBeChecked();
+  await expect(page.getByTestId("ws-hint-nudge")).toBeVisible();
+  await page.getByTestId("ws-answer-lwir-share").fill("27");
+  await page.getByTestId("ws-fire").click();
+  await page.getByTestId("ws-rationale").fill("A warm drake glows mostly in the Far Glow.");
+  await page.getByTestId("ws-lock").click();
+  await expect(page.getByTestId("ws-position")).toContainText("Brightest Is Not Best");
+
+  // the save file: download, start over, load it back
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByTestId("ws-download").click()]);
+  const text = await (await dl.createReadStream())!.toArray().then((c) => Buffer.concat(c).toString());
+  const saved = JSON.parse(text);
+  expect(saved.ledger[0].answers).toEqual({ "mwir-share": 0.015, "lwir-share": 0.27 });
+  await page.getByTestId("ws-restart").click();
+  await expect(page.getByTestId("ws-ledger")).toContainText("No decisions locked yet");
+  await page.getByTestId("ws-upload").setInputFiles({ name: "game.wyrmsight.json", mimeType: "application/json", buffer: Buffer.from(text) });
+  await expect(page.getByTestId("ws-save-note")).toContainText("Loaded game.wyrmsight.json");
+  await expect(page.getByTestId("ws-ledger")).toContainText("Can Heat Be Seen?");
+  await page.getByTestId("ws-upload").setInputFiles({ name: "junk.json", mimeType: "application/json", buffer: Buffer.from("{nope") });
+  await expect(page.getByTestId("ws-save-note")).toContainText("not a save file");
+
+  // an older engine in the save: every decision is judged again on load
+  saved.engine.model_version = "0.0.1";
+  await page.evaluate((s) => localStorage.setItem("wyrmsight.save.v1", JSON.stringify(s)), saved);
+  await page.reload();
+  await expect(page.getByTestId("ws-regrade")).toContainText("1 regraded, 0 changed");
+  await expect(page.getByTestId("ws-regrade-same")).toBeVisible();
+  await axe(page);
+  await page.getByTestId("ws-regrade-continue").click();
+  await expect(page.getByTestId("ws-position")).toContainText("Brightest Is Not Best");
+  await page.reload();                                                        // the regraded save carries this engine
+  await expect(page.getByTestId("ws-regrade")).toHaveCount(0);
+});

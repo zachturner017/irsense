@@ -29,6 +29,7 @@ export interface VerdictLite {
 export type Event =
   | { type: "start"; puzzle: string; candidate?: Record<string, unknown> }
   | { type: "set"; id: string; value: unknown }
+  | { type: "resume"; draft: Draft }
   | { type: "toPredict" }
   | { type: "predict"; value: unknown }
   | { type: "commitPrediction" }
@@ -51,6 +52,17 @@ export function reduce(s: LoopState, e: Event): LoopState {
   switch (e.type) {
     case "start":
       return initial(e.puzzle, e.candidate);
+    case "resume": {
+      // a reload resumes the puzzle where it was left; a test-fire in flight or a debrief returns to the design (the
+      // verdict is not saved: test-fire again), and nothing resumes past a committed prediction without one
+      const d = e.draft;
+      if (d.puzzle !== s.puzzle) return s;
+      const committed = d.prediction !== null && d.prediction !== undefined;
+      const phase: Phase = d.phase === "brief" ? "brief" : d.phase === "predict" || !committed ? "predict" : "design";
+      return { ...s, phase, prediction: committed ? d.prediction : null, answers: { ...(d.answers ?? {}) },
+        candidate: { ...s.candidate, ...(d.candidate ?? {}) }, hintsShown: Math.max(0, d.hintsShown ?? 0),
+        workingShown: d.workingShown === true };
+    }
     case "set":
       return s.phase === "design" ? { ...s, candidate: { ...s.candidate, [e.id]: e.value } } : s;
     case "toPredict":
@@ -96,4 +108,20 @@ export function parseNumber(text: string): number | null {
   if (!/^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(t)) return null;
   const v = Number(t);
   return Number.isFinite(v) ? v : null;
+}
+
+/** What a reload needs to resume the puzzle in progress (kept in the save's position, not in the ledger). */
+export interface Draft {
+  puzzle: string;
+  phase: Phase;
+  prediction: unknown;
+  answers: Record<string, string>;
+  candidate: Record<string, unknown>;
+  hintsShown: number;
+  workingShown: boolean;
+}
+
+export function toDraft(s: LoopState): Draft {
+  return { puzzle: s.puzzle, phase: s.phase, prediction: s.prediction, answers: s.answers, candidate: s.candidate,
+    hintsShown: s.hintsShown, workingShown: s.workingShown };
 }

@@ -126,7 +126,7 @@ class Ledger:
     # --- writing (each returns a new Ledger)
     def lock(self, puzzle: M.Puzzle, design: dict, *, rationale: str = "", prediction: dict | None = None,
              result: dict | None = None, hints_used: int = 0, reopened_by: str | None = None,
-             campaign: M.Campaign | None = None) -> "Ledger":
+             campaign: M.Campaign | None = None, answers: dict | None = None) -> "Ledger":
         """Append the decision of ``puzzle``. If the puzzle already has an active entry, a reopen is required:
         pass ``reopened_by`` (the change request) and the new entry supersedes the old one."""
         old = self.active_entry(puzzle.id)
@@ -143,7 +143,8 @@ class Ledger:
         diff = entry_diff(puzzle, design)
         entry = M.LedgerEntry(seq=len(self.entries), puzzle=puzzle.id, page=puzzle.page, design=copy.deepcopy(design),
                               diff=diff, rationale=rationale, prediction=prediction, result=result, hints_used=hints_used,
-                              supersedes=old.seq if old is not None else None, reopened_by=reopened_by)
+                              supersedes=old.seq if old is not None else None, reopened_by=reopened_by,
+                              answers=copy.deepcopy(answers) if answers else None)
         new = Ledger(self.entries + (entry,))
         cfg = new.config(puzzle.page)          # raises if the merged design is not a valid config
         return Ledger(new.entries[:-1] + (replace(entry, provenance=entry_provenance(cfg)),))
@@ -254,6 +255,8 @@ def save_from_dict(d: dict, campaign: M.Campaign | None = None) -> M.SaveGame:
             raise LedgerError(f"ledger entry {i} is malformed")
         entries.append(M.LedgerEntry(**e))
     pos = d.get("position") or {}
+    if not isinstance(pos, dict) or ("draft" in pos and not isinstance(pos["draft"], dict)):
+        raise LedgerError("position is malformed")
     if pos.get("state") is not None and pos["state"] not in M.SAVE_STATES:
         raise LedgerError(f"unknown position state {pos['state']!r}")
     if campaign is not None and pos.get("puzzle") is not None and pos["puzzle"] not in campaign.puzzles:

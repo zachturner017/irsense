@@ -2,15 +2,15 @@
 // controls with the engine's preview) and the slate, test-fire, debrief, lock with a reason; then any change request the
 // lock fired, the chapter's end, and the next puzzle. A reopened decision starts with its old design filled in.
 import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
-import { clearStoredSave, fetchCampaign, fetchPuzzle, judge, loadPrologue, loadStoredSave, lock, storeSave } from "./api";
-import type { Campaign, ChangeRequest, Judging, PendingRequest, Puzzle, SaveGame, Verdict } from "./api";
-import { initial, parseNumber, percentToFraction, reduce } from "./state";
+import { clearStoredSave, fetchCampaign, fetchPuzzle, judge, loadPrologue, loadStoredSave, lock, replay, storeSave } from "./api";
+import type { Campaign, ChangeRequest, Judging, PendingRequest, Puzzle, Regrade, SaveGame, Verdict } from "./api";
+import { initial, parseNumber, percentToFraction, reduce, toDraft } from "./state";
 import { calc } from "./calc";
 import { Prologue } from "./Prologue";
 import { HintLadder, MethodView, EquationCardView, Paragraphs } from "./Teaching";
 import { SpectrumPlot } from "./SpectrumPlot";
 import { DesignControls, PreviewView, usePreview } from "./Design";
-import { ChapterEnd, Debrief, RequestPanel, StepWhy } from "./Outcome";
+import { ChapterEnd, Debrief, RegradePanel, RequestPanel, StepWhy } from "./Outcome";
 import { choiceLabel, type Lens } from "./lens";
 import "./wyrmsight.css";
 
@@ -49,6 +49,26 @@ export function WyrmsightApp() {
   const [inPrologue, setInPrologue] = useState(false);
   const [requests, setRequests] = useState<ChangeRequest[] | null>(null);
   const [chapterEnd, setChapterEnd] = useState<number | null>(null);
+  const [regrade, setRegrade] = useState<Regrade | null>(null);
+  const [saveNote, setSaveNote] = useState<string | null>(null);
+
+  /** Replay a save on the server (it validates it, and regrades when the engine changed), then adopt it. */
+  const adopt = async (raw: unknown, c: Campaign, from: string): Promise<boolean> => {
+    try {
+      const out = await replay(raw);
+      const s = { ...out.save, pending_requests: out.save.pending_requests ?? [] };
+      storeSave(s);
+      setRequests(null);
+      setChapterEnd(null);
+      setRegrade(out.regrade);
+      setSave(s);
+      return true;
+    } catch (e) {
+      setSaveNote(`${from} could not be read: ${(e as Error).message}`);
+      if (!save) setSave(c.new_save);
+      return false;
+    }
+  };
 
   useEffect(() => {
     document.title = "Wyrmsight · irsense";
@@ -58,8 +78,8 @@ export function WyrmsightApp() {
         const pro = c.chapters.find((ch) => ch.prologue);
         setInPrologue(pro !== undefined && !loadPrologue(pro.sequence.length).done);
         const stored = loadStoredSave();
-        const s = stored && stored.campaign?.id === c.id ? stored : c.new_save;
-        setSave({ ...s, pending_requests: s.pending_requests ?? [] });
+        if (stored && stored.campaign?.id === c.id) void adopt(stored, c, "The save in this browser");
+        else setSave(c.new_save);
       })
       .catch((e: Error) => setLoadError(e.message));
   }, []);
@@ -81,11 +101,21 @@ export function WyrmsightApp() {
       setVerdict(null);
       setRationale("");
       dispatch({ type: "start", puzzle: p.id, candidate: startDesign(p, save) });
+      const d = loadStoredSave()?.position.draft;                 // resume a puzzle left mid-way
+      if (d && d.puzzle === p.id) dispatch({ type: "resume", draft: d });
     }).catch((e: Error) => setLoadError(e.message));
     return () => { live = false; };
     // the save changes on every lock; the puzzle reloads only when the position does
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [position, summary?.gradeable, summary?.graded]);
+
+  // autosave the puzzle in progress (prediction, design, slate, hints) beside the ledger, so a reload resumes it
+  useEffect(() => {
+    if (!save || !puzzle || loop.puzzle !== puzzle.id || loop.phase === "done" || loop.phase === "locking") return;
+    const stored = loadStoredSave() ?? save;
+    if (stored.position.puzzle !== puzzle.id || stored.ledger.length !== save.ledger.length) return;
+    storeSave({ ...stored, position: { ...stored.position, draft: toDraft(loop) } });
+  }, [loop, puzzle, save]);
 
   const designReady = !!puzzle && puzzle.unlocked.every((u) => loop.candidate[u.id] !== undefined);
   const designing = ["design", "testfire", "debrief", "locking", "done"].includes(loop.phase);
@@ -166,13 +196,28 @@ export function WyrmsightApp() {
     clearStoredSave();
     setRequests(null);
     setChapterEnd(null);
+    setRegrade(null);
+    setSaveNote(null);
     setSave(campaign.new_save);
+  };
+
+  const upload = async (f: File | undefined) => {
+    if (!f || !campaign) return;
+    setSaveNote(null);
+    let raw: unknown;
+    try {
+      raw = JSON.parse(await f.text());
+    } catch {
+      setSaveNote(`${f.name} is not a save file (not JSON).`);
+      return;
+    }
+    if (await adopt(raw, campaign, f.name)) setSaveNote(`Loaded ${f.name}.`);
   };
 
   const download = () => {
     if (!save) return;
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(save, null, 1)], { type: "application/json" }));
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(loadStoredSave() ?? save, null, 1)], { type: "application/json" }));
     a.download = "game.wyrmsight.json";
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -202,7 +247,12 @@ export function WyrmsightApp() {
           <button type="button" aria-pressed={lens === "real"} onClick={() => setLens("real")} data-testid="ws-lens-real">Real terms</button>
         </div>
         {prologue && !inPrologue ? <button type="button" onClick={() => setInPrologue(true)} data-testid="ws-open-prologue">Prologue</button> : null}
-        <button type="button" onClick={download}>Download save</button>
+        <button type="button" onClick={download} data-testid="ws-download">Download save</button>
+        <label className="ws-upload">
+          <input type="file" accept=".json,application/json" onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ""; }}
+            data-testid="ws-upload" />
+          <span>Load save</span>
+        </label>
         <button type="button" onClick={restart} data-testid="ws-restart">Start over</button>
         <nav className="segmented" aria-label="Pages">
           <a href="?" className="seg-link">Imager</a>
@@ -210,9 +260,15 @@ export function WyrmsightApp() {
         </nav>
       </header>
 
+      {saveNote ? <p className="banner ws-save-note" role="status" data-testid="ws-save-note">{saveNote}</p> : null}
       <main className="ws-main">
         {inPrologue ? (
           <Prologue campaign={campaign} onDone={() => setInPrologue(false)} />
+        ) : regrade ? (
+          <RegradePanel regrade={regrade} campaign={campaign} onDismiss={() => {
+            setRegrade(null);
+            if (regrade.requests.length) setRequests(regrade.requests);
+          }} />
         ) : requests ? (
           <RequestPanel requests={requests} campaign={campaign} lens={lens} onDismiss={() => setRequests(null)} />
         ) : chapterEnd !== null ? (

@@ -1,7 +1,7 @@
 // After the test-fire: the debrief (requirements, slate answers, prediction, misconceptions, working, why the reach
 // changes between steps), the change requests a lock fires, and the chapter's end.
 import { useEffect, useState } from "react";
-import { stepAttribution, type Attribution, type Campaign, type ChangeRequest, type Puzzle, type SaveGame, type StepAttribution, type Verdict } from "./api";
+import { stepAttribution, type Attribution, type Campaign, type ChangeRequest, type Puzzle, type Regrade, type SaveGame, type StepAttribution, type Verdict } from "./api";
 import { choiceLabel, clock, reachText, stageLabel, type Lens } from "./lens";
 import { Tex } from "./Tex";
 
@@ -186,6 +186,35 @@ export function ChapterEnd({ campaign, save, chapter, onContinue }: { campaign: 
         <button type="button" className="primary" onClick={onContinue} data-testid="ws-chapter-continue">
           {next ? `On to Chapter ${next.number}: ${next.title}` : "Back to the ledger"}
         </button>
+      </div>
+    </article>
+  );
+}
+
+/** The regrade report after the engine changed: what moved, what could not be re-judged, and any Proving now lost. */
+export function RegradePanel({ regrade, campaign, onDismiss }: { regrade: Regrade; campaign: Campaign; onDismiss: () => void }) {
+  const changed = regrade.regraded.filter((r) => r.changed);
+  const stars = (x?: Record<string, number>) => "★".repeat(x?.insight ?? 0) || "none";
+  return (
+    <article className="ws-card" aria-labelledby="ws-regrade-h" data-testid="ws-regrade">
+      <h2 id="ws-regrade-h">The guild's measurements have changed</h2>
+      <p>This version of the instrument-maker's tables differs from the one your save was graded with, so every decision
+        was judged again: {regrade.regraded.length} regraded, {changed.length} changed.</p>
+      {changed.length ? (
+        <table className="ws-table">
+          <caption>Decisions whose grade changed</caption>
+          <thead><tr><th scope="col">Decision</th><th scope="col">Before</th><th scope="col">Now</th></tr></thead>
+          <tbody>{changed.map((r) => (
+            <tr key={r.seq}><td>{titleOf(campaign, r.puzzle)}</td>
+              <td>{r.before.passed ? "passed" : "not passed"}, stars {stars(r.before.stars)}</td>
+              <td>{r.after.passed ? "passed" : "not passed"}, stars {stars(r.after.stars)}</td></tr>
+          ))}</tbody>
+        </table>
+      ) : <p data-testid="ws-regrade-same">Every grade stands.</p>}
+      {regrade.skipped.length ? <p className="ws-note">Not re-judged: {regrade.skipped.map((x) => `${titleOf(campaign, x.puzzle)} (${x.reason})`).join("; ")}.</p> : null}
+      {regrade.requests.length ? <p className="banner error" role="note">A Proving no longer holds, so a change request reopens: {regrade.requests.flatMap((r) => r.reopens.map((c) => c.title)).join(", ")}.</p> : null}
+      <div className="ws-nav">
+        <button type="button" className="primary" onClick={onDismiss} data-testid="ws-regrade-continue">Continue</button>
       </div>
     </article>
   );

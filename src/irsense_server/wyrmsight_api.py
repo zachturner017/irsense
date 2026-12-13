@@ -198,6 +198,7 @@ def make_router(json_body: Callable[[Request], Awaitable[dict]], compute: Callab
         try:
             led = L.Ledger(save.ledger).lock(c.puzzles[pid], kw["candidate"], rationale=rationale.strip(),
                                              prediction=e["prediction"], result=e["result"], hints_used=kw["hints_used"],
+                                             answers=kw["answers"] or None,
                                              reopened_by=reopened_by, campaign=c)
         except L.LedgerError as ex:
             raise api_error(str(ex)) from None

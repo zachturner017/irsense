@@ -97,6 +97,7 @@ def test_engine_change_regrades_and_flags_a_lost_pass(camp):
     assert new.engine == L.engine_provenance()
     assert [q["id"] for q in new.pending_requests] == ["design:ch2-proving"]
     assert "ch2-p3-climb" in new.pending_requests[0]["reopens"]
+    assert new.position["state"] == "change_request" and new.position["puzzle"] == new.pending_requests[0]["reopens"][0]
 
 
 def test_stars_changes_are_reported_both_ways(camp):
@@ -231,3 +232,35 @@ def test_api_attribution(client, camp):
     assert r.status_code == 200 and r.json()["comparisons"][0]["to_step"] == "dusk"
     r = client.post("/api/wyrmsight/attribution", json=dict(save=s, puzzle="ch1-proving", candidate={"band": "SWIR"}))
     assert r.status_code == 422
+
+
+def test_estimates_kept_in_the_save_are_regraded(camp):
+    """Task 9: an entry keeps the slate answers that passed, so a regrade re-judges the estimate (W39)."""
+    p = camp.puzzles["ch1-p1-heat-seen"]
+    ans = {"mwir-share": 0.0143, "lwir-share": 0.267}
+    v = J.judge(camp, L.Ledger(), p.id, answers=ans, prediction="Far Glow 8–12 µm")
+    led = L.Ledger().lock(p, {}, rationale="r", prediction=dict(kind="choice", value="Far Glow 8–12 µm"),
+                          result=dict(passed=v["passed"], margin=v["margin"], stars=v["stars"]), answers=ans, campaign=camp)
+    assert led.entries[0].answers == ans
+    save = replace(L.new_save(camp), ledger=led.entries)
+    again = L.save_from_json(L.save_to_json(save), camp)                 # the answers survive the save file
+    rep = replay(camp, again, force=True)["regrade"]
+    assert rep["skipped"] == [] and [r["puzzle"] for r in rep["regraded"]] == [p.id] and not rep["regraded"][0]["changed"]
+
+
+def test_a_draft_in_the_position_round_trips(camp):
+    save = replace(L.new_save(camp), position=dict(chapter=1, puzzle="ch1-p1-heat-seen", state="design",
+                                                   draft=dict(puzzle="ch1-p1-heat-seen", phase="design", answers={"mwir-share": "1.5"})))
+    assert L.save_from_json(L.save_to_json(save), camp).position["draft"]["answers"] == {"mwir-share": "1.5"}
+    bad = L.save_to_dict(save)
+    bad["position"]["draft"] = "x"
+    with pytest.raises(L.LedgerError, match="position"):
+        L.save_from_dict(bad, camp)
+
+
+def test_api_lock_keeps_the_answers(client, camp):
+    s = L.save_to_dict(L.new_save(camp))
+    r = client.post("/api/wyrmsight/lock", json=dict(save=s, puzzle="ch1-p1-heat-seen", prediction="Far Glow 8–12 µm",
+                                                    answers={"mwir-share": 0.0143, "lwir-share": 0.267}, rationale="r"))
+    assert r.status_code == 200, r.text
+    assert r.json()["save"]["ledger"][0]["answers"] == {"mwir-share": 0.0143, "lwir-share": 0.267}

@@ -3,9 +3,9 @@
 
 Regrade rules:
 
-1. Every active entry with a design is judged again against the ledger as it stood when it was locked, with the steps
-   fired change requests add. Puzzles graded only on slate answers are not regraded, because the save does not keep
-   the player's numbers (PLAN.md W39); the report lists them as skipped.
+1. Every active entry is judged again against the ledger as it stood when it was locked, with the steps fired change
+   requests add and the slate answers the entry keeps (task 9). An estimate puzzle locked before entries kept their
+   answers cannot be re-judged (PLAN.md W39); the report lists it as skipped.
 2. A pass never becomes a fail silently: when a past puzzle now fails, the save is flagged and that chapter's Proving
    is re-run; if it fails, the report carries a design-driven change request for it ("the guild's measurements have
    improved") and the save keeps it pending.
@@ -40,14 +40,14 @@ def regrade(campaign: M.Campaign, ledger: Ledger) -> dict:
         if p is None or not p.graded:
             skipped.append(dict(seq=e.seq, puzzle=e.puzzle, reason="no longer in the campaign"))
             continue
-        if p.answer:
-            skipped.append(dict(seq=e.seq, puzzle=e.puzzle, reason="graded on slate answers, which the save does not keep"))
+        if p.answer and not e.answers:
+            skipped.append(dict(seq=e.seq, puzzle=e.puzzle, reason="graded on slate answers this save does not keep"))
             continue
         then = Ledger(tuple(x for x in ledger.entries if x.seq < e.seq))
         pred = R.stored_prediction(p, e)        # the stored prediction (a save always has one; a bare ledger may not)
         try:
             v = judge(campaign, then, e.puzzle, candidate=e.design, prediction=pred, hints_used=e.hints_used,
-                      extra_steps=R.added_steps(campaign, ledger, e.puzzle))
+                      answers=e.answers or {}, extra_steps=R.added_steps(campaign, ledger, e.puzzle))
         except JudgeError as ex:
             skipped.append(dict(seq=e.seq, puzzle=e.puzzle, reason=str(ex)))
             continue
@@ -84,5 +84,12 @@ def replay(campaign: M.Campaign, save: M.SaveGame, *, force: bool = False) -> di
         out["regrade"] = rep
         pend = list(save.pending_requests) + [p for p in R.pending(rep["requests"])
                                               if p["id"] not in {q.get("id") for q in save.pending_requests}]
-        out["save"] = replace(save, engine=current, pending_requests=tuple(pend))
+        position = save.position
+        if len(pend) > len(save.pending_requests):
+            # a lost Proving reopens decisions: the player goes there next (the chapter's change request)
+            q = pend[len(save.pending_requests)]
+            first = (q["reopens"] or list((q.get("offer_reference") or {}).get("designs") or {}) or [None])[0]
+            if first is not None:
+                position = dict(chapter=campaign.puzzles[first].chapter, puzzle=first, state="change_request")
+        out["save"] = replace(save, engine=current, pending_requests=tuple(pend), position=position)
     return out

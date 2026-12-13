@@ -321,6 +321,11 @@ W42. **The view, not the technical doc's panel list.** Task 8 builds what Chapte
     explorer's control panel) is not used: two control kinds did not justify coupling the game to the explorer's
     panel. The imager SNR is signed (below zero the drake shows darker than its background); the plot shows its size
     and says so.
+W43. **Saves gain two optional fields, still format 1.** A ledger entry keeps the slate `answers` that passed (closes
+    W39 for new saves), and `position.draft` keeps the puzzle in progress (phase, prediction, design, slate, hints).
+    Both are optional, so every existing save still loads and needs no migration. A save written now will not load in
+    a build from before task 9, which would refuse the unknown entry field; nobody runs such a build outside this branch.
+    The verdict itself is not saved: a reload mid-debrief returns to the design, and one test-fire gives it back.
 
 ## Task list
 
@@ -869,7 +874,7 @@ recorded under Phase 4, with the AER notice and acknowledgement in `THIRD_PARTY.
 
 Chapters 1–2 of Wyrmsight (six puzzles, two Provings, one change request), built in the order of the technical doc's
 "Slice-one work breakdown", with teaching tasks T1–T3 added before task 5 (Zach's teaching principles, 2026-12-13).
-Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W42 above. A fresh-reader check joins task 10's playtest.
+Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W43 above. A fresh-reader check joins task 10's playtest.
 
 - [x] 1. Data model and loader (`model.py`, `loader.py`), `irsense wyrmsight check`; Ch 1–2 YAML with placeholders
 - [x] 2. Ledger (`ledger.py`): replay, reopen, save format, share-link encoding
@@ -883,7 +888,7 @@ Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W42 above
 - [x] 6. Change-request engine (`requests.py`) and the redeploy request
 - [x] 7. API router (`wyrmsight_api.py`): campaign, puzzle, judge, lock, preview, replay, export, codex
 - [~] 8. Frontend: view, reducer, panels, Lens toggle (Chapter 1 playable; Chapter 2 needs its resolves and a check, W42)
-- [ ] 9. Persistence: autosave, save file, replay and regrade
+- [x] 9. Persistence: autosave, save file, replay and regrade
 - [ ] 10. End-to-end and latency tests; story text pass; three-person playtest with a fresh-reader check per chapter
 
 ### Task 1 results: data model, loader, check (2026-12-12)
@@ -1271,3 +1276,24 @@ Follow-ups noted:
 - Chapter 2 plays through the same loop but is not checked in the browser, and 2.1–2.3 and the Second Proving still
   have no prediction `resolve`.
 - The first preview of an imager puzzle takes about 2.5 s (later ones are cached); task 10.
+
+### Task 9 results: saving, replay and regrade (2026-12-13)
+
+What was built:
+- Ledger entries keep the slate answers that passed (`/lock` stores them), and the regrade re-judges estimate puzzles
+  with them; only entries without answers are skipped (W43).
+- The view replays every save it adopts through `POST /replay`: the browser's own save at startup and an uploaded
+  save file ("Load save"). The server validates it and regrades when the engine differs. A regrade shows "The guild's
+  measurements have changed" with what moved, what was not re-judged and any Proving lost, then the change request.
+  A lost Proving now also moves the save's position to the reopened decision. A save that cannot be read is reported
+  and the game falls back to a new one without overwriting the stored copy.
+- The puzzle in progress autosaves to `position.draft` on every step; a reload resumes it (prediction, design, slate,
+  hint count, working shown). "Download save" includes the draft.
+
+Checks run:
+- pytest: answers regraded and kept through the save file, the draft round-trips and a malformed one is refused, `/lock`
+  stores answers, a lost Proving moves the position. Full pytest: 751 passed, 5 skipped.
+- Node: the reducer's `resume` (mid-test-fire returns to design; an uncommitted prediction resumes at predict; another
+  puzzle's draft is ignored). 13 tests.
+- Playwright: reload mid-puzzle, download, start over, load the file back, a junk file, a forced engine change
+  regraded on load with axe, and a second reload that no longer regrades. 41/41 pass.

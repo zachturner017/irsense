@@ -451,6 +451,7 @@ class LedgerEntry:
     provenance: dict | None = None      # {model_version, schema_version, config_hash}
     supersedes: int | None = None       # seq of the entry this one replaces
     reopened_by: str | None = None      # change request that reopened the decision
+    answers: dict | None = None         # the slate answers that passed (estimate puzzles), so a regrade can re-judge them
 
 
 @dataclass(frozen=True)
