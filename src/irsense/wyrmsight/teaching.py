@@ -30,10 +30,60 @@ def worked_example(eq: M.Equation) -> dict | None:
     return dict(given=dict(we.given), result=value, text=fill(we.text.text, _fmt(eq.formula, value)))
 
 
-def equation_card(eq: M.Equation) -> dict:
+def _tex_num(v: float) -> str:
+    return f"{float(v):g}"
+
+
+def _sub_peak(given: dict) -> str:
+    return (rf"\lambda_{{peak}} = \frac{{{F.wien_constant_um_k():.1f}\ \mu\mathrm{{m\,K}}}}"
+            rf"{{{_tex_num(given['temperature_k'])}\ \mathrm{{K}}}}")
+
+
+def _sub_band(given: dict) -> str:
+    lo, hi, t = float(given["lambda_min_um"]), float(given["lambda_max_um"]), float(given["temperature_k"])
+    edges = [lo]
+    while edges[-1] + 1.0 < hi - 1e-9:                     # the table's one-micron slices
+        edges.append(edges[-1] + 1.0)
+    edges.append(hi)
+    terms = " + ".join(rf"f_{{{_tex_num(a)}\text{{--}}{_tex_num(b)}}}" for a, b in zip(edges, edges[1:]))
+    return rf"f_{{{_tex_num(lo)}\text{{--}}{_tex_num(hi)}\,\mu\mathrm{{m}}}} = {terms} \quad (T = {_tex_num(t)}\ \mathrm{{K}})"
+
+
+# UX item 8: the equation written once with the numbers put in, never with the result (the player works that out).
+SUBSTITUTIONS = {"peak_wavelength_um": _sub_peak, "band_emission_fraction": _sub_band}
+
+
+def card_numbers(eq: M.Equation, puzzle: M.Puzzle | None = None) -> tuple[dict, str] | None:
+    """The numbers for the card's substitution line: the puzzle's first numbers that fill the formula's arguments
+    (answers in order, then the method), else the worked example's."""
+    names = F.FORMULAS[eq.formula][1]
+    if puzzle is not None:
+        got: dict = {}
+        for args in [a.args for a in puzzle.answer] + ([puzzle.method.args] if puzzle.method else []):
+            for k in names:
+                if k in args and k not in got and isinstance(args[k], (int, float)) and not isinstance(args[k], bool):
+                    got[k] = args[k]
+        if set(got) == set(names):
+            return got, "puzzle"
+    if eq.worked_example is not None:
+        return dict(eq.worked_example.given), "example"
+    return None
+
+
+def substitution(eq: M.Equation, puzzle: M.Puzzle | None = None) -> dict | None:
+    nums = card_numbers(eq, puzzle)
+    fn = SUBSTITUTIONS.get(eq.formula)
+    if nums is None or fn is None:
+        return None
+    return dict(tex=fn(nums[0]), source=nums[1])
+
+
+def equation_card(eq: M.Equation, puzzle: M.Puzzle | None = None) -> dict:
+    """A reference card in reading order (UX item 8): words, the equation, one line with numbers put in, the symbols."""
     return dict(id=eq.id, name=eq.name, concept=eq.concept, latex=eq.latex, plain=eq.plain,
-                symbols=[dict(symbol=s, meaning=fill(m)) for s, m in eq.symbols],
                 card=fill(eq.card.text) if eq.card else None,
+                substitution=substitution(eq, puzzle),
+                symbols=[dict(tex=s, meaning=fill(m)) for s, m in eq.symbols],
                 derivation=[dict(text=fill(s.text.text), calc=s.calc) for s in eq.derivation],
                 worked_example=worked_example(eq))
 
@@ -49,7 +99,7 @@ def hint_ladder(campaign: M.Campaign, puzzle: M.Puzzle) -> list[dict]:
         elif tier == "equation":
             eq = campaign.equations[v]
             card = f" {fill(eq.card.text)}" if eq.card else ""
-            out.append(dict(tier=tier, text=f"{eq.name}: {fill(eq.plain)}.{card}", equation=equation_card(eq)))
+            out.append(dict(tier=tier, text=f"{eq.name}: {fill(eq.plain)}.{card}", equation=equation_card(eq, puzzle)))
         else:
             eq = campaign.equations[v]
             ex = worked_example(eq)

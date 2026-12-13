@@ -7,8 +7,8 @@ equations:
     formula: peak_wavelength_um
     latex: '\lambda_{peak} = \frac{b}{T}'
     plain: "λ_peak = b / T"
-    symbols:
-      "λ_peak": wavelength where the glow is strongest, in µm
+    symbols:                    # written in TeX exactly as they appear in latex (UX item 8)
+      '\lambda_{peak}': wavelength where the glow is strongest, in µm
       T: temperature of the body, in kelvin
       b: "a constant, {b} µm·K"
     card: >
@@ -34,8 +34,8 @@ equations:
     latex: 'f_{band} = \sum_{\text{slices in band}} f_{slice}'
     plain: "f_band = sum of f_slice over the slices in the band"
     symbols:
-      "f_band": share of all the glow that falls in the band
-      "f_slice": share of all the glow in one slice of the table
+      'f_{band}': share of all the glow that falls in the band
+      'f_{slice}': share of all the glow in one slice of the table
     card: >
       The table splits the glow into slices one micron wide, each with its share of the total. The share in a band is
       the sum of the slices inside it.

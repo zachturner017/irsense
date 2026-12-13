@@ -197,8 +197,10 @@ export interface EquationCard {
   concept: string;
   latex: string;
   plain: string;
-  symbols: { symbol: string; meaning: string }[];
   card: string | null;
+  /** the equation once with numbers put in (no result): this puzzle's first numbers, else the worked example's */
+  substitution: { tex: string; source: "puzzle" | "example" } | null;
+  symbols: { tex: string; meaning: string }[];
   derivation: { text: string; calc: string | null }[];
   worked_example: { given: Record<string, number>; result: number; text: string } | null;
 }

@@ -27,15 +27,22 @@ export function Derivation({ eq }: { eq: EquationCard }) {
   );
 }
 
+/** A reference card in reading order (UX item 8): words, the equation, one line with numbers put in, the symbols. */
 export function EquationCardView({ eq }: { eq: EquationCard }) {
   return (
     <section className="ws-eqcard" aria-label={`Reference card: ${eq.name}`} data-testid={`ws-card-${eq.id}`}>
       <h4>Reference card: {eq.name}</h4>
-      <Tex tex={eq.latex} />
-      <ul className="ws-symbols">
-        {eq.symbols.map((s) => <li key={s.symbol}><strong>{s.symbol}</strong>: {s.meaning}</li>)}
+      {eq.card ? <p className="ws-eq-words" data-part="words">{eq.card}</p> : null}
+      <div className="ws-eq-equation" data-part="equation"><Tex tex={eq.latex} /></div>
+      {eq.substitution ? (
+        <div className="ws-eq-sub" data-part="substitution">
+          <span className="ws-eq-label">{eq.substitution.source === "puzzle" ? "With this puzzle's numbers:" : "For example:"}</span>
+          <Tex tex={eq.substitution.tex} />
+        </div>
+      ) : null}
+      <ul className="ws-symbols" data-part="symbols" aria-label="Symbols">
+        {eq.symbols.map((s) => <li key={s.tex}><Tex tex={s.tex} inline />: {s.meaning}</li>)}
       </ul>
-      {eq.card ? <p>{eq.card}</p> : null}
     </section>
   );
 }

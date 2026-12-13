@@ -212,6 +212,7 @@ BROKEN = [
     (CH1, "    debrief:\n      explain: [diurnal]", "    debrief:\n      misconceptions:\n        - {id: x, when: teatime, text: wrong}",
      "'teatime' is not a prediction choice", None),
     (CH1, "    locks: [band]\n    reopened_by", "    locks: [band, site.local_hour]\n    reopened_by", "locked but not unlocked", None),
+    ("equations.yaml", "'f_{slice}': share", "'f_{cell}': share", "symbol 'f_{cell}' is not written as it appears in latex", None),
     ("breeds.yaml", "area_m2: 6.0", "area_m2: -6.0", "breed 'copper-drake' is not a valid irst configuration", None),
     ("lexicon.yaml", "key: optics.cold_shield_efficiency", "key: optics.cold_shield", "is not a control of the", None),
     ("lexicon.yaml", "{term: Heat-light, real: Thermal infrared radiance, concept: true}",
@@ -269,3 +270,50 @@ def test_irsense_entry_point_dispatches(capsys):
     from irsense.cli import main
     assert main(["wyrmsight", "check", "-q"]) == 0
     assert "0 error(s)" in capsys.readouterr().out
+
+
+# ----------------------------------------------------------------------------- UX item 8: equation cards
+def _card_parts(card) -> dict:
+    """The four parts of a reference card, in the order the card shows them."""
+    return dict(words=card["card"], equation=card["latex"],
+                substitution=card["substitution"]["tex"] if card["substitution"] else None,
+                symbols=card["symbols"])
+
+
+def test_every_equation_card_has_four_parts(campaign):
+    """Every card, in every place it is served (puzzle, hint ladder, lesson, on its own), has words, the equation, a
+    substitution line with numbers and no result, and its symbols written as they appear in the equation."""
+    from irsense.wyrmsight import formulas as F
+    from irsense.wyrmsight import teaching as T
+    cards = [(eq.id, None, T.equation_card(eq)) for eq in campaign.equations.values()]
+    for p in campaign.puzzles.values():
+        cards += [(e, p, T.equation_card(campaign.equations[e], p)) for e in p.needs]
+        cards += [(t["equation"]["id"], p, t["equation"]) for t in T.hint_ladder(campaign, p) if isinstance(t.get("equation"), dict)]
+    for ls in campaign.lessons.values():
+        cards += [(s["equation"]["id"], None, s["equation"]) for s in T.lesson(campaign, ls)["sections"] if "equation" in s]
+    assert len(cards) > len(campaign.equations)
+    for eid, p, card in cards:
+        parts = _card_parts(card)
+        assert all(parts.values()), (eid, p and p.id, [k for k, v in parts.items() if not v])
+        assert all(s["tex"] in card["latex"] and s["meaning"] for s in card["symbols"]), eid
+        eq = campaign.equations[eid]
+        # numbers go in, the answer does not: no form of the formula's result appears on the line
+        nums, source = T.card_numbers(eq, p)
+        value = F.evaluate(eq.formula, nums)
+        shown = {f"{value:.1f}", f"{value:.2f}", f"{value * 100:.1f}", f"{value * 100:.2f}"}
+        assert not any(v in parts["substitution"] for v in shown), (eid, parts["substitution"])
+        assert source == ("example" if p is None else "puzzle"), (eid, p and p.id)   # a puzzle's card uses its numbers
+
+
+def test_card_substitution_uses_the_puzzles_first_number(campaign):
+    from irsense.wyrmsight import teaching as T
+    p = campaign.puzzles["ch1-p1-heat-seen"]
+    wien = T.equation_card(campaign.equations["wien-peak"], p)["substitution"]
+    assert wien["source"] == "puzzle" and "{305\\ \\mathrm{K}}" in wien["tex"]
+    band = T.equation_card(campaign.equations["band-share-sum"], p)["substitution"]["tex"]
+    assert band.startswith("f_{3\\text{--}5") and "f_{3\\text{--}4} + f_{4\\text{--}5}" in band
+    p3 = campaign.puzzles["ch0-p3-slices"]
+    band = T.equation_card(campaign.equations["band-share-sum"], p3)["substitution"]["tex"]
+    assert band.count("+") == 3 and "(T = 250" in band
+    alone = T.equation_card(campaign.equations["wien-peak"])["substitution"]
+    assert alone["source"] == "example" and "{1000\\ \\mathrm{K}}" in alone["tex"]

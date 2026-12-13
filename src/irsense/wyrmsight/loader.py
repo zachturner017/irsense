@@ -371,6 +371,10 @@ def _read_equations(ctx: _Ctx, rel: str, concepts: dict) -> dict:
         if not isinstance(sy, dict) or not sy or not all(isinstance(k, str) and isinstance(v, str) for k, v in sy.items()):
             ctx.error(path + ("symbols",), "expected a mapping of symbol to its meaning")
             sy = {}
+        latex = e.get("latex") if isinstance(e.get("latex"), str) else ""
+        for k in sy:
+            if k not in latex:
+                ctx.error(path + ("symbols", k), f"symbol '{k}' is not written as it appears in latex '{latex}'")
         card = _text(ctx, e["card"], path + ("card",)) if "card" in e else None
         steps = []
         der = e.get("derivation") or []

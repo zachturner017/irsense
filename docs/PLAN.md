@@ -1528,3 +1528,24 @@ outside Chapter 1's 1.0 (its screens are unchecked and its predictions have no `
     now waits for the autosave before reloading (it raced on a slow run).
   - Playwright wyrmsight spec 20/20.
 
+### UX rework item 8 results: equation cards (2026-12-13)
+
+- Every reference card now reads, top to bottom: the words (what to do with the equation), the equation, one line
+  with numbers put in, and the symbols, each set in TeX exactly as it appears in the equation.
+- **The numbers line** (`teaching.substitution`) puts the puzzle's first numbers in and never the result. In a
+  puzzle (and in its hint ladder) it takes the first answer whose arguments fill the formula, then the method, and is
+  labelled "With this puzzle's numbers". For example, 1.1's peak card shows 2897.8 µm K over 305 K, and its band card
+  shows f(3–5 µm) = f(3–4) + f(4–5) at 305 K. Lessons and cards shown on their own use the worked example's numbers,
+  labelled "For example". Each formula has its own line writer (`SUBSTITUTIONS`).
+- The symbols in equations.yaml are now written in TeX. The loader reports a symbol that is not written as it appears
+  in the equation's `latex`.
+- Tests:
+  - `test_every_equation_card_has_four_parts` (test_content) checks every card everywhere it is served (puzzle, hint
+    ladder, lesson, on its own). Each must have all four parts, symbols that appear in the equation, puzzle numbers in
+    a puzzle, and no form of the result on the numbers line.
+  - `test_card_substitution_uses_the_puzzles_first_number` checks 1.1, 0.3 and a card shown on its own. A broken-content
+    case covers the symbol check.
+  - Playwright "UX 8" checks the order on the 0.2 and 1.1 cards, the 305 K line, the 3–4 slice, and no percent on the line.
+  - pytest 771 passed. Playwright 53 passed, then 2 dark-theme axe failures on the new label's contrast. After the fix,
+    the axe tests and UX 8 passed (5/5).
+

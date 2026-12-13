@@ -695,3 +695,31 @@ test("UX 7: a chapter map from the title, a ledger that explains itself, a Start
   await expect(page.getByTestId("ws-ledger-empty")).toBeVisible();
   await expect(page.getByTestId("ws-position")).toContainText("Can Heat Be Seen?");
 });
+
+/** The data-part order of a reference card's four parts, top to bottom. */
+async function cardOrder(page: Page, id: string): Promise<string[]> {
+  return page.getByTestId(id).evaluate((el) => [...el.querySelectorAll("[data-part]")].map((n) => n.getAttribute("data-part") ?? ""));
+}
+
+test("UX 8: equation cards read words, equation, the puzzle's numbers put in, then the symbols", async ({ page }) => {
+  await newcomer(page);
+  await page.evaluate(() => localStorage.setItem("wyrmsight.prologue.v1", JSON.stringify({ step: 1, done: false })));
+  await page.reload();                                                                  // 0.2: the drake's 305 K goes in
+  const prologueCard = page.getByTestId("ws-card-wien-peak").first();
+  await expect(prologueCard).toBeVisible();
+  expect(await cardOrder(page, "ws-card-wien-peak")).toEqual(["words", "equation", "substitution", "symbols"]);
+  await expect(prologueCard.locator('[data-part="substitution"]')).toContainText("With this puzzle's numbers");
+  await expect(prologueCard.locator('[data-part="substitution"] .katex')).toContainText("305");
+  await expect(prologueCard.locator('[data-part="symbols"] .katex').first()).toBeVisible();   // symbols set as in the equation
+  await fresh(page);                                                                    // 1.1: the 3–5 µm band, slice by slice
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByLabel("Far Glow 8–12 µm").check();
+  await giveReason(page);
+  await page.getByTestId("ws-commit").click();
+  const band = page.getByTestId("ws-card-band-share-sum");
+  await expect(band).toBeVisible();
+  expect(await cardOrder(page, "ws-card-band-share-sum")).toEqual(["words", "equation", "substitution", "symbols"]);
+  await expect(band.locator('[data-part="substitution"] .katex-mathml')).toContainText("3–4");
+  await expect(band.locator('[data-part="substitution"]')).not.toContainText("%");    // numbers go in, the answer does not
+  await axe(page);
+});

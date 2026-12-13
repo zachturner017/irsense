@@ -46,6 +46,11 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 .ws-eqcard { margin: 12px 0; border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 6px; padding: 8px 12px; }
 .ws-eqcard h4 { margin: 0 0 4px; font-size: 13px; }
 .ws-symbols { margin: 4px 0; padding-left: 18px; }
+.ws-eq-words { margin: 4px 0 2px; }
+.ws-eq-sub { margin: 2px 0 4px; }
+.ws-eq-sub .ws-tex .katex-display { margin: 4px 0; }
+.ws-eq-label { font-size: 12px; color: var(--text-secondary); }
+.ws-tex-inline { white-space: nowrap; }
 .ws-derivation, .ws-example { margin: 10px 0; }
 .ws-derivation summary, .ws-example summary { cursor: pointer; font-weight: 600; }
 .ws-answer-check { margin-bottom: 8px; }
