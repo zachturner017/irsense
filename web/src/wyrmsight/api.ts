@@ -175,7 +175,7 @@ export interface AnswerSpec {
 
 export interface Puzzle extends PuzzleSummary {
   brief: string;
-  predict: { kind: string; prompt: string; choices: string[] | null; unit: string | null };
+  predict: { kind: string; prompt: string; choices: string[] | null; unit: string | null; reasons: { id: string; text: string }[] };
   answer: AnswerSpec[];
   steps: string[];
   unlocked: Unlocked[];
@@ -247,7 +247,8 @@ export interface Verdict {
   answers: AnswerVerdict[];
   requirements: { metric: string; step: string; passed: boolean; ratio: number; required: number; value: Range | number | null }[];
   validity_gate: { step: string; reason: string }[];
-  prediction: { kind: string; value: unknown; correct: boolean | null; answer: string | null };
+  prediction: { kind: string; value: unknown; correct: boolean | null; answer: string | null;
+    reason: { id: string | null; text: string | null; own: string | null; note: string | null } | null };
   graded?: boolean;
   debrief: { misconceptions: { id: string; text: string }[]; explain: string[] };
 }
@@ -256,6 +257,7 @@ export interface Judging {
   puzzle: string;
   answers: Record<string, number | [number, number]>;
   prediction: unknown;
+  reason?: { id?: string; text?: string } | null;
   hints_used: number;
   candidate?: Record<string, unknown>;
   show_working?: boolean;

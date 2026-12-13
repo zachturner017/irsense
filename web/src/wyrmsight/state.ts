@@ -14,12 +14,23 @@ export interface LoopState {
   puzzle: string;
   phase: Phase;
   prediction: unknown;
+  reason: Reason;                       // "What makes you think so?" (UX item 2), kept for the debrief
   answers: Record<string, string>;      // as typed on the slate (percent for shares; "id:lo" and "id:hi" for intervals)
   candidate: Record<string, unknown>;
   hintsShown: number;
   workingShown: boolean;
   verdict: VerdictLite | null;
   error: string | null;
+}
+
+/** A reason picked from the puzzle's options (id) and/or written in the player's own words (text). */
+export interface Reason {
+  id: string | null;
+  text: string;
+}
+
+export function hasReason(r: Reason | undefined): boolean {
+  return !!r && (r.id !== null || r.text.trim() !== "");
 }
 
 export interface VerdictLite {
@@ -29,9 +40,10 @@ export interface VerdictLite {
 export type Event =
   | { type: "start"; puzzle: string; candidate?: Record<string, unknown> }
   | { type: "set"; id: string; value: unknown }
-  | { type: "resume"; draft: Draft }
-  | { type: "toPredict" }
+  | { type: "resume"; draft: Draft; none?: boolean }
+  | { type: "toPredict"; none?: boolean }
   | { type: "predict"; value: unknown }
+  | { type: "reason"; id?: string | null; text?: string }
   | { type: "commitPrediction" }
   | { type: "answer"; id: string; text: string }
   | { type: "hint"; max: number }
@@ -44,7 +56,7 @@ export type Event =
   | { type: "error"; message: string };
 
 export function initial(puzzle: string, candidate: Record<string, unknown> = {}): LoopState {
-  return { puzzle, phase: "brief", prediction: null, answers: {}, candidate: { ...candidate }, hintsShown: 0, workingShown: false,
+  return { puzzle, phase: "brief", prediction: null, reason: { id: null, text: "" }, answers: {}, candidate: { ...candidate }, hintsShown: 0, workingShown: false,
     verdict: null, error: null };
 }
 
@@ -57,20 +69,26 @@ export function reduce(s: LoopState, e: Event): LoopState {
       // verdict is not saved: test-fire again), and nothing resumes past a committed prediction without one
       const d = e.draft;
       if (d.puzzle !== s.puzzle) return s;
-      const committed = d.prediction !== null && d.prediction !== undefined;
-      const phase: Phase = d.phase === "brief" ? "brief" : d.phase === "predict" || !committed ? "predict" : "design";
-      return { ...s, phase, prediction: committed ? d.prediction : null, answers: { ...(d.answers ?? {}) },
+      // (``none``: the puzzle is a pure calculation with nothing to predict, so it resumes in the design)
+      const committed = e.none === true || (d.prediction !== null && d.prediction !== undefined);
+      const phase: Phase = d.phase === "brief" ? "brief" : e.none ? "design" : d.phase === "predict" || !committed ? "predict" : "design";
+      const reason = d.reason && typeof d.reason === "object" ? { id: typeof d.reason.id === "string" ? d.reason.id : null,
+        text: typeof d.reason.text === "string" ? d.reason.text : "" } : { id: null, text: "" };
+      return { ...s, phase, prediction: committed && !e.none ? d.prediction : null, reason, answers: { ...(d.answers ?? {}) },
         candidate: { ...s.candidate, ...(d.candidate ?? {}) }, hintsShown: Math.max(0, d.hintsShown ?? 0),
         workingShown: d.workingShown === true };
     }
     case "set":
       return s.phase === "design" ? { ...s, candidate: { ...s.candidate, [e.id]: e.value } } : s;
     case "toPredict":
-      return s.phase === "brief" ? { ...s, phase: "predict" } : s;
+      // predict: none goes straight to the design (UX item 2)
+      return s.phase === "brief" ? { ...s, phase: e.none ? "design" : "predict" } : s;
     case "predict":
       return s.phase === "predict" ? { ...s, prediction: e.value } : s;           // frozen after this phase
+    case "reason":
+      return s.phase === "predict" ? { ...s, reason: { id: e.id === undefined ? s.reason.id : e.id, text: e.text ?? s.reason.text } } : s;
     case "commitPrediction":
-      return s.phase === "predict" && s.prediction !== null ? { ...s, phase: "design" } : s;
+      return s.phase === "predict" && s.prediction !== null && hasReason(s.reason) ? { ...s, phase: "design" } : s;
     case "answer":
       return s.phase === "design" ? { ...s, answers: { ...s.answers, [e.id]: e.text } } : s;
     case "hint":
@@ -115,6 +133,7 @@ export interface Draft {
   puzzle: string;
   phase: Phase;
   prediction: unknown;
+  reason?: Reason;
   answers: Record<string, string>;
   candidate: Record<string, unknown>;
   hintsShown: number;
@@ -122,6 +141,6 @@ export interface Draft {
 }
 
 export function toDraft(s: LoopState): Draft {
-  return { puzzle: s.puzzle, phase: s.phase, prediction: s.prediction, answers: s.answers, candidate: s.candidate,
+  return { puzzle: s.puzzle, phase: s.phase, prediction: s.prediction, reason: s.reason, answers: s.answers, candidate: s.candidate,
     hintsShown: s.hintsShown, workingShown: s.workingShown };
 }

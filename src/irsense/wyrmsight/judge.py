@@ -164,9 +164,11 @@ def _check_gradeable(puzzle: M.Puzzle) -> None:
 
 def judge(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: dict | None = None,
           answers: dict | None = None, prediction=None, hints_used: int = 0, extra_steps: tuple = (),
-          show_working: bool = False) -> dict:
+          show_working: bool = False, reason: dict | None = None) -> dict:
     """Verdict for ``puzzle_id``. ``answers`` maps answer ids to the player's numbers (an interval is [lo, hi]);
     ``prediction`` is the player's committed prediction; ``extra_steps`` are steps a change request added.
+    ``reason`` is why the player predicted it: ``{id?: a predict.reasons id, text?: their own line}`` (UX item 2); it
+    never changes the grade, and its note comes back only once the estimate holds.
     ``show_working``: the player asked to see the working after a miss (principle 7). It reveals the engine's numbers
     and working, and charges the whole hint ladder (PLAN.md W28), so ``hints_used`` must be at least its length."""
     puzzle = campaign.puzzles.get(puzzle_id)
@@ -186,7 +188,8 @@ def judge(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: di
         raise JudgeError(f"seeing the working uses the whole hint ladder: hints_used must be at least {len(puzzle.hints)}")
     if puzzle.graded:
         _check_prediction(puzzle, prediction)
-    elif prediction is not None:
+        reason = _check_reason(puzzle, reason)
+    elif prediction is not None or reason is not None:
         raise JudgeError(f"{puzzle.id} is a guided step: it takes no prediction")
 
     overrides = puzzle_config(campaign, ledger, puzzle, candidate)
@@ -244,8 +247,11 @@ def judge(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: di
     passed = all(r["passed"] for r in req_out) and all_answers_ok and not gate
     correct_choice = resolve_prediction(puzzle, ref)
     pred_correct = None if correct_choice is None or prediction is None else prediction_right(puzzle, prediction, correct_choice)
+    # predict: none has nothing to get wrong, so its prediction star is earned (PLAN.md W46)
     stars = dict(margin=margin_stars(puzzle.stars.margin, margin) if passed and puzzle.graded else 0,
-                 insight=insight_stars(pred_correct, hints_used) if passed and puzzle.graded else 0)
+                 insight=insight_stars(True if puzzle.predict.kind == "none" else pred_correct, hints_used)
+                 if passed and puzzle.graded else 0)
+    shown = reveal or passed
     mis = [dict(id=m.id, text=m.text.text) for m in puzzle.debrief.misconceptions
            if pred_correct is False and (m.when is None or m.when == prediction)]
     cfg_hash = stable_hash(cfg.to_dict())
@@ -253,16 +259,50 @@ def judge(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: di
         puzzle=puzzle.id, page=puzzle.page, passed=bool(passed), margin=margin, stars=stars, requirements=req_out,
         answers=ans_out, validity_gate=gate, imposed=[],
         prediction=dict(kind=puzzle.predict.kind, value=prediction, correct=pred_correct,
-                        answer=correct_choice if reveal or passed else None),   # hidden until the estimate holds (task 8)
+                        answer=correct_choice if shown else None,   # hidden until the estimate holds (task 8)
+                        reason=_reason_out(puzzle, reason, shown)),
         debrief=dict(misconceptions=mis, explain=list(puzzle.debrief.explain)),
         steps={k: {m: v for m, v in st.items() if m not in ("snr", "ranges_km", "envelope_notices")} for k, st in step_results.items()},
         graded=puzzle.graded,
-        entry=None if not puzzle.graded else dict(puzzle=puzzle.id, design=candidate, prediction=dict(kind=puzzle.predict.kind, value=prediction, correct=pred_correct),
+        entry=None if not puzzle.graded else dict(puzzle=puzzle.id, design=candidate, prediction=dict(
+                   kind=puzzle.predict.kind, value=prediction, correct=pred_correct, **({"reason": reason} if reason else {})),
                    result=dict(passed=bool(passed), margin=margin, stars=stars), hints_used=hints_used),
         provenance=dict(model_version=__version__, content_hash=campaign.content_hash, config_hash=cfg_hash))
 
 
+MAX_REASON = 200
+
+
+def _check_reason(puzzle: M.Puzzle, reason) -> dict | None:
+    """``{id?, text?}``, normalised (empty parts dropped); None when no reason was given."""
+    if reason is None:
+        return None
+    if puzzle.predict.kind == "none":
+        raise JudgeError(f"{puzzle.id} asks for no prediction, so it takes no reason")
+    if not isinstance(reason, dict) or set(reason) - {"id", "text"}:
+        raise JudgeError("reason must be an object with id and/or text")
+    rid, text = reason.get("id"), reason.get("text")
+    if rid is not None and rid not in {r.id for r in puzzle.predict.reasons}:
+        raise JudgeError(f"unknown reason {rid!r}")
+    if text is not None and (not isinstance(text, str) or len(text) > MAX_REASON):
+        raise JudgeError(f"reason text must be a string of at most {MAX_REASON} characters")
+    out = {k: v for k, v in (("id", rid), ("text", text.strip() if text else None)) if v}
+    return out or None
+
+
+def _reason_out(puzzle: M.Puzzle, reason: dict | None, shown: bool) -> dict | None:
+    if not reason:
+        return None
+    opt = next((r for r in puzzle.predict.reasons if r.id == reason.get("id")), None)
+    return dict(id=reason.get("id"), text=opt.text.text if opt else None, own=reason.get("text"),
+                note=opt.note.text if opt and shown else None)
+
+
 def _check_prediction(puzzle: M.Puzzle, prediction) -> None:
+    if puzzle.predict.kind == "none":
+        if prediction is not None:
+            raise JudgeError(f"{puzzle.id} is a calculation: it takes no prediction")
+        return
     if prediction is None:
         raise JudgeError("a prediction is required before the design is judged (predict before you see)")
     p = puzzle.predict

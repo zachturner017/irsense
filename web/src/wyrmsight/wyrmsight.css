@@ -86,3 +86,15 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 .ws-other { margin-top: 12px; }
 .ws-other summary { cursor: pointer; font-weight: 600; }
 @media (max-width: 900px) { .ws-work { grid-template-columns: 1fr; } }
+
+/* UX item 2: the reason for a prediction, and the prediction beside the result */
+.ws-reason { border: 0; padding: 0; margin: 0.75rem 0; }
+.ws-reason legend { font-weight: 600; padding: 0; margin-bottom: 0.25rem; }
+.ws-own-reason { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-top: 0.4rem; }
+.ws-own-reason input { flex: 1 1 16rem; min-width: 0; }
+.ws-vs { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem 1rem; border: 1px solid var(--border, #d0d7de);
+  border-radius: 6px; padding: 0.6rem 0.8rem; margin: 0.75rem 0; }
+.ws-vs h4 { margin: 0 0 0.2rem; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted, #57606a); }
+.ws-vs p { margin: 0; }
+.ws-vs .ws-reason-note, .ws-vs .ws-note { grid-column: 1 / -1; }
+@media (max-width: 600px) { .ws-vs { grid-template-columns: 1fr; } }

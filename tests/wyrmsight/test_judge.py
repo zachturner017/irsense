@@ -62,7 +62,7 @@ def test_good_estimate_passes_and_reveals_the_working(camp):
     assert v["passed"] and v["validity_gate"] == [] and v["requirements"] == []
     assert [a["reference"] for a in v["answers"]] == [ref(3, 5), ref(8, 12)]
     assert all(a["working"]["steps"] for a in v["answers"])
-    assert v["prediction"] == {"kind": "choice", "value": LW, "correct": True, "answer": LW}
+    assert v["prediction"] == {"kind": "choice", "value": LW, "correct": True, "answer": LW, "reason": None}
     assert v["stars"] == {"margin": 0, "insight": 3} and v["debrief"]["misconceptions"] == []
     assert v["entry"]["design"] == {} and v["entry"]["result"]["passed"]
 
@@ -237,3 +237,72 @@ def test_ch1_crossover_lesson_claims(camp):
     noon, midnight = np.argmin(abs(h - 12.0)), np.argmin(abs(h - 0.0))
     assert tg[noon] > bg[noon] and tg[midnight] < bg[midnight]
     assert len(d["crossover_hours"]) == 2
+
+
+# ----------------------------------------------------------------------------- UX item 2: reasons and predict: none
+def test_ch1_reason_claims(camp):
+    """The Chapter 1 reason notes' claims, checked against the engine (UX item 2)."""
+    from irsense import engine
+    from irsense.wyrmsight import formulas as F
+    from irsense.wyrmsight.judge import puzzle_config
+    from irsense.wyrmsight.loader import page_config
+    # 1.1: the peak and the largest slice lie in 8-12 µm; every Far Glow slice beats the whole Middle Glow
+    sl = F.emission_slices(305.0, 1.0, 20.0, 1.0)
+    top = max(sl, key=lambda r: r["fraction"])
+    assert 8.0 <= top["lo_um"] < 12.0 and 8.0 < 2897.77 / 305.0 < 12.0
+    assert min(r["fraction"] for r in sl if 8 <= r["lo_um"] < 12) > ref(3.0, 5.0)
+    # 1.2: LWIR's signal is larger up close, MWIR's falls away more slowly and reaches further
+    pv = {b: J.preview(camp, Ledger(), "ch1-p2-brightest", candidate={"band": b})["steps"]["noon"] for b in ("MWIR", "LWIR")}
+    assert pv["LWIR"]["snr"][0] > pv["MWIR"]["snr"][0]
+    assert pv["MWIR"]["snr"][-1] > pv["LWIR"]["snr"][-1]
+    assert pv["MWIR"]["snr"][-1] / pv["MWIR"]["snr"][0] > pv["LWIR"]["snr"][-1] / pv["LWIR"]["snr"][0]
+    assert pv["MWIR"]["range_pd90_km"]["value_km"] > pv["LWIR"]["range_pd90_km"]["value_km"]
+    # 1.3: two crossings, one warming and one cooling; several degrees apart at midnight; the drake far warmer at noon
+    d = engine.diurnal(page_config("imager", puzzle_config(camp, Ledger(), camp.puzzles["ch1-p3-roosting"], {})))
+    tg, bg, h = np.asarray(d["T_tg_K"]), np.asarray(d["T_bg_K"]), np.asarray(d["hours"])
+    c1, c2 = sorted(d["crossover_hours"])
+    assert 3 < c1 < 10 and 15 < c2 < 21
+    assert abs(tg - bg)[np.argmin(abs(h - 0.0))] > 3.0
+    assert (tg - bg)[np.argmin(abs(h - 12.0))] > 10.0
+    # the Proving: at dusk drake and ground are within a degree; the noon winner (MWIR) fails; LWIR keeps several
+    # times MWIR's signal over the first half of the ranges
+    dv = {b: J.preview(camp, Ledger(), "ch1-proving", candidate={"band": b})["steps"]["dusk"] for b in ("MWIR", "LWIR")}
+    dd = dv["LWIR"]["diurnal"]
+    i = int(np.argmin(abs(np.asarray(dd["hours"]) - 19.3)))
+    assert abs(dd["target_k"][i] - dd["background_k"][i]) < 1.0
+    assert not J.judge(camp, Ledger(), "ch1-proving", candidate={"band": "MWIR"}, prediction="MWIR")["passed"]
+    half = len(dv["LWIR"]["snr"]) // 2
+    assert all(abs(lw) > 3 * abs(mw) for lw, mw in zip(dv["LWIR"]["snr"][:half], dv["MWIR"]["snr"][:half]))
+
+
+def test_every_ch1_prediction_offers_reasons(camp):
+    for p in camp.puzzles.values():
+        if p.chapter == 1 and p.graded:
+            assert 2 <= len(p.predict.reasons) <= 4, p.id
+
+
+def test_reason_kept_and_note_waits_for_the_estimate(camp):
+    miss = J.judge(camp, Ledger(), P11, answers={"mwir-share": 0.2, "lwir-share": 0.05}, prediction=MW,
+                   reason={"id": "heat-is-short", "text": "  forges look orange  "})
+    r = miss["prediction"]["reason"]
+    assert r["id"] == "heat-is-short" and r["own"] == "forges look orange" and r["text"].startswith("Heat-light")
+    assert r["note"] is None                                    # no hint at the answer before the estimate holds
+    ok = J.judge(camp, Ledger(), P11, answers={"mwir-share": 0.015, "lwir-share": 0.25}, prediction=MW,
+                 reason={"id": "heat-is-short"})
+    assert "forge" in ok["prediction"]["reason"]["note"]
+    assert ok["entry"]["prediction"]["reason"] == {"id": "heat-is-short"}
+    assert ok["stars"] == J.judge(camp, Ledger(), P11, answers={"mwir-share": 0.015, "lwir-share": 0.25},
+                                  prediction=MW)["stars"]     # a reason never changes the grade
+    for bad in ({"id": "nope"}, {"text": 5}, {"text": "x" * 201}, {"why": "x"}, "because"):
+        with pytest.raises(J.JudgeError):
+            J.judge(camp, Ledger(), P11, answers={"mwir-share": 0.015, "lwir-share": 0.25}, prediction=LW, reason=bad)
+
+
+def test_predict_none_takes_no_prediction(camp):
+    fog = camp.puzzles["ch2-p2-fog"] if "ch2-p2-fog" in camp.puzzles else next(p for p in camp.puzzles.values() if p.title == "Valley Fog")
+    assert fog.predict.kind == "none" and fog.predict.reasons == ()
+    with pytest.raises(J.JudgeError, match="takes no prediction"):
+        J._check_prediction(fog, 50.0)
+    J._check_prediction(fog, None)
+    with pytest.raises(J.JudgeError, match="no reason"):
+        J._check_reason(fog, {"text": "x"})

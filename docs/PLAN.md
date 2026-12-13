@@ -336,6 +336,16 @@ W45. **Lexicon: the hour control is "Hour of the day".** The lexicon tied "The c
     `site.local_hour`, so 1.3's slider read "The crossing hour": a hint, and wrong (the slider is the clock). The
     crossover is now a concept entry, and the key's guild term is "Hour of the day".
 
+W46. **`predict: none` earns the prediction star.** UX item 2 adds `predict: none` for puzzles that are a pure
+    calculation. The insight star rule (finish, right prediction, no hints) would cap such a puzzle at two stars for
+    nothing the player did, so its prediction star counts as earned. Item 4 revisits stars as a whole. Valley Fog
+    (2.2) is the one puzzle moved to `predict: none`: its number prediction asked for the very quantity its answer
+    asks for.
+
+W47. **A right prediction is not confirmed before the estimate holds.** W41 hid the engine's choice after a wrong
+    prediction. The debrief still printed "(right)" after a right one, which gave the answer away as well (the open
+    question from task 10). Until the estimate holds, the debrief now says the answer shows later, either way.
+
 ## Task list
 
 - [x] Phase 0: read code, golden snapshots, profile, this plan
@@ -883,7 +893,7 @@ recorded under Phase 4, with the AER notice and acknowledgement in `THIRD_PARTY.
 
 Chapters 1–2 of Wyrmsight (six puzzles, two Provings, one change request), built in the order of the technical doc's
 "Slice-one work breakdown", with teaching tasks T1–T3 added before task 5 (Zach's teaching principles, 2026-12-13).
-Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W45 above. A fresh-reader check joins task 10's playtest.
+Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W47 above. A fresh-reader check joins task 10's playtest.
 
 - [x] 1. Data model and loader (`model.py`, `loader.py`), `irsense wyrmsight check`; Ch 1–2 YAML with placeholders
 - [x] 2. Ledger (`ledger.py`): replay, reopen, save format, share-link encoding
@@ -1360,3 +1370,31 @@ outside Chapter 1's 1.0 (its screens are unchecked and its predictions have no `
   - Updated the two existing 1.1 tests for the one-line prediction and the collapsed plot.
   - pytest 753 passed, 5 skipped. Playwright 43/43.
 - Left for later items: 390 px still overflows sideways (item 5). After a wrong answer the debrief sits below the workbench, out of view at 1440 (item 4's "Try again").
+
+### UX rework item 2 results: predictions before information (2026-12-13)
+
+- The slice table, the cards and the plot are not rendered during the brief or the prediction. A note under the
+  choices says "Go by the story and what the Prologue taught".
+- "What makes you think so?" offers up to four reasons (`predict.reasons`: id, text and note in the campaign YAML)
+  plus a free line of up to 200 characters. Commit needs a prediction and a reason, and the disabled button says
+  which is missing.
+  - Each Chapter 1 prediction has three reasons. Every claim in their notes is checked against engine runs in
+    `test_ch1_reason_claims`. For example, 1.2's "LWIR is larger up close, MWIR falls away more slowly", and
+    1.3's "the drake is far warmer at noon, and several degrees apart at midnight".
+- The judge takes `reason: {id?, text?}`. A reason never changes the grade.
+  - The verdict returns the reason's text and the player's own words.
+  - The note comes back only once the estimate holds, like the right choice.
+  - The ledger entry keeps `prediction.reason`. `/puzzle` offers reasons without their notes.
+- The debrief shows "You predicted" (with the reason) beside "The engine found", then what the working shows about
+  the reason (W47).
+- `predict: none` (W46) starts the design directly ("Start working"), and a reload resumes there. Valley Fog uses it.
+- Tests:
+  - pytest: test_ch1_reason_claims, test_every_ch1_prediction_offers_reasons,
+    test_reason_kept_and_note_waits_for_the_estimate, test_predict_none_takes_no_prediction, and the API test
+    test_reasons_offered_without_notes_and_kept_on_lock.
+  - Node: a reason is required, it freezes with the prediction, and `none` resumes in the design.
+  - Playwright "UX 2": no table, work area, plot or card, and no "each one-micron slice" text anywhere in the page
+    source, before the commit. It also covers the reason and the side-by-side debrief before and after the estimate
+    holds.
+  - pytest 758 passed, 5 skipped. Node 15/15. Playwright 44/44 (after W47, the 7 affected Wyrmsight tests re-run).
+- Not covered: Chapter 2's predictions have no reason options yet, so they get the free line only.

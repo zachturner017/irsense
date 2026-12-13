@@ -29,7 +29,7 @@ def played(camp, upto=None, override=None):
             break
         p = camp.puzzles[pid]
         design = dict(p.test.reference_solution or {})
-        pred = p.predict.choices[0] if p.predict.choices else 0.0
+        pred = None if p.predict.kind == "none" else p.predict.choices[0] if p.predict.choices else 0.0
         if override and override[0] == pid:
             design, result = override[1], override[2]
         elif p.answer:

@@ -66,7 +66,8 @@ def puzzle_public(p: M.Puzzle, c: M.Campaign | None = None) -> dict:
         unlocked.append(e)
     return dict(**puzzle_summary(p), brief=_text(p.brief),
                 predict=dict(kind=p.predict.kind, prompt=_text(p.predict.prompt),
-                             choices=list(p.predict.choices) if p.predict.choices else None, unit=p.predict.unit),
+                             choices=list(p.predict.choices) if p.predict.choices else None, unit=p.predict.unit,
+                             reasons=[dict(id=r.id, text=_text(r.text)) for r in p.predict.reasons]),   # notes wait for the debrief
                 answer=[dict(id=a.id, kind=a.kind, metric=a.metric, prompt=_text(a.prompt), unit=a.unit, args=dict(a.args),
                              tolerance={k: v for k, v in (("rel", a.tolerance.rel), ("abs", a.tolerance.abs))
                                         if v is not None and not M.is_placeholder(v)}) for a in p.answer],
@@ -108,7 +109,7 @@ def make_router(json_body: Callable[[Request], Awaitable[dict]], compute: Callab
         if not isinstance(sw, bool):
             raise api_error("show_working must be true or false")
         return dict(candidate=body.get("candidate") or {}, answers=body.get("answers") or {},
-                    prediction=body.get("prediction"), hints_used=hints, show_working=sw)
+                    prediction=body.get("prediction"), hints_used=hints, show_working=sw, reason=body.get("reason"))
 
     async def run_judge(save: M.SaveGame, pid: str, kw: dict) -> dict:
         try:

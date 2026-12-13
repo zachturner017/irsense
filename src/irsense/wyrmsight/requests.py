@@ -108,6 +108,8 @@ def reopen_count(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, proving_i
 # ----------------------------------------------------------------------------- judging a Proving
 def stored_prediction(puzzle: M.Puzzle, entry: M.LedgerEntry | None):
     """The prediction stored with the lock (a re-run grades the design, not the prediction)."""
+    if puzzle.predict.kind == "none":
+        return None
     if entry is not None and entry.prediction and entry.prediction.get("value") is not None:
         return entry.prediction["value"]
     return puzzle.predict.choices[0] if puzzle.predict.choices else 0.0

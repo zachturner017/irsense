@@ -15,7 +15,7 @@ PAGES = ("irst", "imager")
 PUZZLE_TYPES = ("choose", "window", "optimize", "diagnose", "estimate", "trade", "map", "proving")
 # Types the game design lists but whose grading needs engine work that is not done yet (game doc, "New physics needed").
 UNSUPPORTED_TYPES = {"diagnose": "needs the limiting-factor verdict", "map": "needs the 2D design-space sweep"}
-PREDICTION_KINDS = ("choice", "direction", "number")
+PREDICTION_KINDS = ("choice", "direction", "number", "none")   # none: a pure calculation, nothing to predict (UX item 2)
 RESOLVE_KINDS = ("largest_answer", "nearest_hour", "reference_choice")
 OPS = (">=", "<=", ">", "<")
 
@@ -115,12 +115,22 @@ class Step:
 
 
 @dataclass(frozen=True)
+class Reason:
+    """A reason the player may give for a prediction ("What makes you think so?"). ``note`` says what the working
+    shows about it; it is shown once the estimate holds, like the right prediction (UX item 2)."""
+    id: str
+    text: Text
+    note: Text
+
+
+@dataclass(frozen=True)
 class Prediction:
     kind: str
     prompt: Text
     choices: tuple | None = None
     unit: str | None = None
     resolve: dict | None = None      # how the engine decides the correct choice: {kind: largest_answer, map: {choice: answer id}}
+    reasons: tuple = ()              # Reason options; the player may also write their own line
 
 
 @dataclass(frozen=True)
@@ -445,7 +455,7 @@ class LedgerEntry:
     design: dict
     diff: dict
     rationale: str = ""
-    prediction: dict | None = None      # {kind, value, correct}
+    prediction: dict | None = None      # {kind, value, correct, reason?: {id, text}}
     result: dict | None = None          # {pass, margin, stars}: cache only
     hints_used: int = 0
     provenance: dict | None = None      # {model_version, schema_version, config_hash}

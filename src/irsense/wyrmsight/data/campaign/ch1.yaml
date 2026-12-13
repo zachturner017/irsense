@@ -68,6 +68,24 @@ puzzles:
       choices: [Middle Glow 3–5 µm, Far Glow 8–12 µm]
       resolve:          # the engine decides: the choice whose answer is larger is correct
         largest_answer: {"Middle Glow 3–5 µm": mwir-share, "Far Glow 8–12 µm": lwir-share}
+      # "What makes you think so?" (UX item 2); claims in the notes checked in tests/wyrmsight/test_judge.py
+      # (test_ch1_reason_claims)
+      reasons:
+        - id: warm-glows-long
+          text: The drake is only warm, and warm bodies glow at long wavelengths.
+          note: >
+            The working agrees. The drake's glow peaks inside the Far Glow, and the largest slices in the table sit
+            there.
+        - id: wider-band
+          text: The Far Glow band is wider.
+          note: >
+            Width helps, but it is not the whole story. Every single Far Glow slice is larger than the whole Middle
+            Glow put together.
+        - id: heat-is-short
+          text: Heat-light is strongest at short wavelengths.
+          note: >
+            That holds for hot bodies like a forge. A drake is only warm, so its glow peaks at a long wavelength and
+            its Middle Glow slices are tiny.
     answer:
       - id: mwir-share
         kind: number
@@ -120,6 +138,22 @@ puzzles:
       prompt: Which glow-colour sees the drake further at noon?
       choices: [MWIR, LWIR]
       resolve: {reference_choice: band}     # the choice that passes (solve's split rule)
+      reasons:
+        - id: more-glow
+          text: The drake glows mostly in the Far Glow, so LWIR gets more signal.
+          note: >
+            Up close it does: the LWIR signal is the larger at short range. But the MWIR signal falls away more slowly
+            with distance, and the reach is decided far out, so MWIR sees the drake further.
+        - id: contrast
+          text: What matters is how the drake stands out from the grass, not its total glow.
+          note: >
+            Right idea. The crystal sees the difference between the drake and the grass, and the reach ends where that
+            difference sinks into the noise. Here the MWIR signal holds up better with distance.
+        - id: heat-is-short
+          text: Heat-light is strongest in the Middle Glow.
+          note: >
+            Not for a warm drake: its glow peaks in the Far Glow, as in 1.1. MWIR wins here for another reason: its
+            signal falls away more slowly with distance.
     requirement:
       - {metric: range_pd90_km, op: ">=", value: 55.8}
     solve: {rule: split, frozen_with: "0.2.0.dev0"}
@@ -156,6 +190,22 @@ puzzles:
       choices: [dawn, midday, dusk, midnight]
       resolve:          # content labels for the choices (not physics); the engine's crossover hours decide
         nearest_hour: {answer: hardest-hours, hours: {dawn: 6.0, midday: 12.0, dusk: 18.0, midnight: 0.0}}
+      reasons:
+        - id: same-temperature
+          text: The drake disappears when it and the rock are at the same temperature.
+          note: >
+            That is what the working shows. The drake's temperature and the rock's cross twice, once as the day warms
+            and once as it cools, and the reach collapses at those hours.
+        - id: night-is-dark
+          text: At night everything is cold, so there is little glow to see.
+          note: >
+            Darkness does not hide heat. Through the night the drake and the rock still differ by several degrees, so
+            the crystal still finds it. A small difference hides the drake, not a small glow.
+        - id: hot-rock
+          text: At midday the sun-baked rock is as hot as the drake.
+          note: >
+            Not here. At midday the drake is the warmer of the two by a wide margin, so it stands out. They match only
+            as the day warms up and as it cools down.
     answer:
       - id: hardest-hours
         kind: interval
@@ -190,6 +240,22 @@ puzzles:
       prompt: Which glow-colour holds the reach at dusk?
       choices: [MWIR, LWIR]
       resolve: {reference_choice: band}     # the choice that passes (solve's split rule)
+      reasons:
+        - id: same-as-noon
+          text: The glow-colour that won at noon will win at dusk too.
+          note: >
+            The working says no. At dusk the drake is within a fraction of a degree of the ground behind it, and the
+            glow-colour that reached furthest at noon falls short. Each hour has to be checked.
+        - id: small-differences
+          text: Long-wave light shows small temperature differences better.
+          note: >
+            The working bears this out. At dusk the LWIR crystal keeps several times the MWIR crystal's signal at
+            short and middle range.
+        - id: more-glow
+          text: The drake still glows most in the Far Glow.
+          note: >
+            That is part of it, but at dusk what counts is the small difference between drake and ground. The LWIR
+            crystal keeps more of that difference.
     requirement:
       - {metric: range_pd90_km, op: ">=", value: 12.4}
     solve: {rule: split, frozen_with: "0.2.0.dev0"}

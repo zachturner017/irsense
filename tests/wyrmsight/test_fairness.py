@@ -13,7 +13,7 @@ REQ_PUZZLES = [pid for pid in CAMPAIGN.puzzle_order() if CAMPAIGN.puzzles[pid].r
 
 
 def _prediction(p: M.Puzzle):
-    return p.predict.choices[0] if p.predict.choices else 0.0
+    return None if p.predict.kind == "none" else p.predict.choices[0] if p.predict.choices else 0.0
 
 
 def _frozen(p: M.Puzzle) -> bool:

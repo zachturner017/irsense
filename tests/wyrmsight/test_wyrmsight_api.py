@@ -159,3 +159,18 @@ def test_show_working_after_a_miss(client, save):
     assert v["passed"] is False and all(a["reference"] is not None and a["working"] for a in v["answers"])
     r = client.post("/api/wyrmsight/judge", json=body(save, show_working="yes"))
     assert r.status_code == 422
+
+
+def test_reasons_offered_without_notes_and_kept_on_lock(client, save):
+    """UX item 2: the puzzle offers reasons but not their notes; the reason travels to the verdict and the ledger."""
+    pz = client.get("/api/wyrmsight/puzzle/ch1-p1-heat-seen").json()
+    assert pz["predict"]["reasons"] and all(set(r) == {"id", "text"} for r in pz["predict"]["reasons"])
+    rid = pz["predict"]["reasons"][0]["id"]
+    v = client.post("/api/wyrmsight/judge", json=body(save, reason={"id": rid, "text": "my own line"})).json()
+    assert v["prediction"]["reason"]["own"] == "my own line" and v["prediction"]["reason"]["note"]
+    r = client.post("/api/wyrmsight/lock", json=body(save, reason={"id": rid}, rationale="Far Glow carries it."))
+    assert r.status_code == 200, r.text
+    assert r.json()["save"]["ledger"][-1]["prediction"]["reason"] == {"id": rid}
+    assert client.post("/api/wyrmsight/judge", json=body(save, reason={"id": "nope"})).status_code == 422
+    fog = client.get("/api/wyrmsight/puzzle/ch2-p2-fog").json()
+    assert fog["predict"]["kind"] == "none" and fog["predict"]["reasons"] == []

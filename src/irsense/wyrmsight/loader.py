@@ -537,12 +537,36 @@ def _read_args(ctx, metric, raw, path, step_labels) -> dict:
     return dict(args)
 
 
+MAX_REASONS = 4
+
+
+def _read_reasons(ctx, raw, path) -> tuple:
+    if raw is None:
+        return ()
+    if not isinstance(raw, list) or not 1 <= len(raw) <= MAX_REASONS:
+        ctx.error(path, f"reasons takes a list of 1 to {MAX_REASONS} options")
+        return ()
+    out, seen = [], set()
+    for j, r in enumerate(raw):
+        rp = path + (j,)
+        if _mapping(ctx, r, rp, {"id", "text", "note"}, set()) is None:
+            continue
+        rid = _str(ctx, r, "id", rp)
+        if rid in seen:
+            ctx.error(rp + ("id",), f"duplicate reason id {rid!r}")
+        seen.add(rid)
+        out.append(M.Reason(id=rid, text=_text(ctx, r.get("text"), rp + ("text",)), note=_text(ctx, r.get("note"), rp + ("note",))))
+    return tuple(out)
+
+
 def _read_prediction(ctx, raw, path, answer_ids=()) -> M.Prediction:
-    if _mapping(ctx, raw, path, {"kind", "prompt"}, {"choices", "unit", "resolve"}) is None:
+    if raw == "none":       # a pure calculation: nothing to predict (UX item 2)
+        return M.Prediction("none", M.Text(""))
+    if _mapping(ctx, raw, path, {"kind", "prompt"}, {"choices", "unit", "resolve", "reasons"}) is None:
         return M.Prediction("choice", M.Text(""))
     kind = raw.get("kind")
-    if kind not in M.PREDICTION_KINDS:
-        ctx.error(path + ("kind",), f"kind must be one of {M.PREDICTION_KINDS}")
+    if kind not in M.PREDICTION_KINDS or kind == "none":
+        ctx.error(path + ("kind",), f"kind must be one of {M.PREDICTION_KINDS[:-1]} (or write predict: none)")
     choices = raw.get("choices")
     if kind == "direction" and choices is None:
         choices = ["up", "down", "about the same"]
@@ -587,7 +611,8 @@ def _read_prediction(ctx, raw, path, answer_ids=()) -> M.Prediction:
             else:
                 resolve = dict(kind=rkind, map=dict(mp))
     return M.Prediction(kind=kind, prompt=_text(ctx, raw.get("prompt"), path + ("prompt",)),
-                        choices=tuple(choices) if choices else None, unit=raw.get("unit"), resolve=resolve)
+                        choices=tuple(choices) if choices else None, unit=raw.get("unit"), resolve=resolve,
+                        reasons=_read_reasons(ctx, raw.get("reasons"), path + ("reasons",)))
 
 
 def _read_support(ctx, raw, path, needs) -> dict:

@@ -5,13 +5,13 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import type { ReactNode } from "react";
 import { clearStoredSave, fetchCampaign, fetchPuzzle, judge, loadPrologue, loadStoredSave, lock, replay, storeSave, warm } from "./api";
 import type { Campaign, ChangeRequest, Judging, PendingRequest, Puzzle, Regrade, SaveGame, Verdict } from "./api";
-import { initial, parseNumber, percentToFraction, reduce, toDraft } from "./state";
+import { hasReason, initial, parseNumber, percentToFraction, reduce, toDraft } from "./state";
 import { calc } from "./calc";
 import { Prologue } from "./Prologue";
 import { HintLadder, MethodView, EquationCardView, Paragraphs } from "./Teaching";
 import { SpectrumPlot } from "./SpectrumPlot";
 import { DesignControls, PreviewView, usePreview } from "./Design";
-import { ChapterEnd, Debrief, RegradePanel, RequestPanel, StepWhy } from "./Outcome";
+import { ChapterEnd, Debrief, reasonText, RegradePanel, RequestPanel, StepWhy } from "./Outcome";
 import { choiceLabel, type Lens } from "./lens";
 import "./wyrmsight.css";
 
@@ -103,7 +103,7 @@ export function WyrmsightApp() {
       setRationale("");
       dispatch({ type: "start", puzzle: p.id, candidate: startDesign(p, save) });
       const d = loadStoredSave()?.position.draft;                 // resume a puzzle left mid-way
-      if (d && d.puzzle === p.id) dispatch({ type: "resume", draft: d });
+      if (d && d.puzzle === p.id) dispatch({ type: "resume", draft: d, none: p.predict.kind === "none" });
     }).catch((e: Error) => setLoadError(e.message));
     return () => { live = false; };
     // the save changes on every lock; the puzzle reloads only when the position does
@@ -142,9 +142,11 @@ export function WyrmsightApp() {
       if (v === null) return null;
       answers[a.id] = v;
     }
-    return { puzzle: puzzle.id, answers, prediction: loop.prediction, hints_used: loop.hintsShown,
+    const reason = hasReason(loop.reason)
+      ? { ...(loop.reason.id ? { id: loop.reason.id } : {}), ...(loop.reason.text.trim() ? { text: loop.reason.text.trim() } : {}) } : null;
+    return { puzzle: puzzle.id, answers, prediction: loop.prediction, reason, hints_used: loop.hintsShown,
       show_working: loop.workingShown, candidate: loop.candidate };
-  }, [puzzle, designReady, loop.answers, loop.prediction, loop.hintsShown, loop.workingShown, loop.candidate]);
+  }, [puzzle, designReady, loop.answers, loop.prediction, loop.reason, loop.hintsShown, loop.workingShown, loop.candidate]);
 
   const testFire = async () => {
     const j = judging();
@@ -297,15 +299,18 @@ export function WyrmsightApp() {
             ) : null}
 
             {loop.phase === "brief" ? (
-              <button type="button" className="primary" onClick={() => dispatch({ type: "toPredict" })} data-testid="ws-to-predict">
-                Predict
+              <button type="button" className="primary" onClick={() => dispatch({ type: "toPredict", none: puzzle.predict.kind === "none" })}
+                data-testid="ws-to-predict">
+                {puzzle.predict.kind === "none" ? "Start working" : "Predict"}
               </button>
             ) : null}
 
-            {loop.phase !== "brief" && loop.phase !== "predict" ? (
+            {loop.phase !== "brief" && loop.phase !== "predict" && puzzle.predict.kind !== "none" ? (
               // once committed, the prediction shrinks to one line so the work sits near the top (UX item 1)
               <p className="ws-predicted" data-testid="ws-predict">
-                Your prediction: <strong>{choiceLabel(loop.prediction, lens)}</strong> <span className="ws-note">(committed: {puzzle.predict.prompt})</span>
+                Your prediction: <strong>{choiceLabel(loop.prediction, lens)}</strong>
+                {hasReason(loop.reason) ? <>, because {reasonText(puzzle, loop.reason)}</> : null}
+                {" "}<span className="ws-note">(committed: {puzzle.predict.prompt})</span>
               </p>
             ) : null}
             {loop.phase === "predict" ? (
@@ -317,12 +322,30 @@ export function WyrmsightApp() {
                       onChange={() => dispatch({ type: "predict", value: c })} data-testid={`ws-predict-${c}`} /> {choiceLabel(c, lens)}
                   </label>
                 ))}
-                {loop.phase === "predict" ? (
-                  <button type="button" className="primary" disabled={loop.prediction === null}
-                    onClick={() => dispatch({ type: "commitPrediction" })} data-testid="ws-commit">
-                    Commit prediction
-                  </button>
-                ) : <p className="ws-note">Prediction committed.</p>}
+                <p className="ws-note">Go by the story and what the Prologue taught. The table and the working open once you commit.</p>
+                <fieldset className="ws-reason" data-testid="ws-reason">
+                  <legend>What makes you think so?</legend>
+                  {(puzzle.predict.reasons ?? []).map((r) => (
+                    <label key={r.id} className="ws-choice">
+                      <input type="radio" name="ws-reason" checked={loop.reason.id === r.id}
+                        onChange={() => dispatch({ type: "reason", id: r.id })} data-testid={`ws-reason-${r.id}`} /> {r.text}
+                    </label>
+                  ))}
+                  <label className="ws-own-reason">
+                    {puzzle.predict.reasons?.length ? "Or in your own words" : "In your own words"}
+                    <input type="text" maxLength={200} value={loop.reason.text}
+                      onChange={(e) => dispatch({ type: "reason", text: e.target.value })} data-testid="ws-reason-own" />
+                  </label>
+                </fieldset>
+                <button type="button" className="primary" disabled={loop.prediction === null || !hasReason(loop.reason)}
+                  aria-describedby="ws-commit-why" onClick={() => dispatch({ type: "commitPrediction" })} data-testid="ws-commit">
+                  Commit prediction
+                </button>
+                {loop.prediction === null || !hasReason(loop.reason) ? (
+                  <span id="ws-commit-why" className="ws-note" data-testid="ws-commit-why">
+                    {" "}{loop.prediction === null ? "Pick a prediction" : "Pick a reason or write one"} to commit.
+                  </span>
+                ) : null}
               </fieldset>
             ) : null}
 

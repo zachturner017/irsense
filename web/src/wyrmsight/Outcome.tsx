@@ -60,12 +60,7 @@ export function Debrief({ verdict, puzzle, lens }: { verdict: Verdict; puzzle: P
           ))}
         </ul>
       ) : null}
-      <p data-testid="ws-prediction-result">
-        Your prediction: {choiceLabel(verdict.prediction.value, lens)}
-        {verdict.prediction.correct === true ? " (right)."
-          : verdict.prediction.correct === false && verdict.prediction.answer ? `. The engine says ${verdict.prediction.answer.split(" or ").map((x) => choiceLabel(x, lens)).join(" or ")}.`
-            : verdict.prediction.correct === false ? ". Not what the engine found; the answer shows once your estimate holds." : ""}
-      </p>
+      {verdict.prediction.kind !== "none" ? <PredictionVsResult verdict={verdict} lens={lens} /> : null}
       {verdict.debrief.misconceptions.map((m) => <p key={m.id} className="ws-misconception">{m.text}</p>)}
       {verdict.passed ? (
         <p data-testid="ws-stars">Insight stars: {"★".repeat(verdict.stars.insight)}{"☆".repeat(3 - verdict.stars.insight)}
@@ -217,5 +212,43 @@ export function RegradePanel({ regrade, campaign, onDismiss }: { regrade: Regrad
         <button type="button" className="primary" onClick={onDismiss} data-testid="ws-regrade-continue">Continue</button>
       </div>
     </article>
+  );
+}
+
+/** The reason as the player gave it: the option's words, their own line, or both. */
+export function reasonText(puzzle: Puzzle, r: { id: string | null; text: string }): string {
+  const opt = puzzle.predict.reasons?.find((x) => x.id === r.id)?.text;
+  const own = r.text.trim();
+  return [opt ? `“${opt.replace(/\.$/, "")}”` : null, own ? `“${own}”` : null].filter(Boolean).join(" and ");
+}
+
+/** UX item 2: the prediction and its reason beside what the engine found, and what the working shows about the reason. */
+function PredictionVsResult({ verdict, lens }: { verdict: Verdict; lens: Lens }) {
+  const p = verdict.prediction;
+  const r = p.reason;
+  // until the estimate holds the engine's answer stays hidden, right or wrong, so the result cannot give it away (W41)
+  const found = p.correct !== null && p.answer === null ? <>The engine's answer shows once your estimate holds.</>
+    : p.correct === true ? <><strong>{choiceLabel(p.value, lens)}</strong> (right).</>
+    : p.correct === false && p.answer ? <><strong>{p.answer.split(" or ").map((x) => choiceLabel(x, lens)).join(" or ")}</strong>.</>
+      : <>See the result above.</>;
+  return (
+    <section className="ws-vs" aria-label="Your prediction beside the result" data-testid="ws-prediction-result">
+      <div>
+        <h4>You predicted</h4>
+        <p><strong>{choiceLabel(p.value, lens)}</strong>
+          {r ? <>, because {[r.text ? `“${r.text.replace(/\.$/, "")}”` : null, r.own ? `“${r.own}”` : null].filter(Boolean).join(" and ")}</> : null}.</p>
+      </div>
+      <div>
+        <h4>The engine found</h4>
+        <p>{found}</p>
+      </div>
+      {r?.note ? (
+        <p className="ws-reason-note" data-testid="ws-reason-note"><strong>What the working shows about your reason:</strong> {r.note}</p>
+      ) : r && verdict.passed && r.own ? (
+        <p className="ws-reason-note" data-testid="ws-reason-note">Hold your own words up against the working below: does it bear them out?</p>
+      ) : r && !verdict.passed ? (
+        <p className="ws-note" data-testid="ws-reason-note">Once your estimate holds, the guild says what the working shows about your reason.</p>
+      ) : null}
+    </section>
   );
 }

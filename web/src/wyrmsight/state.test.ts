@@ -15,17 +15,17 @@ function t(name: string, f: () => void) {
 t("predict is mandatory before design", () => {
   let s = run(initial("p"), { type: "toPredict" }, { type: "commitPrediction" });
   assert.equal(s.phase, "predict");
-  s = run(s, { type: "predict", value: "LWIR" }, { type: "commitPrediction" });
+  s = run(s, { type: "predict", value: "LWIR" }, { type: "reason", id: "r" }, { type: "commitPrediction" });
   assert.equal(s.phase, "design");
 });
 
 t("prediction frozen once design starts", () => {
-  const s = run(initial("p"), { type: "toPredict" }, { type: "predict", value: "A" }, { type: "commitPrediction" }, { type: "predict", value: "B" });
+  const s = run(initial("p"), { type: "toPredict" }, { type: "predict", value: "A" }, { type: "reason", id: "r" }, { type: "commitPrediction" }, { type: "predict", value: "B" });
   assert.equal(s.prediction, "A");
 });
 
 t("fail returns to design with the slate kept; pass can lock", () => {
-  let s = run(initial("p"), { type: "toPredict" }, { type: "predict", value: "A" }, { type: "commitPrediction" },
+  let s = run(initial("p"), { type: "toPredict" }, { type: "predict", value: "A" }, { type: "reason", id: "r" }, { type: "commitPrediction" },
     { type: "answer", id: "x", text: "5" }, { type: "testfire" }, { type: "verdict", verdict: { passed: false } });
   assert.equal(s.phase, "debrief");
   assert.equal(run(s, { type: "lock" }).phase, "debrief");          // a failed design cannot be locked
@@ -39,7 +39,7 @@ t("fail returns to design with the slate kept; pass can lock", () => {
 });
 
 t("errors return to the phase that made the call", () => {
-  let s = run(initial("p"), { type: "toPredict" }, { type: "predict", value: "A" }, { type: "commitPrediction" }, { type: "testfire" },
+  let s = run(initial("p"), { type: "toPredict" }, { type: "predict", value: "A" }, { type: "reason", id: "r" }, { type: "commitPrediction" }, { type: "testfire" },
     { type: "error", message: "boom" });
   assert.equal(s.phase, "design");
   assert.equal(s.error, "boom");
@@ -48,7 +48,7 @@ t("errors return to the phase that made the call", () => {
 });
 
 t("hints count up to the number of tiers", () => {
-  const s = run(initial("p"), { type: "toPredict" }, { type: "predict", value: "A" }, { type: "commitPrediction" },
+  const s = run(initial("p"), { type: "toPredict" }, { type: "predict", value: "A" }, { type: "reason", id: "r" }, { type: "commitPrediction" },
     { type: "hint", max: 3 }, { type: "hint", max: 3 }, { type: "hint", max: 3 }, { type: "hint", max: 3 });
   assert.equal(s.hintsShown, 3);
   assert.equal(run(initial("p"), { type: "hint", max: 3 }).hintsShown, 0);   // not before design
@@ -79,7 +79,7 @@ t("slate calculator", () => {
 
 
 t("asking for the working after a miss charges the whole ladder", () => {
-  let s = run(initial("p"), { type: "toPredict" }, { type: "predict", value: "x" }, { type: "commitPrediction" },
+  let s = run(initial("p"), { type: "toPredict" }, { type: "predict", value: "x" }, { type: "reason", id: "r" }, { type: "commitPrediction" },
     { type: "hint", max: 4 }, { type: "testfire" }, { type: "verdict", verdict: { passed: false } });
   s = run(s, { type: "showWorking", max: 4 });
   assert.equal(s.phase, "testfire");
@@ -89,7 +89,7 @@ t("asking for the working after a miss charges the whole ladder", () => {
   assert.equal(s.phase, "design");
   assert.equal(s.hintsShown, 4);
   // not after a pass
-  const p = run(initial("p"), { type: "toPredict" }, { type: "predict", value: "x" }, { type: "commitPrediction" },
+  const p = run(initial("p"), { type: "toPredict" }, { type: "predict", value: "x" }, { type: "reason", id: "r" }, { type: "commitPrediction" },
     { type: "testfire" }, { type: "verdict", verdict: { passed: true } }, { type: "showWorking", max: 4 });
   assert.equal(p.phase, "debrief");
   assert.equal(p.hintsShown, 0);
@@ -105,7 +105,7 @@ t("prologue progress parses defensively", () => {
 t("the design is set only while designing, and a reopen starts pre-filled", () => {
   let s = run(initial("p", { band: "MWIR" }), { type: "set", id: "band", value: "LWIR" });
   assert.equal(s.candidate.band, "MWIR");                                       // not in brief
-  s = run(s, { type: "toPredict" }, { type: "predict", value: "x" }, { type: "commitPrediction" },
+  s = run(s, { type: "toPredict" }, { type: "predict", value: "x" }, { type: "reason", id: "r" }, { type: "commitPrediction" },
     { type: "set", id: "band", value: "LWIR" });
   assert.equal(s.candidate.band, "LWIR");
   s = run(s, { type: "testfire" }, { type: "set", id: "band", value: "MWIR" });
@@ -122,7 +122,7 @@ t("plain numbers parse defensively", () => {
   assert.equal(parseNumber(""), null);
 });
 t("a reload resumes the puzzle in progress", () => {
-  const mid = run(initial("p", { band: "MWIR" }), { type: "toPredict" }, { type: "predict", value: "x" }, { type: "commitPrediction" },
+  const mid = run(initial("p", { band: "MWIR" }), { type: "toPredict" }, { type: "predict", value: "x" }, { type: "reason", id: "r" }, { type: "commitPrediction" },
     { type: "answer", id: "a", text: "1.5" }, { type: "hint", max: 4 }, { type: "set", id: "band", value: "LWIR" },
     { type: "testfire" });
   const back = run(initial("p", { band: "MWIR" }), { type: "resume", draft: JSON.parse(JSON.stringify(toDraft(mid))) });
@@ -135,5 +135,24 @@ t("a reload resumes the puzzle in progress", () => {
   const pre = run(initial("p"), { type: "toPredict" }, { type: "predict", value: "x" });
   assert.equal(run(initial("p"), { type: "resume", draft: toDraft(pre) }).phase, "predict");
   assert.equal(run(initial("q"), { type: "resume", draft: toDraft(mid) }).phase, "brief");
+});
+t("a prediction needs a reason before it commits (UX item 2)", () => {
+  let s = run(initial("p"), { type: "toPredict" }, { type: "predict", value: "A" }, { type: "commitPrediction" });
+  assert.equal(s.phase, "predict");
+  s = run(s, { type: "reason", text: "   " }, { type: "commitPrediction" });
+  assert.equal(s.phase, "predict");                      // blank words are no reason
+  s = run(s, { type: "reason", text: "warm things glow long" }, { type: "commitPrediction" });
+  assert.equal(s.phase, "design");
+  assert.deepEqual(s.reason, { id: null, text: "warm things glow long" });
+  s = run(s, { type: "reason", id: "x" });
+  assert.equal(s.reason.id, null);                       // frozen with the prediction
+  const back = run(initial("p"), { type: "resume", draft: JSON.parse(JSON.stringify(toDraft(s))) });
+  assert.deepEqual(back.reason, s.reason);
+});
+t("predict: none goes straight to the design and resumes there", () => {
+  const s = run(initial("p"), { type: "toPredict", none: true });
+  assert.equal(s.phase, "design");
+  assert.equal(s.prediction, null);
+  assert.equal(run(initial("p"), { type: "resume", draft: toDraft(s), none: true }).phase, "design");
 });
 console.log(`${n} tests passed`);

@@ -37,6 +37,13 @@ async function fresh(page: Page) {
   await expect(page.getByTestId("ws-brief")).toContainText("305 K");
 }
 
+/** "What makes you think so?": the first offered reason, or a line of one's own where none is offered (UX item 2). */
+async function giveReason(page: Page) {
+  const offered = page.locator('[data-testid^="ws-reason-"][type="radio"]');
+  if (await offered.count()) await offered.first().check();
+  else await page.getByTestId("ws-reason-own").fill("A hunch from the story.");
+}
+
 /** A brand-new player: the game opens on the Prologue. */
 async function newcomer(page: Page) {
   await page.goto("/?view=wyrmsight");
@@ -58,6 +65,7 @@ test("puzzle 1.1: predict, miss, revise, pass, lock, resume after reload", async
   await page.getByTestId("ws-to-predict").click();
   await expect(page.getByTestId("ws-commit")).toBeDisabled();
   await page.getByLabel("Far Glow 8–12 µm").check();
+  await giveReason(page);
   await page.getByTestId("ws-commit").click();
   await expect(page.getByTestId("ws-predict")).toContainText("Far Glow 8–12 µm"); // the prediction is frozen
   await expect(page.getByLabel("Far Glow 8–12 µm")).toHaveCount(0);
@@ -106,6 +114,7 @@ test("puzzle 1.1: story, slice table, labelled hint ladder, and the working afte
   await expect(page.getByTestId("ws-story")).toContainText("Alchemist");                     // starts in the story
   await page.getByTestId("ws-to-predict").click();
   await page.getByLabel("Middle Glow 3–5 µm").check();
+  await giveReason(page);
   await page.getByTestId("ws-commit").click();
   // what to work from: the 305 K slice table and both reference cards; the spectrum waits under "Other reference"
   await expect(page.getByTestId("ws-slice-table")).toContainText("Share of a 305 K body's glow");
@@ -217,7 +226,8 @@ for (const scheme of ["light", "dark"] as const) {
     await fresh(page);
     await page.getByTestId("ws-to-predict").click();
     await page.getByLabel("Middle Glow 3–5 µm").check();
-    await page.getByTestId("ws-commit").click();
+    await giveReason(page);
+  await page.getByTestId("ws-commit").click();
     await page.getByTestId("ws-hint").click();
     const res = await new AxeBuilder({ page }).withTags(AXE).analyze();
     expect(res.violations.map((v) => `${v.id}: ${v.nodes[0]?.target?.join(" ")}`)).toEqual([]);
@@ -243,6 +253,7 @@ async function afterOneOne(page: Page) {
 async function predictAndDesign(page: Page, prediction: string) {
   await page.getByTestId("ws-to-predict").click();
   await page.getByTestId(`ws-predict-${prediction}`).check();
+  await giveReason(page);
   await page.getByTestId("ws-commit").click();
   await expect(page.getByTestId("ws-design")).toBeVisible();
 }
@@ -323,6 +334,7 @@ test("saving: a reload resumes mid-puzzle, a save file loads, and an engine chan
   await fresh(page);
   await page.getByTestId("ws-to-predict").click();
   await page.getByLabel("Far Glow 8–12 µm").check();
+  await giveReason(page);
   await page.getByTestId("ws-commit").click();
   await page.getByTestId("ws-answer-mwir-share").fill("1.5");
   await page.getByTestId("ws-hint").click();
@@ -367,6 +379,7 @@ test("UX 1: on 1440x900 puzzle 1.1 shows the needed rows, the card in use and ev
   await fresh(page);
   await page.getByTestId("ws-to-predict").click();
   await page.getByLabel("Far Glow 8–12 µm").check();
+  await giveReason(page);
   await page.getByTestId("ws-commit").click();
   await expect(page.getByTestId("ws-answer-lwir-share")).toBeVisible();
   await page.waitForTimeout(400);                                              // let the one-time scroll settle
@@ -396,9 +409,48 @@ test("UX 1: on a phone the answer boxes come straight after the table", async ({
   await fresh(page);
   await page.getByTestId("ws-to-predict").click();
   await page.getByLabel("Far Glow 8–12 µm").check();
+  await giveReason(page);
   await page.getByTestId("ws-commit").click();
   const table = await page.getByTestId("ws-slice-table").boundingBox();
   const answer = await page.getByTestId("ws-answer-mwir-share").boundingBox();
   expect(answer!.y).toBeGreaterThan(table!.y + table!.height);
   expect(answer!.y - (table!.y + table!.height)).toBeLessThan(250);
+});
+
+test("UX 2: the table is not in the page until the prediction is committed, with a reason", async ({ page }) => {
+  await fresh(page);
+  const hidden = async () => {
+    for (const id of ["ws-work", "ws-slice-table", "ws-spectrum-slate", "ws-other-reference", "ws-card-band-share-sum"])
+      await expect(page.getByTestId(id)).toHaveCount(0);
+    expect(await page.content()).not.toContain("each one-micron slice");     // not even hidden or collapsed
+  };
+  await hidden();                                                              // the brief
+  await page.getByTestId("ws-to-predict").click();
+  await hidden();                                                              // the prediction
+  await page.getByLabel("Far Glow 8–12 µm").check();
+  await expect(page.getByTestId("ws-commit")).toBeDisabled();
+  await expect(page.getByTestId("ws-commit-why")).toContainText("Pick a reason or write one");
+  await page.getByTestId("ws-reason-warm-glows-long").check();
+  await page.getByTestId("ws-reason-own").fill("the drake is barely warm");
+  await hidden();
+  await page.getByTestId("ws-commit").click();
+  await expect(page.getByTestId("ws-slice-table")).toBeVisible();
+  await expect(page.getByTestId("ws-predict")).toContainText("because “The drake is only warm, and warm bodies glow at long wavelengths” and “the drake is barely warm”");
+
+  // a miss: the prediction sits beside the result, and the reason's note waits for the estimate
+  await page.getByTestId("ws-answer-mwir-share").fill("20");
+  await page.getByTestId("ws-answer-lwir-share").fill("5");
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-prediction-result")).toContainText("You predicted");
+  await expect(page.getByTestId("ws-prediction-result")).toContainText("the drake is barely warm");
+  await expect(page.getByTestId("ws-reason-note")).toContainText("Once your estimate holds");
+  await expect(page.getByTestId("ws-prediction-result")).toContainText("The engine's answer shows once your estimate holds");
+  await expect(page.getByTestId("ws-prediction-result")).not.toContainText("(right)");    // a right guess is not confirmed early
+  await page.getByTestId("ws-revise").click();
+  await page.getByTestId("ws-answer-mwir-share").fill("1.4");
+  await page.getByTestId("ws-answer-lwir-share").fill("26");
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-prediction-result")).toContainText("(right)");
+  await expect(page.getByTestId("ws-reason-note")).toContainText("The working agrees");
+  await axe(page);
 });

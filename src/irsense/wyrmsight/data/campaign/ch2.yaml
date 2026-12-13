@@ -114,10 +114,8 @@ puzzles:
     steps:
       - {label: clear}
       - {label: fog, overrides: {atmosphere: {fog_visibility_km: 0.3, fog_depth_m: 200.0}}}   # the fog guided scenario's layer
-    predict:
-      kind: number
-      prompt: What share of the clear-air reach survives the fog?
-      unit: "%"
+    # the estimate is the prediction: reading the plot and dividing is a pure calculation (UX item 2)
+    predict: none
     answer:
       - id: surviving-share
         kind: number
