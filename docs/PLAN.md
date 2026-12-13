@@ -352,6 +352,11 @@ W48. **Learning chapters: hints and the working are free.** In the Prologue and 
     showing the working, but in a learning chapter that costs nothing. A note before 1.1 explains the stars once, and
     a second note before 2.1 says that hints count from Chapter 2 on.
 
+W49. **The empty-ledger note does not say "you can reopen it later".** The UX brief suggested that wording, but a
+    player cannot reopen a locked decision. The guild reopens one through a later request (W11, task 6). The note
+    reads: "No decisions locked yet. Each decision you lock is recorded here with your reason. If a later request
+    changes what is needed, the guild reopens it for you."
+
 ## Task list
 
 - [x] Phase 0: read code, golden snapshots, profile, this plan
@@ -899,7 +904,7 @@ recorded under Phase 4, with the AER notice and acknowledgement in `THIRD_PARTY.
 
 Chapters 1–2 of Wyrmsight (six puzzles, two Provings, one change request), built in the order of the technical doc's
 "Slice-one work breakdown", with teaching tasks T1–T3 added before task 5 (Zach's teaching principles, 2026-12-13).
-Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W48 above. A fresh-reader check joins task 10's playtest.
+Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W49 above. A fresh-reader check joins task 10's playtest.
 
 - [x] 1. Data model and loader (`model.py`, `loader.py`), `irsense wyrmsight check`; Ch 1–2 YAML with placeholders
 - [x] 2. Ledger (`ledger.py`): replay, reopen, save format, share-link encoding
@@ -1501,3 +1506,25 @@ outside Chapter 1's 1.0 (its screens are unchecked and its predictions have no `
   - The imager tests now open `?view=imager`; their default URL is the only change.
   - Playwright 53/53, plus the UX 5 and UX 6 tests again after a link-style fix. pytest was not re-run: only the
     README changed outside web/, and no test reads it.
+
+### UX rework item 7 results: orientation and safety (2026-12-13)
+
+- **Chapter map.** The header's place line ("Chapter 1 · 1.1 …  ▾ Map") is a button that opens a chapter map. The
+  Prologue and Chapter 1 are open. A later chapter opens once the previous chapter's Proving is in the ledger;
+  until then it says "Unlocks when you lock {Proving}, the Proving at the end of Chapter {n}." Each chapter shows
+  "locked in", "you are here" or "ahead" per puzzle. "Back to your puzzle" closes it.
+- **Ledger.** It is hidden in the Prologue (one column there). When empty it explains itself (W49 for the wording).
+- **Start over.** It is in the menu only and opens a confirmation that names what is lost: the count of locked
+  decisions, the draft or your place in the chapters, and any open requests. It says Prologue progress stays. It
+  offers "Download save first", "Start over" (styled as dangerous) and "Cancel".
+- **Disabled buttons explain why.** Test-fire: "Fill in both answers to test-fire." (and the one-answer, every-answer
+  and choose-a-design forms). Lock: "Write your reason in one line to lock." Prologue check: "Fill in all three
+  answers to check." Each note is tied to its button with `aria-describedby`.
+- Tests:
+  - Playwright "UX 7": the map opens from the title, Chapter 2 shows its unlock condition, the Prologue has no
+    ledger, the empty-ledger note shows in Chapter 1, the why-notes appear and clear, and Start over asks first,
+    names the locked decision, cancels cleanly and offers the download.
+  - Every older test that starts over now confirms. The UX 5 header test counts the place button. The saving test
+    now waits for the autosave before reloading (it raced on a slow run).
+  - Playwright wyrmsight spec 20/20.
+

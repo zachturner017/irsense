@@ -151,9 +151,14 @@ function GuidedStep({ id, campaign }: { id: string; campaign: Campaign }) {
           <output data-testid="ws-calc-out">{result}</output>
         </label>
         <HintLadder puzzle={p} shown={hints} onHint={() => setHints(hints + 1)} />
-        <button type="button" className="primary" disabled={!complete || busy} onClick={check} data-testid="ws-check">
+        <button type="button" className="primary" disabled={!complete || busy} onClick={check} aria-describedby={!complete ? "ws-check-why" : undefined} data-testid="ws-check">
           {busy ? "Checking…" : "Check"}
         </button>
+        {!complete && !busy ? (
+          <span id="ws-check-why" className="ws-note" data-testid="ws-check-why">
+            {" "}{p.answer.length === 1 ? "Fill in the answer to check." : p.answer.length === 2 ? "Fill in both answers to check."
+              : `Fill in all ${p.answer.length === 3 ? "three" : p.answer.length} answers to check.`}</span>
+        ) : null}
         <span className="ws-note"> Not graded: the guild checks your working and shows its own.</span>
       </section>
       </div>

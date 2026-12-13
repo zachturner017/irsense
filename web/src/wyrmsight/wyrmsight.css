@@ -155,3 +155,18 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 .ws-input { display: inline-flex; align-items: center; gap: 4px; }
 .ws-plot { min-height: 44px; }
 .ws-expert a { color: inherit; text-decoration: none; } .ws-expert a:hover { background: var(--page); }
+
+/* UX item 7: the chapter map, Start over, and the header's map button */
+.ws-pos { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; border: 0; background: none; padding: 0 6px;
+  color: var(--text-secondary); font: inherit; cursor: pointer; border-radius: 6px; }
+.ws-pos:hover { background: var(--page); }
+.ws-pos-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-pos-map { flex: none; color: var(--accent-text); white-space: pre; }
+.ws-main-solo { grid-template-columns: minmax(0, 1060px) !important; }
+.ws-map-chapters, .ws-map-puzzles { padding-left: 20px; }
+.ws-map-chapters > li { margin: 10px 0 16px; }
+.ws-map-chapters h3 { margin: 0 0 4px; }
+.ws-map-locked h3 { color: var(--text-secondary); }
+.ws-map-here { font-weight: 600; }
+.ws-map-unlock { border-left: 3px solid var(--axis); padding-left: 8px; }
+.ws button.danger { background: var(--error); color: #fff; border-color: var(--error); }
