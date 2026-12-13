@@ -90,7 +90,7 @@ test("puzzle 1.1: predict, miss, revise, pass, lock, resume after reload", async
   await expect(page.getByTestId("ws-debrief")).toContainText("The estimate holds");
   await expect(page.getByTestId("ws-ref-mwir-share")).toHaveText("1.43 %");
   await expect(page.getByTestId("ws-ref-lwir-share")).toHaveText("26.7 %");
-  await expect(page.getByTestId("ws-stars")).toContainText("★★☆");            // right prediction, one hint
+  await expect(page.getByTestId("ws-stars")).toContainText("★★★");            // right prediction; the hint is free in Chapter 1 (W48)
   await expect(page.locator(".ws-physics .katex").first()).toBeVisible();
 
   const res = await new AxeBuilder({ page }).withTags(AXE).analyze();
@@ -150,7 +150,7 @@ test("puzzle 1.1: story, slice table, labelled hint ladder, and the working afte
   await page.getByTestId("ws-answer-lwir-share").fill("26.7");
   await page.getByTestId("ws-fire").click();
   await expect(page.getByTestId("ws-debrief")).toContainText("The estimate holds");
-  await expect(page.getByTestId("ws-stars")).toContainText("★☆☆");          // wrong prediction, every hint used
+  await expect(page.getByTestId("ws-stars")).toContainText("★★☆");          // wrong prediction; hints are free in Chapter 1 (W48)
 });
 
 test("Prologue: lesson, peaks with a wrong answer that teaches, slices, then Chapter 1", async ({ page }) => {
@@ -505,4 +505,39 @@ test("UX 3: the spectrum reads plainly: relative glow, no 1e ticks, a readout by
   for (const inp of await page.locator('[data-testid^="ws-answer-"]').all()) await inp.fill("9.5");
   await page.getByTestId("ws-check").click();
   await expect(fig).toHaveAttribute("data-peaks", "3");
+});
+
+test("UX 4: learning is never penalised: free working, feedback that names the slip, Try again beside the boxes", async ({ page }) => {
+  const COST = /(working|hint)[^.]*\b(cost|costs|lose|loses|star)\b/i;
+  await newcomer(page);
+  expect(await page.locator("main").innerText()).not.toMatch(COST);                // the Prologue
+  await fresh(page);
+  await expect(page.getByTestId("ws-stars-note")).toContainText("hints and the working are free");   // the rule, once, first
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByLabel("Far Glow 8–12 µm").check();
+  await giveReason(page);
+  await page.getByTestId("ws-commit").click();
+  await expect(page.getByTestId("ws-stars-note")).toHaveCount(0);
+  // a common slip: only the 3–4 µm row for the Middle Glow
+  await page.getByTestId("ws-answer-mwir-share").fill("0.24");
+  await page.getByTestId("ws-answer-lwir-share").fill("26.7");
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-slip-mwir-share")).toContainText("equals the 3–4 µm row only");
+  await expect(page.getByTestId("ws-debrief")).toBeInViewport();
+  expect(await page.locator("main").innerText()).not.toMatch(COST);
+  await expect(page.getByText("Seeing the working is free in this chapter.")).toBeVisible();
+  // the working, then Try again: it stays open beside the boxes
+  await page.getByTestId("ws-show-working").click();
+  await expect(page.getByTestId("ws-working-mwir-share")).toBeVisible();
+  await page.getByTestId("ws-revise").click();
+  const last = page.locator(".ws-slate").getByTestId("ws-last-try");
+  await expect(last).toContainText("3–4 µm row only");
+  await expect(last.locator("details.ws-physics")).toHaveAttribute("open", "");
+  await expect(last).toBeInViewport();
+  await expect(page.getByTestId("ws-answer-mwir-share")).toBeInViewport();
+  await page.getByTestId("ws-answer-mwir-share").fill("1.43");
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-stars")).toContainText("★★★");                // the working cost nothing
+  await expect(page.getByTestId("ws-stars")).toContainText("free in this chapter");
+  await expect(page.getByTestId("ws-last-try")).toHaveCount(0);
 });

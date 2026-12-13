@@ -343,6 +343,7 @@ class Chapter:
     plots: dict                  # page -> tuple of plot ids unlocked in this chapter
     source: str
     prologue: bool = False       # the Prologue: no Proving, nothing graded
+    learning: bool = False       # hints and the working cost no stars, and no margin stars (UX item 4, PLAN.md W48)
     lessons: tuple[str, ...] = ()
     sequence: tuple[tuple[str, str], ...] = ()   # ("lesson" | "puzzle", id) in play order
 

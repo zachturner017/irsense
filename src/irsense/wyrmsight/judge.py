@@ -114,9 +114,34 @@ def margin_stars(thresholds, margin: float | None) -> int:
     return sum(margin >= t for t in thresholds)
 
 
-def insight_stars(prediction_correct: bool | None, hints_used: int) -> int:
-    """Game rule (not physics): one star for finishing, one for a correct prediction, one for using no hints."""
-    return 1 + int(bool(prediction_correct)) + int(hints_used == 0)
+def insight_stars(prediction_correct: bool | None, hints_used: int, learning: bool = False) -> int:
+    """Game rule (not physics): one star for finishing, one for a correct prediction, one for using no hints. In a
+    learning chapter hints and the working are free, so the third star is always earned (UX item 4, PLAN.md W48)."""
+    return 1 + int(bool(prediction_correct)) + int(learning or hints_used == 0)
+
+
+def is_learning(campaign: M.Campaign, puzzle: M.Puzzle) -> bool:
+    """The Prologue and the chapters marked ``learning``: nothing a learner does to learn costs a star there."""
+    ch = next((c for c in campaign.chapters if c.number == puzzle.chapter), None)
+    return ch is not None and (ch.prologue or ch.learning)
+
+
+# The stars rule, shown once before the first puzzle that gives stars and before stars for hints first apply.
+STARS_NOTE = ("Each locked decision earns up to three stars: one for finishing, one for a right prediction and one for "
+              "solving it without hints. In the Prologue and Chapter 1, hints and the working are free: ask for them as "
+              "often as you like.")
+STARS_LATER_NOTE = ("From this chapter on, hints count: the third star is for solving a decision without hints or the "
+                    "working. Asking for them is still allowed, and never stops you finishing.")
+
+
+def stars_note(campaign: M.Campaign, puzzle: M.Puzzle) -> str | None:
+    """The stars rule for the first graded puzzle, and the hint rule for the first graded puzzle outside a learning
+    chapter (the brief shows it before the player starts)."""
+    order = [campaign.puzzles[p] for p in campaign.puzzle_order() if campaign.puzzles[p].graded]
+    if order and order[0].id == puzzle.id:
+        return STARS_NOTE
+    later = next((p for p in order if not is_learning(campaign, p)), None)
+    return STARS_LATER_NOTE if later is not None and later.id == puzzle.id else None
 
 
 def resolve_prediction(puzzle: M.Puzzle, answers_ref: dict) -> str | None:
@@ -230,6 +255,7 @@ def judge(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: di
         ok, err = _answer_ok(a, given, ref[a.id])
         ans_out.append(dict(id=a.id, metric=a.metric, given=given, passed=ok,
                             off=None if ok or err is None else ("high" if err > 0 else "low"),
+                            slip=None if ok or given is None else slip(puzzle, a, given, ref),
                             tolerance={k: v for k, v in (("rel", a.tolerance.rel), ("abs", a.tolerance.abs)) if v is not None}))
     all_answers_ok = all(a["passed"] for a in ans_out)
     # graded puzzles reveal the engine's number and working once every answer is within tolerance (until then the
@@ -248,8 +274,9 @@ def judge(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: di
     correct_choice = resolve_prediction(puzzle, ref)
     pred_correct = None if correct_choice is None or prediction is None else prediction_right(puzzle, prediction, correct_choice)
     # predict: none has nothing to get wrong, so its prediction star is earned (PLAN.md W46)
-    stars = dict(margin=margin_stars(puzzle.stars.margin, margin) if passed and puzzle.graded else 0,
-                 insight=insight_stars(True if puzzle.predict.kind == "none" else pred_correct, hints_used)
+    learning = is_learning(campaign, puzzle)
+    stars = dict(margin=margin_stars(puzzle.stars.margin, margin) if passed and puzzle.graded and not learning else 0,
+                 insight=insight_stars(True if puzzle.predict.kind == "none" else pred_correct, hints_used, learning)
                  if passed and puzzle.graded else 0)
     shown = reveal or passed
     mis = [dict(id=m.id, text=m.text.text) for m in puzzle.debrief.misconceptions
@@ -263,7 +290,7 @@ def judge(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: di
                         reason=_reason_out(puzzle, reason, shown)),
         debrief=dict(misconceptions=mis, explain=list(puzzle.debrief.explain)),
         steps={k: {m: v for m, v in st.items() if m not in ("snr", "ranges_km", "envelope_notices")} for k, st in step_results.items()},
-        graded=puzzle.graded,
+        graded=puzzle.graded, learning=learning,
         entry=None if not puzzle.graded else dict(puzzle=puzzle.id, design=candidate, prediction=dict(
                    kind=puzzle.predict.kind, value=prediction, correct=pred_correct, **({"reason": reason} if reason else {})),
                    result=dict(passed=bool(passed), margin=margin, stars=stars), hints_used=hints_used),
@@ -328,6 +355,52 @@ def _answer_reference(a: M.AnswerItem, steps: dict):
             raise JudgeError(f"{a.id}: both steps need a Pd 0.9 crossing inside the sweep (content bug)")
         return num["value_km"] / den["value_km"]
     raise JudgeError(f"{a.id}: the {a.metric} answer is not implemented yet")
+
+
+# ----------------------------------------------------------------------------- wrong-answer feedback (UX item 4)
+def _um(x: float) -> str:
+    return f"{x:g}"
+
+
+def slip(puzzle: M.Puzzle, a: M.AnswerItem, given, ref: dict) -> str | None:
+    """What a wrong band share is made of, read against the puzzle's slice table (as the player sees it, rounded to
+    0.01 %): one row, a run of rows that misses or overshoots the band, the other band's share, or a fraction typed
+    where a percent was asked. Names the likely slip without giving the right number; None for other answers.
+    Feedback only: it never changes the grade."""
+    m = puzzle.method
+    if a.metric != "band_emission_fraction" or m is None or m.kind != "slice_table" or not isinstance(given, (int, float)):
+        return None
+    from .formulas import emission_slices
+    rows = emission_slices(**{k: float(v) for k, v in m.args.items()})
+    shown = [round(r["fraction"] * 100, 2) / 100 for r in rows]
+    lo, hi = float(a.args["lambda_min_um"]), float(a.args["lambda_max_um"])
+    g = float(given)
+
+    def near(x: float) -> bool:
+        return abs(g - x) <= max(0.00015, 0.01 * abs(x))
+
+    band = f"{_um(lo)} to {_um(hi)} µm"
+    if near(ref[a.id] / 100):
+        return "This looks like the share as a fraction. The slate takes a percent: multiply by 100."
+    for o in puzzle.answer:
+        if o.id != a.id and o.metric == a.metric and isinstance(ref.get(o.id), (int, float)) and near(ref[o.id]):
+            return (f"This is the share for the other band ({_um(o.args['lambda_min_um'])} to {_um(o.args['lambda_max_um'])} µm). "
+                    "Check which box is which.")
+    # plausible slips stay near the band: rows starting and ending within two slices of its edges
+    first = min(range(len(rows)), key=lambda k: abs(rows[k]["lo_um"] - lo))
+    last = min(range(len(rows)), key=lambda k: abs(rows[k]["hi_um"] - hi))
+    span = range(max(0, first - 2), min(len(rows), last + 3))
+    for i in span:
+        r = rows[i]
+        if near(shown[i]) and not (r["lo_um"] == lo and r["hi_um"] == hi):
+            return f"This equals the {_um(r['lo_um'])}–{_um(r['hi_um'])} µm row only. The band runs from {band}: add every slice inside it."
+    runs = sorted(((i, j) for i in span for j in span if j > i and abs(i - first) <= 2 and abs(j - last) <= 2),
+                  key=lambda ij: abs(ij[0] - first) + abs(ij[1] - last))       # the nearest miss first
+    for i, j in runs:
+        if (rows[i]["lo_um"], rows[j]["hi_um"]) != (lo, hi) and near(sum(shown[i:j + 1])):
+                return (f"This is the {_um(rows[i]['lo_um'])}–{_um(rows[j]['hi_um'])} µm rows added up. The band runs from "
+                        f"{band}: check the first and last rows you added.")
+    return f"Check which rows you added: the band runs from {band}, so add the slices from {_um(lo)} µm up to {_um(hi)} µm."
 
 
 def _answer_ok(a: M.AnswerItem, given, ref) -> tuple[bool, float | None]:

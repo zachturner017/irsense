@@ -106,3 +106,10 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 .ws-plot:focus-visible { outline: 2px solid var(--accent, #0969da); outline-offset: 2px; }
 .ws-readout { margin: 4px 0; min-height: 1.4em; font-variant-numeric: tabular-nums; }
 .ws-scale { display: inline-flex; align-items: center; gap: 4px; }
+
+/* UX item 4: feedback that teaches, the last try beside the slate, the stars note */
+.ws-slip { margin: 2px 0 4px; color: var(--text-secondary, #57606a); }
+.ws-last-try { border-left: 3px solid var(--series-2, #e8590c); padding: 4px 10px; margin: 0 0 10px; }
+.ws-last-try h4 { margin: 0 0 4px; }
+.ws-last-try ul { margin: 0 0 6px; padding-left: 18px; }
+.ws-stars-note { border: 1px solid var(--border, #d0d7de); border-radius: 6px; padding: 8px 12px; }

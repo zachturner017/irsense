@@ -346,6 +346,12 @@ W47. **A right prediction is not confirmed before the estimate holds.** W41 hid 
     prediction. The debrief still printed "(right)" after a right one, which gave the answer away as well (the open
     question from task 10). Until the estimate holds, the debrief now says the answer shows later, either way.
 
+W48. **Learning chapters: hints and the working are free.** In the Prologue and in chapters marked `learning: true`
+    (Chapter 1), asking for hints or the working does not cost the no-hints star, and no margin stars are given.
+    This is UX item 4, which overrides the cost from W28. The judge still asks for the whole hint ladder before
+    showing the working, but in a learning chapter that costs nothing. A note before 1.1 explains the stars once, and
+    a second note before 2.1 says that hints count from Chapter 2 on.
+
 ## Task list
 
 - [x] Phase 0: read code, golden snapshots, profile, this plan
@@ -893,7 +899,7 @@ recorded under Phase 4, with the AER notice and acknowledgement in `THIRD_PARTY.
 
 Chapters 1–2 of Wyrmsight (six puzzles, two Provings, one change request), built in the order of the technical doc's
 "Slice-one work breakdown", with teaching tasks T1–T3 added before task 5 (Zach's teaching principles, 2026-12-13).
-Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W47 above. A fresh-reader check joins task 10's playtest.
+Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W48 above. A fresh-reader check joins task 10's playtest.
 
 - [x] 1. Data model and loader (`model.py`, `loader.py`), `irsense wyrmsight check`; Ch 1–2 YAML with placeholders
 - [x] 2. Ledger (`ledger.py`): replay, reopen, save format, share-link encoding
@@ -1426,3 +1432,33 @@ outside Chapter 1's 1.0 (its screens are unchecked and its predictions have no `
     note and the readout units. The peak dots appear after Check.
 - Results: Playwright 45/45. After the final label fix (canvas text alignment), the UX 3 and Prologue tests were
   re-run and passed. pytest was not re-run: no Python changed since its 758-pass run.
+
+### UX rework item 4 results: never penalise learning (2026-12-13)
+
+- **Learning chapters (W48).** `chapter.learning` is a new key, set for Chapter 1. `judge.is_learning` covers the
+  Prologue and the learning chapters. `insight_stars(..., learning=True)` always gives the third star, and no margin
+  stars are given. The verdict carries `learning`, and `/puzzle` carries `learning` and `stars_note`.
+- **Copy.** The debrief says "Seeing the working is free in this chapter". The star line reads "(finishing and a right
+  prediction; hints and the working are free in this chapter)". No Ch0/Ch1 copy ties the working to a loss.
+- **Stars rule.** The rule is shown once, as a note in the brief of the first starred puzzle (1.1). The hint rule is
+  shown before it first applies (2.1).
+- **Wrong-answer feedback.** `judge.slip` reads a wrong band share against the puzzle's slice table, rounded to 0.01 %
+  as shown, and names what it is made of:
+  - one row ("This equals the 3–4 µm row only");
+  - a run of rows that misses or overshoots the band (nearest miss first, within two slices of the band's edges);
+  - the other band's share;
+  - a fraction typed where a percent was asked.
+  Otherwise it says "Check which rows you added". It never gives the right number and never changes the grade. The
+  Prologue shows it too.
+- **Try again.** "Try again" replaces "Revise the estimate". It keeps the last try's feedback, and the working if it
+  was shown (open), at the top of the slate beside the answer boxes. It also scrolls the workbench back into view. The
+  debrief now scrolls into view when it arrives.
+- **Tests.**
+  - pytest `test_ch1_p1_feedback_names_the_slip` covers 8 slips, plus `test_learning_chapters_charge_no_stars_for_hints_or_working`
+    and `test_stars_rule_is_noted_once_before_it_first_applies`.
+  - Playwright "UX 4" checks that no Prologue or 1.1 page text ties the working or hints to a cost or a star. It also
+    covers the slip, the debrief in view, the working kept open beside the boxes after Try again, and three stars
+    after seeing the working.
+  - Two older tests now expect the new star counts.
+  - pytest 766 passed before those two expectations were updated, and their file then passed (44). Playwright 44/46
+    before the same update; the 3 affected tests then passed.

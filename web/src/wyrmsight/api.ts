@@ -176,6 +176,8 @@ export interface AnswerSpec {
 export interface Puzzle extends PuzzleSummary {
   brief: string;
   predict: { kind: string; prompt: string; choices: string[] | null; unit: string | null; reasons: { id: string; text: string }[] };
+  learning?: boolean;                 // hints and the working cost no stars (UX item 4)
+  stars_note?: string | null;         // the stars rule, shown once before it first applies
   answer: AnswerSpec[];
   steps: string[];
   unlocked: Unlocked[];
@@ -234,6 +236,7 @@ export interface AnswerVerdict {
   given: number | null;
   passed: boolean;
   off: "high" | "low" | null;
+  slip?: string | null;               // what a wrong answer is made of (UX item 4)
   reference: number | null;
   working: { equation: string; steps: string[]; functions: string[] } | null;
   tolerance: { rel?: number; abs?: number };
@@ -250,6 +253,7 @@ export interface Verdict {
   prediction: { kind: string; value: unknown; correct: boolean | null; answer: string | null;
     reason: { id: string | null; text: string | null; own: string | null; note: string | null } | null };
   graded?: boolean;
+  learning?: boolean;
   debrief: { misconceptions: { id: string; text: string }[]; explain: string[] };
 }
 

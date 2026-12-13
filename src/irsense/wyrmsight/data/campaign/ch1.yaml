@@ -6,6 +6,8 @@ chapter:
   number: 1
   title: The Heat of Wyrms
   beat: The guild learns that dragons glow in a light no eye sees.
+  # a learning chapter (UX item 4, PLAN.md W48): hints and the working cost no stars, and no margin stars yet
+  learning: true
   plots:
     irst: [pd, spectrum, shootout]
     imager: [diurnal, pd]

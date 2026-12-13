@@ -76,6 +76,8 @@ def puzzle_public(p: M.Puzzle, c: M.Campaign | None = None) -> dict:
                 requirement=[dict(metric=r.metric, op=r.op, value=r.value, steps=list(r.steps or ()) or None)
                              for r in p.requirement if not M.is_placeholder(r.value)],
                 story=_text(p.story), teaches=list(p.teaches),
+                # UX item 4: hints and the working are free in a learning chapter; the stars rule is shown once
+                learning=J.is_learning(c, p), stars_note=J.stars_note(c, p),
                 hints=[h["text"] for h in T.hint_ladder(c, p)], hint_ladder=T.hint_ladder(c, p),
                 # in_use: the equation computes one of the slate's answers (shown beside the slate; the rest are
                 # "other reference", UX item 1)

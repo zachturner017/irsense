@@ -171,6 +171,7 @@ function GuidedStep({ id, campaign }: { id: string; campaign: Campaign }) {
                   {a.reference !== null ? <> · the engine says <strong data-testid={`ws-ref-${a.id}`}>{shown(spec, a.reference)}</strong></> : null}
                   {a.passed ? " ✓" : a.off ? ` · too ${a.off}` : ""}
                 </p>
+                {a.slip ? <p className="ws-slip" data-testid={`ws-slip-${a.id}`}>{a.slip}</p> : null}
                 {a.working ? (
                   <details open={!a.passed} className="ws-physics">
                     <summary>{a.passed ? "The guild's working" : "How to get there"}</summary>

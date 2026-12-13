@@ -1,6 +1,6 @@
 // After the test-fire: the debrief (requirements, slate answers, prediction, misconceptions, working, why the reach
 // changes between steps), the change requests a lock fires, and the chapter's end.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { stepAttribution, type Attribution, type Campaign, type ChangeRequest, type Puzzle, type Regrade, type SaveGame, type StepAttribution, type Verdict } from "./api";
 import { choiceLabel, clock, reachText, stageLabel, type Lens } from "./lens";
 import { Tex } from "./Tex";
@@ -19,7 +19,37 @@ function refText(metric: string, v: unknown): string {
   return answerText(metric, v);
 }
 
+/** "Your last try" beside the slate after Try again: what was off, the likely slip, and the working if it was shown. */
+export function LastTry({ verdict, puzzle }: { verdict: Verdict; puzzle: Puzzle }) {
+  const prompts = Object.fromEntries(puzzle.answer.map((a) => [a.id, a.prompt]));
+  const metrics = Object.fromEntries(puzzle.answer.map((a) => [a.id, a.metric]));
+  const missed = verdict.answers.filter((a) => !a.passed);
+  return (
+    <section className="ws-last-try" aria-label="Your last try" data-testid="ws-last-try">
+      <h4>Your last try</h4>
+      <ul>
+        {missed.map((a) => (
+          <li key={a.id}>{prompts[a.id]}: {answerText(metrics[a.id], a.given)}
+            {a.off ? <> · <strong>too {metrics[a.id] === "crossover_hours" ? (a.off === "high" ? "late" : "early") : a.off}</strong></> : null}
+            {a.slip ? <div className="ws-slip">{a.slip}</div> : null}
+          </li>
+        ))}
+      </ul>
+      {missed.map((a) => a.working ? (
+        <details key={a.id} open className="ws-physics">
+          <summary>How to get there: {prompts[a.id]}</summary>
+          <Tex tex={a.working.equation} />
+          <ol>{a.working.steps.map((s, j) => <li key={j}>{s}</li>)}</ol>
+        </details>
+      ) : null)}
+    </section>
+  );
+}
+
 export function Debrief({ verdict, puzzle, lens }: { verdict: Verdict; puzzle: Puzzle; lens: Lens }) {
+  const here = useRef<HTMLElement>(null);
+  // bring the result into view when it arrives (UX item 4: it sat below the slate, off screen)
+  useEffect(() => { here.current?.scrollIntoView({ block: "nearest" }); }, [verdict]);
   const prompts = Object.fromEntries(puzzle.answer.map((a) => [a.id, a.prompt]));
   const metrics = Object.fromEntries(puzzle.answer.map((a) => [a.id, a.metric]));
   const withWorking = verdict.answers.filter((a) => a.working);
@@ -28,7 +58,7 @@ export function Debrief({ verdict, puzzle, lens }: { verdict: Verdict; puzzle: P
   const heading = verdict.passed ? (estimate ? "The estimate holds" : "The design holds")
     : working ? "Not yet: here is the working" : "Not yet";
   return (
-    <section className={`ws-debrief ${verdict.passed ? "pass" : "fail"}`} aria-live="polite" data-testid="ws-debrief">
+    <section ref={here} className={`ws-debrief ${verdict.passed ? "pass" : "fail"}`} aria-live="polite" data-testid="ws-debrief">
       <h3>{heading}</h3>
       {verdict.requirements.length ? (
         <table className="ws-table" data-testid="ws-requirements">
@@ -56,6 +86,7 @@ export function Debrief({ verdict, puzzle, lens }: { verdict: Verdict; puzzle: P
               {prompts[a.id]}: you said {answerText(metrics[a.id], a.given)}
               {a.reference !== null ? <> · the engine says <strong data-testid={`ws-ref-${a.id}`}>{refText(metrics[a.id], a.reference)}</strong></> : null}
               {a.off ? <> · <strong>too {metrics[a.id] === "crossover_hours" ? (a.off === "high" ? "late" : "early") : a.off}</strong></> : null}
+              {a.slip ? <div className="ws-slip" data-testid={`ws-slip-${a.id}`}>{a.slip}</div> : null}
             </li>
           ))}
         </ul>
@@ -64,7 +95,8 @@ export function Debrief({ verdict, puzzle, lens }: { verdict: Verdict; puzzle: P
       {verdict.debrief.misconceptions.map((m) => <p key={m.id} className="ws-misconception">{m.text}</p>)}
       {verdict.passed ? (
         <p data-testid="ws-stars">Insight stars: {"★".repeat(verdict.stars.insight)}{"☆".repeat(3 - verdict.stars.insight)}
-          <span className="ws-note"> (finishing, a right prediction, no hints)</span></p>
+          <span className="ws-note">{verdict.learning ? " (finishing and a right prediction; hints and the working are free in this chapter)"
+            : " (finishing, a right prediction, no hints)"}</span></p>
       ) : null}
       {withWorking.map((a, i) => a.working ? (
         <details key={a.id} open={i === 0 || !a.passed} className="ws-physics" data-testid={`ws-working-${a.id}`}>

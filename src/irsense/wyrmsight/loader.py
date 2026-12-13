@@ -1017,12 +1017,16 @@ def _read_chapter(ctx, lib, rel, mentors) -> tuple[M.Chapter | None, list[M.Puzz
     if data is None or _mapping(ctx, data, (), {"chapter", "puzzles"}, {"lessons"}) is None:
         return None, [], []
     ch = data["chapter"]
-    if _mapping(ctx, ch, ("chapter",), {"id", "number", "title", "beat"}, {"plots", "prologue"}) is None:
+    if _mapping(ctx, ch, ("chapter",), {"id", "number", "title", "beat"}, {"plots", "prologue", "learning"}) is None:
         return None, [], []
     prologue = ch.get("prologue", False)
     if not isinstance(prologue, bool):
         ctx.error(("chapter", "prologue"), "expected true or false")
         prologue = False
+    learning = ch.get("learning", False)
+    if not isinstance(learning, bool):
+        ctx.error(("chapter", "learning"), "expected true or false")
+        learning = False
     number = ch.get("number")
     if not isinstance(number, int) or isinstance(number, bool) or number < 0 or (number == 0) != prologue:
         ctx.error(("chapter", "number"), "expected a positive integer (0 for the Prologue, and only for it)")
@@ -1073,7 +1077,7 @@ def _read_chapter(ctx, lib, rel, mentors) -> tuple[M.Chapter | None, list[M.Puzz
     chapter = M.Chapter(id=_str(ctx, ch, "id", ("chapter",)), number=number, title=_str(ctx, ch, "title", ("chapter",)),
                         beat=_text(ctx, ch.get("beat"), ("chapter", "beat")), puzzles=tuple(p.id for p in puzzles),
                         proving=provings[0].id if provings else "", plots={k: tuple(v or ()) for k, v in plots.items()},
-                        source=rel, prologue=prologue, lessons=tuple(ls.id for ls in lessons), sequence=tuple(sequence))
+                        source=rel, prologue=prologue, learning=learning, lessons=tuple(ls.id for ls in lessons), sequence=tuple(sequence))
     return chapter, puzzles, lessons
 
 

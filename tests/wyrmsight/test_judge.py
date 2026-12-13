@@ -98,14 +98,14 @@ def test_asking_for_the_working_after_a_miss(camp):
     # passing afterwards earns no no-hints star
     v = J.judge(camp, Ledger(), P11, answers={"mwir-share": 0.015, "lwir-share": 0.25}, prediction=LW, hints_used=n,
                 show_working=True)
-    assert v["passed"] and v["stars"]["insight"] == 2
+    assert v["passed"] and v["stars"]["insight"] == 3        # Chapter 1 is a learning chapter: the working is free (UX item 4, W48)
 
 
 def test_wrong_prediction_gets_the_misconception(camp):
     v = j11(camp, 0.015, 0.25, prediction=MW, hints=2)
     assert v["passed"] and v["prediction"]["correct"] is False and v["prediction"]["answer"] == LW
     assert [m["id"] for m in v["debrief"]["misconceptions"]] == ["hot-means-short"]
-    assert v["stars"]["insight"] == 1
+    assert v["stars"]["insight"] == 2        # a wrong prediction still misses its star; hints are free in Chapter 1 (W48)
 
 
 def test_missing_answer_fails(camp):
@@ -306,3 +306,40 @@ def test_predict_none_takes_no_prediction(camp):
     J._check_prediction(fog, None)
     with pytest.raises(J.JudgeError, match="no reason"):
         J._check_reason(fog, {"text": "x"})
+
+
+# ----------------------------------------------------------------------------- UX item 4: never penalise learning
+@pytest.mark.parametrize("mw, lw, which, text", [
+    (0.0024, 0.2672, "mwir-share", "3–4 µm row only"),
+    (0.0024 + 0.0119 + 0.0286, 0.2672, "mwir-share", "3–6 µm rows added up"),
+    (0.000143, 0.2672, "mwir-share", "as a fraction"),
+    (0.0143, 0.0669, "lwir-share", "8–9 µm row only"),
+    (0.0143, 0.0669 + 0.0691, "lwir-share", "8–10 µm rows added up"),
+    (0.0143, 0.0143, "lwir-share", "other band (3 to 5 µm)"),
+    (0.0143, 0.002672, "lwir-share", "as a fraction"),
+    (0.0143, 0.50, "lwir-share", "Check which rows you added"),
+])
+def test_ch1_p1_feedback_names_the_slip(camp, mw, lw, which, text):
+    """The common 1.1 slips are named from the slice table, without giving the right number."""
+    v = j11(camp, mw, lw)
+    a = next(x for x in v["answers"] if x["id"] == which)
+    assert not a["passed"] and text in a["slip"]
+    other = next(x for x in v["answers"] if x["id"] != which)
+    assert other["passed"] and other["slip"] is None
+    assert a["reference"] is None and "26.7" not in a["slip"] and "1.43" not in a["slip"]
+
+
+def test_learning_chapters_charge_no_stars_for_hints_or_working(camp):
+    p = camp.puzzles[P11]
+    assert J.is_learning(camp, p) and not J.is_learning(camp, camp.puzzles["ch2-p1-thirsty"])
+    free = J.judge(camp, Ledger(), P11, answers={"mwir-share": 0.0143, "lwir-share": 0.2672}, prediction=LW,
+                   hints_used=len(p.hints), show_working=True)
+    assert free["passed"] and free["stars"]["insight"] == 3 and free["learning"] is True
+    assert J.insight_stars(True, 2, learning=False) == 2 and J.insight_stars(True, 2, learning=True) == 3
+
+
+def test_stars_rule_is_noted_once_before_it_first_applies(camp):
+    notes = {pid: J.stars_note(camp, camp.puzzles[pid]) for pid in camp.puzzle_order()}
+    shown = {k: v for k, v in notes.items() if v}
+    assert list(shown) == [P11, "ch2-p1-thirsty"]
+    assert "free" in shown[P11] and "hints count" in shown["ch2-p1-thirsty"]

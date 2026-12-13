@@ -11,7 +11,7 @@ import { Prologue } from "./Prologue";
 import { HintLadder, MethodView, EquationCardView, Paragraphs } from "./Teaching";
 import { SpectrumPlot } from "./SpectrumPlot";
 import { DesignControls, PreviewView, usePreview } from "./Design";
-import { ChapterEnd, Debrief, reasonText, RegradePanel, RequestPanel, StepWhy } from "./Outcome";
+import { ChapterEnd, Debrief, LastTry, reasonText, RegradePanel, RequestPanel, StepWhy } from "./Outcome";
 import { choiceLabel, type Lens } from "./lens";
 import "./wyrmsight.css";
 
@@ -44,6 +44,8 @@ export function WyrmsightApp() {
   const [save, setSave] = useState<SaveGame | null>(null);
   const [puzzle, setPuzzle] = useState<Puzzle | null>(null);
   const [verdict, setVerdict] = useState<Verdict | null>(null);
+  const [lastMiss, setLastMiss] = useState<Verdict | null>(null);     // kept beside the slate after Try again
+  const [tries, setTries] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [rationale, setRationale] = useState("");
   const [loop, dispatch] = useReducer(reduce, initial(""));
@@ -155,6 +157,7 @@ export function WyrmsightApp() {
     try {
       const v = await judge(save, j);
       setVerdict(v);
+      setLastMiss(null);
       dispatch({ type: "verdict", verdict: v });
     } catch (e) {
       dispatch({ type: "error", message: (e as Error).message });
@@ -298,6 +301,10 @@ export function WyrmsightApp() {
               </p>
             ) : null}
 
+            {loop.phase === "brief" && puzzle.stars_note ? (
+              // the stars rule, once, before it first applies (UX item 4)
+              <p className="ws-stars-note" role="note" data-testid="ws-stars-note"><strong>How stars work.</strong> {puzzle.stars_note}</p>
+            ) : null}
             {loop.phase === "brief" ? (
               <button type="button" className="primary" onClick={() => dispatch({ type: "toPredict", none: puzzle.predict.kind === "none" })}
                 data-testid="ws-to-predict">
@@ -359,7 +366,8 @@ export function WyrmsightApp() {
                 ) : null}
                 {hasSlate ? (
                   <Workbench puzzle={puzzle} answers={loop.answers} editable={loop.phase === "design"}
-                    onAnswer={(id, text) => dispatch({ type: "answer", id, text })} scrollTo={loop.phase === "design"}>
+                    onAnswer={(id, text) => dispatch({ type: "answer", id, text })} scrollTo={loop.phase === "design"} scrollKey={tries}
+                    beside={loop.phase === "design" && lastMiss ? <LastTry verdict={lastMiss} puzzle={puzzle} /> : null}>
                     <HintLadder puzzle={puzzle} shown={loop.hintsShown} onHint={() => dispatch({ type: "hint", max: puzzle.hint_ladder.length })}
                       canAsk={loop.phase === "design"} />
                     <button type="button" className="primary" disabled={!(loop.phase === "design" && judging() !== null)} onClick={testFire}
@@ -391,13 +399,15 @@ export function WyrmsightApp() {
 
             {loop.phase === "debrief" && verdict && !verdict.passed ? (
               <div className="ws-nav">
-                <button type="button" onClick={() => dispatch({ type: "revise" })} data-testid="ws-revise">
-                  {puzzle.answer.length ? "Revise the estimate" : "Revise the design"}
+                <button type="button" className="primary" data-testid="ws-revise"
+                  onClick={() => { setLastMiss(verdict); setTries((n) => n + 1); dispatch({ type: "revise" }); }}>
+                  Try again
                 </button>
                 {!loop.workingShown && verdict.answers.some((a) => !a.passed) ? (
                   <>
                     <button type="button" onClick={showWorking} data-testid="ws-show-working">Show me the working</button>
-                    <span className="ws-note">Seeing the working uses every hint, so it costs the no-hints star.</span>
+                    <span className="ws-note">{puzzle.learning ? "Seeing the working is free in this chapter."
+                      : "Seeing the working uses every hint, so it costs the no-hints star."}</span>
                   </>
                 ) : null}
               </div>
@@ -427,18 +437,24 @@ export function WyrmsightApp() {
 function Workbench(props: {
   puzzle: Puzzle; answers: Record<string, string>; editable: boolean; onAnswer: (id: string, text: string) => void;
   scrollTo: boolean; children: ReactNode;
+  /** scrolls the work back into view when it changes (Try again) */
+  scrollKey?: number;
+  /** shown at the top of the slate: the last try's feedback and working (UX item 4) */
+  beside?: ReactNode;
 }) {
   const { puzzle } = props;
   const [expr, setExpr] = useState("");
   const ref = useRef<HTMLDivElement>(null);
-  const scrolled = useRef(false);
+  const scrolled = useRef<number | null>(null);
   useEffect(() => {
-    // on entering the design, bring the work to the top of the screen once, so the learner need not scroll to it
-    if (props.scrollTo && !scrolled.current && ref.current) {
-      scrolled.current = true;
+    // on entering the design (and again after Try again), bring the work to the top of the screen, so the learner
+    // need not scroll to it
+    const key = props.scrollKey ?? 0;
+    if (props.scrollTo && scrolled.current !== key && ref.current) {
+      scrolled.current = key;
       ref.current.scrollIntoView({ block: "start" });
     }
-  }, [props.scrollTo]);
+  }, [props.scrollTo, props.scrollKey]);
   let result: string;
   try {
     result = expr.trim() ? String(Number(calc(expr).toPrecision(6))) : "";
@@ -461,6 +477,7 @@ function Workbench(props: {
         </div>
         <section className="ws-slate" aria-labelledby="ws-slate-h">
           <h3 id="ws-slate-h">The guild's slate</h3>
+          {props.beside}
           {puzzle.answer.map((a) => a.kind === "interval" ? (
             <fieldset key={a.id} className="ws-answer ws-interval" disabled={!props.editable}>
               <legend>{a.prompt} (within {a.tolerance.abs ?? 0} {a.unit ?? ""} of the engine; at most 3 h wide)</legend>
