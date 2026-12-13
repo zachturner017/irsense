@@ -49,9 +49,9 @@ export function neededSlices(slices: { lo_um: number; hi_um: number }[], bands: 
   return keep;
 }
 
-export function MethodView({ method, bands = [] }: { method: Method; bands?: [number, number][] }) {
+export function MethodView({ method, bands = [], peaks = false }: { method: Method; bands?: [number, number][]; peaks?: boolean }) {
   const [all, setAll] = useState(false);
-  if (method.kind === "spectrum_plot") return <SpectrumPlot id="method" temperatures={method.args.temperatures_k} />;
+  if (method.kind === "spectrum_plot") return <SpectrumPlot id="method" temperatures={method.args.temperatures_k} peaks={peaks} />;
   if (method.kind === "slice_table") {
     const keep = neededSlices(method.slices, bands);
     const trimmed = bands.length > 0 && keep.size < method.slices.length;

@@ -498,7 +498,7 @@ function Workbench(props: {
         <details className="ws-other" data-testid="ws-other-reference">
           <summary>Other reference</summary>
           {other.map((eq) => <EquationCardView key={eq.id} eq={eq} />)}
-          {sliceTemp !== null ? <SpectrumPlot id="slate" temperatures={[sliceTemp]} explore={false} table={false} /> : null}
+          {sliceTemp !== null ? <SpectrumPlot id="slate" temperatures={[sliceTemp]} explore={false} table={false} peaks /> : null}
         </details>
       ) : null}
     </>

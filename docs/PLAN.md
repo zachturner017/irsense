@@ -1398,3 +1398,31 @@ outside Chapter 1's 1.0 (its screens are unchecked and its predictions have no `
     holds.
   - pytest 758 passed, 5 skipped. Node 15/15. Playwright 44/44 (after W47, the 7 affected Wyrmsight tests re-run).
 - Not covered: Chapter 2's predictions have no reason options yet, so they get the free line only.
+
+### UX rework item 3 results: a readable plot (2026-12-13)
+
+- **Default view.** The spectrum shows each body's glow as a share of its own peak, so every curve reaches 1. The
+  wavelength axis is linear from 0 to 25 µm, and widens if a shaded band reaches further. The y label is "Relative
+  glow (peak = 1)".
+- **Ticks and gridlines.** Ticks are plain numbers: every 5 µm, and 0 / 0.25 / 0.5 / 0.75 / 1. Gridlines are light.
+- **True brightness.** "Show true brightness (log scale)" is off by default. It switches to the engine's radiance
+  with a tick every tenfold, written out in full (0.1, 1, 10, 1,000). A one-line note under the plot explains
+  whichever view is showing.
+- **Legend.** Our own legend sits above the plot, wraps, and pairs colour with line style (solid, dashed, dotted,
+  dash-dot).
+- **Readout.** A line under the plot reads "Move over the plot to read a wavelength and its glow" until used. It then
+  gives each body's value at the wavelength. It works with the mouse (the uPlot cursor) and with touch or pen
+  (pointer events). The plot is focusable, so it also works with the arrow keys: 0.1 µm a press, 1 µm with Shift,
+  Home and End for the ends.
+- **Labels.** The plot's accessible label points to the table.
+- **Peak dots.** Labelled dots ("peak 9.5 µm") show only once the peak step is done: in 0.2 after Check, then on the
+  0.3 comparison plot and the 1.1 reference plot. The 0.1 lesson plot never shows them.
+- Test: Playwright "UX 3".
+  - The legend lists the three Prologue bodies. Relative glow is the default, with no peak dots before the step.
+  - The tick labels are read from the uPlot instance, and none uses 1e notation. The axis labels and the 0-25 range
+    are checked too.
+  - All three curves reach 1 inside the range, and their peaks lie more than 20 px apart.
+  - The readout works by arrow keys, Shift+arrow and a touch pointer event. The true-brightness toggle changes the
+    note and the readout units. The peak dots appear after Check.
+- Results: Playwright 45/45. After the final label fix (canvas text alignment), the UX 3 and Prologue tests were
+  re-run and passed. pytest was not re-run: no Python changed since its 758-pass run.

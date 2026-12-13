@@ -454,3 +454,55 @@ test("UX 2: the table is not in the page until the prediction is committed, with
   await expect(page.getByTestId("ws-reason-note")).toContainText("The working agrees");
   await axe(page);
 });
+
+test("UX 3: the spectrum reads plainly: relative glow, no 1e ticks, a readout by keys and touch, peaks after the step", async ({ page }) => {
+  await page.goto("/?view=wyrmsight");
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem("wyrmsight.prologue.v1", JSON.stringify({ step: 1, done: false }));    // 0.2, the peak step
+  });
+  await page.reload();
+  const fig = page.getByTestId("ws-spectrum-method");
+  await expect(fig.locator(".ws-legend li")).toHaveText(["305 K copper drake", "1500 K forge", "250 K cold stone"]);
+  await expect(page.getByTestId("ws-true-scale-method")).not.toBeChecked();              // relative glow by default
+  await expect(fig).toHaveAttribute("data-peaks", "0");                                    // no peak dots before the step
+  await page.waitForFunction(() => !!(document.querySelector('[data-testid="ws-spectrum-method"] .chart') as unknown as { __uplot?: unknown })?.__uplot);
+  const info = await page.evaluate(() => {
+    type U = { axes: { _values?: string[]; label?: string }[]; data: number[][]; valToPos: (v: number, s: string) => number;
+      scales: { x: { min: number; max: number } } };
+    const u = (document.querySelector('[data-testid="ws-spectrum-method"] .chart') as unknown as { __uplot: U }).__uplot;
+    const peaks = u.data.slice(1).map((ys) => { let k = 0; ys.forEach((y, i) => { if (y > ys[k]) k = i; }); return { x: u.data[0][k], y: ys[k] }; });
+    return { ticks: u.axes.flatMap((a) => a._values ?? []), labels: u.axes.map((a) => a.label), peaks,
+      px: peaks.map((p) => u.valToPos(p.x, "x")), x: [u.scales.x.min, u.scales.x.max] };
+  });
+  expect(info.ticks.length).toBeGreaterThan(4);
+  expect(info.ticks.filter((t) => /\de|e[+-]?\d/i.test(t))).toEqual([]);                  // plain numbers only
+  expect(info.labels).toEqual(["Wavelength (µm)", "Relative glow (peak = 1)"]);
+  expect(info.x).toEqual([0, 25]);
+  for (const p of info.peaks) { expect(p.y).toBeCloseTo(1, 2); expect(p.x).toBeLessThan(25); }   // all three visible
+  const px = [...info.px].sort((a, b) => a - b);
+  for (let i = 1; i < px.length; i++) expect(px[i] - px[i - 1]).toBeGreaterThan(20);           // peaks distinguishable
+
+  // the readout: hint first, then the keyboard, then touch
+  const readout = page.getByTestId("ws-readout-method");
+  await expect(readout).toContainText("Move over the plot to read a wavelength and its glow");
+  await page.getByTestId("ws-plot-method").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(readout).toContainText("At 10.1 µm");
+  await page.keyboard.press("Shift+ArrowLeft");
+  await expect(readout).toContainText("At 9.1 µm");
+  await expect(readout).toContainText("copper drake");
+  const box = (await page.locator('[data-testid="ws-spectrum-method"] .u-over').boundingBox())!;
+  await page.getByTestId("ws-plot-method").dispatchEvent("pointerdown", { pointerType: "touch", clientX: box.x + box.width * 0.2, clientY: box.y + 20, bubbles: true });
+  await expect(readout).toContainText("At 5.0 µm");
+
+  // true brightness is a choice, with its own words
+  await page.getByTestId("ws-true-scale-method").check();
+  await expect(fig).toContainText("ten times more");
+  await expect(readout).toContainText("W m⁻² sr⁻¹ µm⁻¹");
+
+  // after checking the peak step, the peaks are marked
+  for (const inp of await page.locator('[data-testid^="ws-answer-"]').all()) await inp.fill("9.5");
+  await page.getByTestId("ws-check").click();
+  await expect(fig).toHaveAttribute("data-peaks", "3");
+});

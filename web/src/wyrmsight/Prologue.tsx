@@ -130,7 +130,8 @@ function GuidedStep({ id, campaign }: { id: string; campaign: Campaign }) {
           ) : null}
         </div>
       ))}
-      {p.method ? <MethodView method={p.method} bands={p.answer.filter(isShare)
+      {/* peak dots appear once the peak step has been checked (UX item 3) */}
+      {p.method ? <MethodView method={p.method} peaks={verdict !== null} bands={p.answer.filter(isShare)
         .map((a) => [Number(a.args.lambda_min_um), Number(a.args.lambda_max_um)] as [number, number])} /> : null}
       </div>
 
@@ -183,7 +184,7 @@ function GuidedStep({ id, campaign }: { id: string; campaign: Campaign }) {
           {shareAnswer && p.method?.kind === "slice_table" ? (
             <>
               <p>Compare your sum with the shaded area on the plot:</p>
-              <SpectrumPlot id="compare" explore={false} peak={false} temperatures={[p.method.args.temperature_k]}
+              <SpectrumPlot id="compare" explore={false} peak={false} peaks temperatures={[p.method.args.temperature_k]}
                 initialBand={[Number(shareAnswer.args.lambda_min_um), Number(shareAnswer.args.lambda_max_um)]} />
             </>
           ) : null}

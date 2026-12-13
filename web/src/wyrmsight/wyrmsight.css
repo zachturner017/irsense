@@ -98,3 +98,11 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 .ws-vs p { margin: 0; }
 .ws-vs .ws-reason-note, .ws-vs .ws-note { grid-column: 1 / -1; }
 @media (max-width: 600px) { .ws-vs { grid-template-columns: 1fr; } }
+
+/* UX item 3: the readable spectrum */
+.ws-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 0; margin: 4px 0; font-size: 0.9rem; }
+.ws-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.ws-plot { border-radius: 4px; touch-action: pan-y; }
+.ws-plot:focus-visible { outline: 2px solid var(--accent, #0969da); outline-offset: 2px; }
+.ws-readout { margin: 4px 0; min-height: 1.4em; font-variant-numeric: tabular-nums; }
+.ws-scale { display: inline-flex; align-items: center; gap: 4px; }
