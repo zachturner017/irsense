@@ -149,3 +149,13 @@ def test_check_refusals(client, payload, frag):
 def test_guided_steps_cannot_be_locked(client, save):
     r = client.post("/api/wyrmsight/lock", json=dict(save=save, puzzle="ch0-p2-peak", answers={}, rationale="x"))
     assert r.status_code == 422 and "not recorded" in r.json()["detail"]
+
+
+def test_show_working_after_a_miss(client, save):
+    bad = {"mwir-share": 0.3, "lwir-share": 0.02}
+    r = client.post("/api/wyrmsight/judge", json=body(save, answers=bad, show_working=True, hints_used=0))
+    assert r.status_code == 422 and "whole hint ladder" in r.json()["detail"]
+    v = client.post("/api/wyrmsight/judge", json=body(save, answers=bad, show_working=True, hints_used=4)).json()
+    assert v["passed"] is False and all(a["reference"] is not None and a["working"] for a in v["answers"])
+    r = client.post("/api/wyrmsight/judge", json=body(save, show_working="yes"))
+    assert r.status_code == 422

@@ -1,0 +1,80 @@
+// Shared teaching blocks: story paragraphs, reference cards, "work it through" derivations, methods (slice table,
+// spectrum) and the hint ladder. Used by the Prologue and by graded puzzles.
+import { useState } from "react";
+import type { EquationCard, Method, Puzzle } from "./api";
+import { SpectrumPlot } from "./SpectrumPlot";
+import { Tex } from "./Tex";
+
+export function Paragraphs({ text, testId }: { text: string; testId?: string }) {
+  return <div className="ws-story" data-testid={testId}>{text.split(/\n\s*\n/).map((p, i) => <p key={i}>{p}</p>)}</div>;
+}
+
+/** "Work it through": one small step at a time, revealed on demand. */
+export function Derivation({ eq }: { eq: EquationCard }) {
+  const [n, setN] = useState(0);
+  return (
+    <details className="ws-derivation" data-testid="ws-derivation">
+      <summary>Work it through: {eq.name}</summary>
+      <ol>
+        {eq.derivation.slice(0, n).map((s, i) => (
+          <li key={i}>{s.text}{s.calc ? <Tex tex={s.calc} /> : null}</li>
+        ))}
+      </ol>
+      {n < eq.derivation.length
+        ? <button type="button" onClick={() => setN(n + 1)} data-testid="ws-derive-next">{n === 0 ? "Start" : "Next step"} ({n}/{eq.derivation.length})</button>
+        : <EquationCardView eq={eq} />}
+    </details>
+  );
+}
+
+export function EquationCardView({ eq }: { eq: EquationCard }) {
+  return (
+    <section className="ws-eqcard" aria-label={`Reference card: ${eq.name}`} data-testid={`ws-card-${eq.id}`}>
+      <h4>Reference card: {eq.name}</h4>
+      <Tex tex={eq.latex} />
+      <ul className="ws-symbols">
+        {eq.symbols.map((s) => <li key={s.symbol}><strong>{s.symbol}</strong>: {s.meaning}</li>)}
+      </ul>
+      {eq.card ? <p>{eq.card}</p> : null}
+    </section>
+  );
+}
+
+export function MethodView({ method }: { method: Method }) {
+  if (method.kind === "spectrum_plot") return <SpectrumPlot id="method" temperatures={method.args.temperatures_k} />;
+  if (method.kind === "slice_table") {
+    return (
+      <table className="ws-table ws-slices" data-testid="ws-slice-table">
+        <caption>Share of a {method.args.temperature_k} K body's glow in each one-micron slice</caption>
+        <thead><tr><th scope="col">Slice</th><th scope="col">Share of all its glow</th></tr></thead>
+        <tbody>
+          {method.slices.map((r) => (
+            <tr key={r.lo_um}><th scope="row">{r.lo_um}–{r.hi_um} µm</th><td>{(r.fraction * 100).toFixed(2)} %</td></tr>
+          ))}
+        </tbody>
+      </table>
+    );
+  }
+  return <p className="ws-note">Read the {method.args.plot} plot.</p>;
+}
+
+
+const TIER_LABEL: Record<string, string> = { nudge: "A nudge", equation: "The equation", worked_example: "A worked example", first_step: "The first step" };
+
+/** The hint ladder, climbed one tier at a time; the equation tier shows its reference card. */
+export function HintLadder({ puzzle, shown, onHint, canAsk = true }: { puzzle: Puzzle; shown: number; onHint: () => void; canAsk?: boolean }) {
+  const ladder = puzzle.hint_ladder;
+  return (
+    <div className="ws-hints" data-testid="ws-hints">
+      {ladder.slice(0, shown).map((h, i) => (
+        <div key={i} className="ws-hint" data-testid={`ws-hint-${h.tier}`}>
+          <strong>Hint {i + 1}, {TIER_LABEL[h.tier] ?? h.tier}:</strong>{" "}
+          {h.tier === "equation" && typeof h.equation === "object" ? <EquationCardView eq={h.equation} /> : h.text}
+        </div>
+      ))}
+      {shown < ladder.length && canAsk
+        ? <button type="button" onClick={onHint} data-testid="ws-hint">Ask for a hint ({shown}/{ladder.length})</button>
+        : null}
+    </div>
+  );
+}

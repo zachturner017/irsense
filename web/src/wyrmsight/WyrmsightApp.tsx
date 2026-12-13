@@ -7,6 +7,8 @@ import { initial, percentToFraction, reduce } from "./state";
 import { calc } from "./calc";
 import { Tex } from "./Tex";
 import { Prologue } from "./Prologue";
+import { EquationCardView, HintLadder, MethodView, Paragraphs } from "./Teaching";
+import { SpectrumPlot } from "./SpectrumPlot";
 import "./wyrmsight.css";
 
 const pct = (x: number) => `${(x * 100).toPrecision(3)} %`;
@@ -59,8 +61,8 @@ export function WyrmsightApp() {
       if (v === null) return null;
       answers[a.id] = v;
     }
-    return { puzzle: puzzle.id, answers, prediction: loop.prediction, hints_used: loop.hintsShown };
-  }, [puzzle, loop.answers, loop.prediction, loop.hintsShown]);
+    return { puzzle: puzzle.id, answers, prediction: loop.prediction, hints_used: loop.hintsShown, show_working: loop.workingShown };
+  }, [puzzle, loop.answers, loop.prediction, loop.hintsShown, loop.workingShown]);
 
   const testFire = async () => {
     const j = judging();
@@ -68,6 +70,20 @@ export function WyrmsightApp() {
     dispatch({ type: "testfire" });
     try {
       const v = await judge(save, j);
+      setVerdict(v);
+      dispatch({ type: "verdict", verdict: v });
+    } catch (e) {
+      dispatch({ type: "error", message: (e as Error).message });
+    }
+  };
+
+  const showWorking = async () => {
+    const j = judging();
+    if (!j || !save || !puzzle) return;
+    const max = puzzle.hint_ladder.length;
+    dispatch({ type: "showWorking", max });
+    try {
+      const v = await judge(save, { ...j, hints_used: Math.max(j.hints_used, max), show_working: true });
       setVerdict(v);
       dispatch({ type: "verdict", verdict: v });
     } catch (e) {
@@ -139,7 +155,8 @@ export function WyrmsightApp() {
           <article className="ws-card" aria-labelledby="ws-title">
             <h2 id="ws-title">{puzzle.title}</h2>
             {mentor ? <p className="ws-mentor">{mentor.name}</p> : null}
-            <p className="ws-brief" data-testid="ws-brief">{puzzle.brief}</p>
+            {puzzle.story ? <Paragraphs text={puzzle.story} testId="ws-story" /> : null}
+            <p className="ws-brief" data-testid="ws-brief"><strong>{puzzle.brief}</strong></p>
 
             {loop.phase === "brief" ? (
               <button type="button" className="primary" onClick={() => dispatch({ type: "toPredict" })} data-testid="ws-to-predict">
@@ -168,7 +185,7 @@ export function WyrmsightApp() {
             {["design", "testfire", "debrief", "locking", "done"].includes(loop.phase) ? (
               <Slate puzzle={puzzle} answers={loop.answers} editable={loop.phase === "design"}
                 onAnswer={(id, text) => dispatch({ type: "answer", id, text })}
-                hintsShown={loop.hintsShown} onHint={() => dispatch({ type: "hint", max: puzzle.hints.length })}
+                hintsShown={loop.hintsShown} onHint={() => dispatch({ type: "hint", max: puzzle.hint_ladder.length })}
                 onFire={testFire} canFire={loop.phase === "design" && judging() !== null} busy={loop.phase === "testfire"} />
             ) : null}
 
@@ -179,7 +196,13 @@ export function WyrmsightApp() {
             ) : null}
 
             {loop.phase === "debrief" && verdict && !verdict.passed ? (
-              <button type="button" onClick={() => dispatch({ type: "revise" })} data-testid="ws-revise">Revise the estimate</button>
+              <div className="ws-nav">
+                <button type="button" onClick={() => dispatch({ type: "revise" })} data-testid="ws-revise">Revise the estimate</button>
+                {!loop.workingShown ? (
+                  <button type="button" onClick={showWorking} data-testid="ws-show-working">Show me the working</button>
+                ) : null}
+                {!loop.workingShown ? <span className="ws-note">Seeing the working uses every hint, so it costs the no-hints star.</span> : null}
+              </div>
             ) : null}
 
             {(loop.phase === "debrief" || loop.phase === "locking") && verdict?.passed ? (
@@ -216,6 +239,16 @@ function Slate(props: {
   return (
     <section className="ws-slate" aria-labelledby="ws-slate-h">
       <h3 id="ws-slate-h">The guild's slate</h3>
+      {puzzle.method ? (
+        <details open className="ws-method">
+          <summary>What to work from</summary>
+          <MethodView method={puzzle.method} />
+          {puzzle.method.kind === "slice_table" ? (
+            <SpectrumPlot id="slate" temperatures={[puzzle.method.args.temperature_k]} />
+          ) : null}
+        </details>
+      ) : null}
+      {puzzle.equations.filter((eq) => eq.support.includes("card")).map((eq) => <EquationCardView key={eq.id} eq={eq} />)}
       {puzzle.answer.map((a) => (
         <label key={a.id} className="ws-answer">
           <span>{a.prompt}{a.tolerance.rel ? ` (within ${a.tolerance.rel * 100}%)` : ""}</span>
@@ -232,12 +265,7 @@ function Slate(props: {
         <output data-testid="ws-calc-out">{result}</output>
       </label>
       <p className="ws-note">Constants: pi, e, h, c, k, sigma (SI); functions exp, ln, log10, sqrt, abs; powers with ^.</p>
-      <div className="ws-hints">
-        {puzzle.hints.slice(0, props.hintsShown).map((h, i) => <p key={i} className="ws-hint">Hint {i + 1}: {h}</p>)}
-        {props.hintsShown < puzzle.hints.length ? (
-          <button type="button" onClick={props.onHint} data-testid="ws-hint">Ask for a hint ({props.hintsShown}/{puzzle.hints.length})</button>
-        ) : null}
-      </div>
+      <HintLadder puzzle={puzzle} shown={props.hintsShown} onHint={props.onHint} canAsk={props.editable} />
       <button type="button" className="primary" disabled={!props.canFire} onClick={props.onFire} data-testid="ws-fire">
         {props.busy ? "Test-firing…" : "Test-fire"}
       </button>
@@ -247,10 +275,11 @@ function Slate(props: {
 
 function Debrief({ verdict, puzzle }: { verdict: Verdict; puzzle: Puzzle }) {
   const prompts = Object.fromEntries(puzzle.answer.map((a) => [a.id, a.prompt]));
-  const working = verdict.answers.find((a) => a.working)?.working ?? null;
+  const withWorking = verdict.answers.filter((a) => a.working);
+  const working = withWorking.length > 0;
   return (
     <section className={`ws-debrief ${verdict.passed ? "pass" : "fail"}`} aria-live="polite" data-testid="ws-debrief">
-      <h3>{verdict.passed ? "The estimate holds" : "Not yet"}</h3>
+      <h3>{verdict.passed ? "The estimate holds" : working ? "Not yet: here is the working" : "Not yet"}</h3>
       <ul>
         {verdict.answers.map((a) => (
           <li key={a.id}>
@@ -269,14 +298,14 @@ function Debrief({ verdict, puzzle }: { verdict: Verdict; puzzle: Puzzle }) {
         <p data-testid="ws-stars">Insight stars: {"★".repeat(verdict.stars.insight)}{"☆".repeat(3 - verdict.stars.insight)}
           <span className="ws-note"> (finishing, a right prediction, no hints)</span></p>
       ) : null}
-      {working ? (
-        <details open className="ws-physics">
-          <summary>Real physics</summary>
-          <Tex tex={working.equation} />
-          <ol>{working.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
-          <p className="ws-note">Computed by {working.functions.join(", ")}.</p>
+      {withWorking.map((a, i) => a.working ? (
+        <details key={a.id} open={i === 0 || !a.passed} className="ws-physics" data-testid={`ws-working-${a.id}`}>
+          <summary>{verdict.passed ? "Real physics" : "How to get there"}: {prompts[a.id]}</summary>
+          <Tex tex={a.working.equation} />
+          <ol>{a.working.steps.map((s, j) => <li key={j}>{s}</li>)}</ol>
+          <p className="ws-note">Computed by {a.working.functions.join(", ")}.</p>
         </details>
-      ) : null}
+      ) : null)}
     </section>
   );
 }

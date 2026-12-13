@@ -143,9 +143,12 @@ def _check_gradeable(puzzle: M.Puzzle) -> None:
 
 
 def judge(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: dict | None = None,
-          answers: dict | None = None, prediction=None, hints_used: int = 0, extra_steps: tuple = ()) -> dict:
+          answers: dict | None = None, prediction=None, hints_used: int = 0, extra_steps: tuple = (),
+          show_working: bool = False) -> dict:
     """Verdict for ``puzzle_id``. ``answers`` maps answer ids to the player's numbers (an interval is [lo, hi]);
-    ``prediction`` is the player's committed prediction; ``extra_steps`` are steps a change request added."""
+    ``prediction`` is the player's committed prediction; ``extra_steps`` are steps a change request added.
+    ``show_working``: the player asked to see the working after a miss (principle 7). It reveals the engine's numbers
+    and working, and charges the whole hint ladder (PLAN.md W28), so ``hints_used`` must be at least its length."""
     puzzle = campaign.puzzles.get(puzzle_id)
     if puzzle is None:
         raise JudgeError(f"unknown puzzle {puzzle_id!r}")
@@ -157,6 +160,10 @@ def judge(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: di
         raise JudgeError("; ".join(probs))
     if not isinstance(hints_used, int) or hints_used < 0:
         raise JudgeError("hints_used must be a non-negative integer")
+    if not isinstance(show_working, bool):
+        raise JudgeError("show_working must be true or false")
+    if show_working and puzzle.graded and hints_used < len(puzzle.hints):
+        raise JudgeError(f"seeing the working uses the whole hint ladder: hints_used must be at least {len(puzzle.hints)}")
     if puzzle.graded:
         _check_prediction(puzzle, prediction)
     elif prediction is not None:
@@ -204,8 +211,9 @@ def judge(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: di
     all_answers_ok = all(a["passed"] for a in ans_out)
     # graded puzzles reveal the engine's number and working once every answer is within tolerance (until then the
     # slate says only which way an answer is off, so a retry is still an estimate); a guided step always shows them,
-    # so a wrong answer teaches (principle 7, PLAN.md W26)
-    reveal = all_answers_ok or not puzzle.graded
+    # so a wrong answer teaches (principle 7, PLAN.md W26); a graded puzzle shows them after a miss when the player
+    # asks, at the cost of the whole hint ladder (PLAN.md W28)
+    reveal = all_answers_ok or not puzzle.graded or show_working
     for a, out in zip(puzzle.answer, ans_out):
         out["reference"] = ref[a.id] if reveal else None
         out["working"] = _working(a, ref[a.id]) if reveal else None

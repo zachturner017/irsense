@@ -2,8 +2,9 @@
 // not recorded in the ledger (PLAN.md W26, W31). Progress is kept in browser storage beside the save.
 import { useEffect, useState } from "react";
 import { checkStep, fetchLesson, fetchPuzzle, loadPrologue, storePrologue } from "./api";
-import type { AnswerSpec, Campaign, EquationCard, Lesson, Method, Puzzle, Verdict } from "./api";
+import type { AnswerSpec, Campaign, Lesson, Puzzle, Verdict } from "./api";
 import { SpectrumPlot } from "./SpectrumPlot";
+import { Derivation, EquationCardView, HintLadder, MethodView, Paragraphs } from "./Teaching";
 import { Tex } from "./Tex";
 import { calc } from "./calc";
 
@@ -11,10 +12,6 @@ type Chapter = Campaign["chapters"][number];
 
 const isShare = (a: AnswerSpec) => a.metric === "band_emission_fraction";
 const shown = (a: AnswerSpec, v: number) => (isShare(a) ? `${(v * 100).toFixed(2)} %` : `${v.toFixed(2)} ${a.unit ?? ""}`.trim());
-
-function Paragraphs({ text, testId }: { text: string; testId?: string }) {
-  return <div className="ws-story" data-testid={testId}>{text.split(/\n\s*\n/).map((p, i) => <p key={i}>{p}</p>)}</div>;
-}
 
 export function Prologue({ campaign, onDone }: { campaign: Campaign; onDone: () => void }) {
   const chapter = campaign.chapters.find((c) => c.prologue) as Chapter;
@@ -74,55 +71,6 @@ function LessonView({ id, campaign }: { id: string; campaign: Campaign }) {
       <p className="ws-note">Ideas introduced: {lesson.teaches.map((c) => c.name).join("; ")}.</p>
     </div>
   );
-}
-
-/** "Work it through": one small step at a time, revealed on demand. */
-function Derivation({ eq }: { eq: EquationCard }) {
-  const [n, setN] = useState(0);
-  return (
-    <details className="ws-derivation" data-testid="ws-derivation">
-      <summary>Work it through: {eq.name}</summary>
-      <ol>
-        {eq.derivation.slice(0, n).map((s, i) => (
-          <li key={i}>{s.text}{s.calc ? <Tex tex={s.calc} /> : null}</li>
-        ))}
-      </ol>
-      {n < eq.derivation.length
-        ? <button type="button" onClick={() => setN(n + 1)} data-testid="ws-derive-next">{n === 0 ? "Start" : "Next step"} ({n}/{eq.derivation.length})</button>
-        : <EquationCardView eq={eq} />}
-    </details>
-  );
-}
-
-function EquationCardView({ eq }: { eq: EquationCard }) {
-  return (
-    <section className="ws-eqcard" aria-label={`Reference card: ${eq.name}`} data-testid={`ws-card-${eq.id}`}>
-      <h4>Reference card: {eq.name}</h4>
-      <Tex tex={eq.latex} />
-      <ul className="ws-symbols">
-        {eq.symbols.map((s) => <li key={s.symbol}><strong>{s.symbol}</strong>: {s.meaning}</li>)}
-      </ul>
-      {eq.card ? <p>{eq.card}</p> : null}
-    </section>
-  );
-}
-
-function MethodView({ method }: { method: Method }) {
-  if (method.kind === "spectrum_plot") return <SpectrumPlot id="method" temperatures={method.args.temperatures_k} />;
-  if (method.kind === "slice_table") {
-    return (
-      <table className="ws-table ws-slices" data-testid="ws-slice-table">
-        <caption>Share of a {method.args.temperature_k} K body's glow in each one-micron slice</caption>
-        <thead><tr><th scope="col">Slice</th><th scope="col">Share of all its glow</th></tr></thead>
-        <tbody>
-          {method.slices.map((r) => (
-            <tr key={r.lo_um}><th scope="row">{r.lo_um}–{r.hi_um} µm</th><td>{(r.fraction * 100).toFixed(2)} %</td></tr>
-          ))}
-        </tbody>
-      </table>
-    );
-  }
-  return <p className="ws-note">Read the {method.args.plot} plot.</p>;
 }
 
 function GuidedStep({ id, campaign }: { id: string; campaign: Campaign }) {
@@ -197,12 +145,7 @@ function GuidedStep({ id, campaign }: { id: string; campaign: Campaign }) {
           Calculator <input type="text" value={expr} onChange={(e) => setExpr(e.target.value)} placeholder="e.g. 2898/305" data-testid="ws-calc" />
           <output data-testid="ws-calc-out">{result}</output>
         </label>
-        <div className="ws-hints">
-          {p.hint_ladder.slice(0, hints).map((h, i) => <p key={i} className="ws-hint">Hint {i + 1}: {h.text}</p>)}
-          {hints < p.hint_ladder.length
-            ? <button type="button" onClick={() => setHints(hints + 1)} data-testid="ws-hint">Ask for a hint ({hints}/{p.hint_ladder.length})</button>
-            : null}
-        </div>
+        <HintLadder puzzle={p} shown={hints} onHint={() => setHints(hints + 1)} />
         <button type="button" className="primary" disabled={!complete || busy} onClick={check} data-testid="ws-check">
           {busy ? "Checking…" : "Check"}
         </button>

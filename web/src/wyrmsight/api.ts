@@ -138,6 +138,7 @@ export interface Judging {
   prediction: unknown;
   hints_used: number;
   candidate?: Record<string, unknown>;
+  show_working?: boolean;
 }
 
 async function call<T>(url: string, body?: unknown): Promise<T> {

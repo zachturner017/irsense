@@ -87,8 +87,11 @@ def make_router(json_body: Callable[[Request], Awaitable[dict]], compute: Callab
         hints = body.get("hints_used", 0)
         if isinstance(hints, bool) or not isinstance(hints, int):
             raise api_error("hints_used must be an integer")
+        sw = body.get("show_working", False)
+        if not isinstance(sw, bool):
+            raise api_error("show_working must be true or false")
         return dict(candidate=body.get("candidate") or {}, answers=body.get("answers") or {},
-                    prediction=body.get("prediction"), hints_used=hints)
+                    prediction=body.get("prediction"), hints_used=hints, show_working=sw)
 
     async def run_judge(save: M.SaveGame, pid: str, kw: dict) -> dict:
         try:

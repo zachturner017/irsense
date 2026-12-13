@@ -816,7 +816,7 @@ Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W31 above
 - [x] T1. Teaching schema and content tests: story opening, `teaches`, `needs`, `support`, equations library,
   four-tier hint ladder, `lesson` type, teach-before-test order check; Prologue and lesson data (W25, W26, W29)
 - [x] T2. Prologue playable: engine spectrum endpoint, lesson view with explorable spectrum, steps 0.1–0.3 (W26, W27)
-- [ ] T3. Puzzle 1.1 reworked: slice table and plot in the prompt, new hint ladder, working shown on a wrong answer (W28)
+- [x] T3. Puzzle 1.1 reworked: slice table and plot in the prompt, new hint ladder, working shown on a wrong answer (W28)
 - [ ] 5. `solve` and `freeze` CLI; six puzzles and two Provings with engine-set values
 - [ ] 6. Change-request engine (`requests.py`) and the redeploy request
 - [~] 7. API router (`wyrmsight_api.py`) (campaign, puzzle, judge, lock; preview, replay, export and codex pending)
@@ -1017,3 +1017,36 @@ Checks run:
 
 Screenshots: `/mnt/project-files/wyrmsight/prologue-0-1-lesson.png`, `prologue-0-2-wrong-answer.png`,
 `prologue-0-3-slices.png`.
+
+### Task T3 results: puzzle 1.1 reworked (2026-12-13)
+
+What was built:
+- **Judge and API.** `judge(..., show_working=True)` reveals the engine's numbers and working for a graded puzzle after
+  a miss. It is refused unless `hints_used` is at least the length of the ladder, so seeing the working costs the
+  no-hints star (W28). `/judge` and `/lock` accept `show_working`. The working for each band now ends with the slice
+  sum for this problem's numbers ("0.24 + 1.19 = 1.43 %").
+- **View** (`WyrmsightApp.tsx`; shared blocks moved to `Teaching.tsx`).
+  - 1.1 opens with its story (the Alchemist can afford one kind of crystal), then the question.
+  - The slate opens on "What to work from": the 305 K slice table and the drake's spectrum (exact numbers hidden),
+    then the reference cards for both equations.
+  - Hints are labelled by tier: nudge, then the equation (its reference card), then the worked example (1500 K
+    forge), then the first step.
+  - After a miss, "Show me the working" opens "How to get there" for each answer, with this problem's numbers. The
+    reducer's `showWorking` event charges the whole ladder, and the player then revises and test-fires again.
+
+Checks run:
+- 1 new judge test.
+- 1 new API test.
+- 1 new reducer test.
+- A new Playwright test of 1.1. It checks the story, the table, the plot, both cards, the four labelled tiers, the
+  hidden numbers before the working, the working with the slice sum, and the star cost. Axe runs on the slate with
+  the full ladder and on the debrief with the working.
+- Full pytest: 698 passed, 5 skipped.
+- Full Playwright: 39/39, including the existing views and their latency tests.
+- Node tests: 10 passed.
+- web/dist rebuilt.
+
+Screenshot: `/mnt/project-files/wyrmsight/puzzle-1-1-reworked.png`.
+
+Noted, not changed: since the MVP, a failed 1.1 debrief already says which prediction was right and shows the
+misconception text. That reveals the direction (not the numbers) before the estimate passes. To reconsider in task 10.

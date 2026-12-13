@@ -83,6 +83,24 @@ def test_failed_estimate_hides_the_engine_number(camp):
     assert v["stars"] == {"margin": 0, "insight": 0}
 
 
+def test_asking_for_the_working_after_a_miss(camp):
+    """Principle 7 with PLAN.md W28: a miss shows the working on request, charged as the whole hint ladder."""
+    n = len(camp.puzzles[P11].hints)
+    assert n == 4
+    with pytest.raises(J.JudgeError, match="whole hint ladder"):
+        J.judge(camp, Ledger(), P11, answers={"mwir-share": 0.3, "lwir-share": 0.02}, prediction=MW, hints_used=1,
+                show_working=True)
+    v = J.judge(camp, Ledger(), P11, answers={"mwir-share": 0.3, "lwir-share": 0.02}, prediction=MW, hints_used=n,
+                show_working=True)
+    assert not v["passed"] and [a["reference"] for a in v["answers"]] == [ref(3, 5), ref(8, 12)]
+    steps = v["answers"][0]["working"]["steps"]
+    assert any("Adding the one-micron slices" in x for x in steps)       # the table method, with this problem's numbers
+    # passing afterwards earns no no-hints star
+    v = J.judge(camp, Ledger(), P11, answers={"mwir-share": 0.015, "lwir-share": 0.25}, prediction=LW, hints_used=n,
+                show_working=True)
+    assert v["passed"] and v["stars"]["insight"] == 2
+
+
 def test_wrong_prediction_gets_the_misconception(camp):
     v = j11(camp, 0.015, 0.25, prediction=MW, hints=2)
     assert v["passed"] and v["prediction"]["correct"] is False and v["prediction"]["answer"] == LW

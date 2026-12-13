@@ -78,6 +78,23 @@ t("slate calculator", () => {
 });
 
 
+t("asking for the working after a miss charges the whole ladder", () => {
+  let s = run(initial("p"), { type: "toPredict" }, { type: "predict", value: "x" }, { type: "commitPrediction" },
+    { type: "hint", max: 4 }, { type: "testfire" }, { type: "verdict", verdict: { passed: false } });
+  s = run(s, { type: "showWorking", max: 4 });
+  assert.equal(s.phase, "testfire");
+  assert.equal(s.hintsShown, 4);
+  assert.equal(s.workingShown, true);
+  s = run(s, { type: "verdict", verdict: { passed: false } }, { type: "revise" });
+  assert.equal(s.phase, "design");
+  assert.equal(s.hintsShown, 4);
+  // not after a pass
+  const p = run(initial("p"), { type: "toPredict" }, { type: "predict", value: "x" }, { type: "commitPrediction" },
+    { type: "testfire" }, { type: "verdict", verdict: { passed: true } }, { type: "showWorking", max: 4 });
+  assert.equal(p.phase, "debrief");
+  assert.equal(p.hintsShown, 0);
+});
+
 t("prologue progress parses defensively", () => {
   assert.deepEqual(parsePrologue(null, 3), { step: 0, done: false });
   assert.deepEqual(parsePrologue('{"step":2,"done":true}', 3), { step: 2, done: true });

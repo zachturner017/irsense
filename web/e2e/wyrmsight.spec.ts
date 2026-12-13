@@ -100,6 +100,47 @@ test("puzzle 1.1: predict, miss, revise, pass, lock, resume after reload", async
   await expect(page.getByTestId("ws-brief")).toContainText("305 K");
 });
 
+test("puzzle 1.1: story, slice table, labelled hint ladder, and the working after a miss", async ({ page }) => {
+  await fresh(page);
+  await expect(page.getByTestId("ws-story")).toContainText("Alchemist");                     // starts in the story
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByLabel("Middle Glow 3–5 µm").check();
+  await page.getByTestId("ws-commit").click();
+  // what to work from: the 305 K slice table, the spectrum, and both reference cards
+  await expect(page.getByTestId("ws-slice-table")).toContainText("Share of a 305 K body's glow");
+  await expect(page.getByTestId("ws-slice-table")).toContainText("3–4 µm");
+  await expect(page.getByTestId("ws-spectrum-slate")).toBeVisible();
+  await expect(page.getByTestId("ws-card-wien-peak")).toBeVisible();
+  await expect(page.getByTestId("ws-card-band-share-sum")).toBeVisible();
+  // the ladder: nudge, equation, worked example, first step
+  for (let i = 0; i < 4; i++) await page.getByTestId("ws-hint").click();
+  await expect(page.getByTestId("ws-hint-nudge")).toContainText("where the drake's curve peaks");
+  await expect(page.getByTestId("ws-hint-equation")).toContainText("2897.8 µm·K");
+  await expect(page.getByTestId("ws-hint-worked_example")).toContainText("1500 K forge");
+  await expect(page.getByTestId("ws-hint-first_step")).toContainText("3–4 µm slice");
+  await expect(page.getByTestId("ws-hint")).toHaveCount(0);
+  await axe(page);
+
+  // a miss, then the working with this problem's numbers
+  await page.getByTestId("ws-answer-mwir-share").fill("20");
+  await page.getByTestId("ws-answer-lwir-share").fill("5");
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("Not yet");
+  await expect(page.getByTestId("ws-ref-mwir-share")).toHaveCount(0);
+  await page.getByTestId("ws-show-working").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("here is the working");
+  await expect(page.getByTestId("ws-ref-mwir-share")).toHaveText("1.43 %");
+  await expect(page.getByTestId("ws-working-mwir-share")).toContainText("Adding the one-micron slices");
+  await expect(page.getByTestId("ws-show-working")).toHaveCount(0);
+  await axe(page);
+  await page.getByTestId("ws-revise").click();
+  await page.getByTestId("ws-answer-mwir-share").fill("1.43");
+  await page.getByTestId("ws-answer-lwir-share").fill("26.7");
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The estimate holds");
+  await expect(page.getByTestId("ws-stars")).toContainText("★☆☆");          // wrong prediction, every hint used
+});
+
 test("Prologue: lesson, peaks with a wrong answer that teaches, slices, then Chapter 1", async ({ page }) => {
   await newcomer(page);
   await expect(page.getByTestId("ws-position")).toContainText("Prologue: The Aerie Calls");

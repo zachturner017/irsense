@@ -3,6 +3,7 @@
 //
 //   brief -> predict -> design -> testfire -> debrief -> (pass) lock -> done
 //                         ^-------- fail, revise ---------'
+//   debrief (fail) -> showWorking -> testfire -> debrief with the working (costs the whole hint ladder, PLAN.md W28)
 //
 // The prediction is frozen once design starts; a failed debrief returns to design with the slate kept.
 
@@ -14,6 +15,7 @@ export interface LoopState {
   prediction: unknown;
   answers: Record<string, string>;      // as typed on the slate (percent for shares)
   hintsShown: number;
+  workingShown: boolean;
   verdict: VerdictLite | null;
   error: string | null;
 }
@@ -29,6 +31,7 @@ export type Event =
   | { type: "commitPrediction" }
   | { type: "answer"; id: string; text: string }
   | { type: "hint"; max: number }
+  | { type: "showWorking"; max: number }
   | { type: "testfire" }
   | { type: "verdict"; verdict: VerdictLite }
   | { type: "revise" }
@@ -37,7 +40,7 @@ export type Event =
   | { type: "error"; message: string };
 
 export function initial(puzzle: string): LoopState {
-  return { puzzle, phase: "brief", prediction: null, answers: {}, hintsShown: 0, verdict: null, error: null };
+  return { puzzle, phase: "brief", prediction: null, answers: {}, hintsShown: 0, workingShown: false, verdict: null, error: null };
 }
 
 export function reduce(s: LoopState, e: Event): LoopState {
@@ -54,6 +57,9 @@ export function reduce(s: LoopState, e: Event): LoopState {
       return s.phase === "design" ? { ...s, answers: { ...s.answers, [e.id]: e.text } } : s;
     case "hint":
       return s.phase === "design" || s.phase === "debrief" ? { ...s, hintsShown: Math.min(s.hintsShown + 1, e.max) } : s;
+    case "showWorking":
+      return s.phase === "debrief" && s.verdict && !s.verdict.passed
+        ? { ...s, phase: "testfire", hintsShown: Math.max(s.hintsShown, e.max), workingShown: true, error: null } : s;
     case "testfire":
       return s.phase === "design" ? { ...s, phase: "testfire", error: null } : s;
     case "verdict":
