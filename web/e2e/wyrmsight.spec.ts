@@ -105,6 +105,7 @@ test("puzzle 1.1: predict, miss, revise, pass, lock, resume after reload", async
   await page.reload();                                                        // autosave: resumes at the next puzzle
   await expect(page.getByTestId("ws-position")).toContainText("Brightest Is Not Best");
   await expect(page.getByTestId("ws-ledger")).toContainText("A warm drake glows mostly in the Far Glow.");
+  await page.getByTestId("ws-menu").click();
   await page.getByTestId("ws-restart").click();
   await expect(page.getByTestId("ws-brief")).toContainText("305 K");
 });
@@ -205,6 +206,7 @@ test("Prologue: lesson, peaks with a wrong answer that teaches, slices, then Cha
   await expect(page.getByTestId("ws-ledger")).toContainText("No decisions locked yet");
   await page.reload();
   await expect(page.getByTestId("ws-brief")).toContainText("305 K");
+  await page.getByTestId("ws-menu").click();
   await page.getByTestId("ws-open-prologue").click();
   await expect(page.getByTestId("ws-prologue")).toBeVisible();
 });
@@ -306,9 +308,11 @@ test("Chapter 1: band choice, roosting hours, First Proving, redeploy report, ch
   await page.getByTestId("ws-fire").click();
   await expect(page.getByTestId("ws-debrief")).toContainText("The design holds");
   await expect(page.getByTestId("ws-attr-dusk")).toContainText("heat-mark", { timeout: 20_000 });
+  await page.getByTestId("ws-menu").click();
   await page.getByTestId("ws-lens-real").click();                              // the Lens: same numbers, real terms
   await expect(page.getByTestId("ws-attr-dusk")).toContainText("Surface radiance");
   await expect(page.getByTestId("ws-u-band-LWIR").locator("..")).toContainText("LWIR");
+  await page.getByTestId("ws-menu").click();
   await page.getByTestId("ws-lens-guild").click();
   await expect(page.getByTestId("ws-u-band-LWIR").locator("..")).toContainText("Far Glow");
   await lockWith(page, "The Far Glow holds the reach at dusk.");
@@ -349,15 +353,19 @@ test("saving: a reload resumes mid-puzzle, a save file loads, and an engine chan
   await expect(page.getByTestId("ws-position")).toContainText("Brightest Is Not Best");
 
   // the save file: download, start over, load it back
+  await page.getByTestId("ws-menu").click();
   const [dl] = await Promise.all([page.waitForEvent("download"), page.getByTestId("ws-download").click()]);
   const text = await (await dl.createReadStream())!.toArray().then((c) => Buffer.concat(c).toString());
   const saved = JSON.parse(text);
   expect(saved.ledger[0].answers).toEqual({ "mwir-share": 0.015, "lwir-share": 0.27 });
+  await page.getByTestId("ws-menu").click();
   await page.getByTestId("ws-restart").click();
   await expect(page.getByTestId("ws-ledger")).toContainText("No decisions locked yet");
+  await page.getByTestId("ws-menu").click();
   await page.getByTestId("ws-upload").setInputFiles({ name: "game.wyrmsight.json", mimeType: "application/json", buffer: Buffer.from(text) });
   await expect(page.getByTestId("ws-save-note")).toContainText("Loaded game.wyrmsight.json");
   await expect(page.getByTestId("ws-ledger")).toContainText("Can Heat Be Seen?");
+  await page.getByTestId("ws-menu").click();
   await page.getByTestId("ws-upload").setInputFiles({ name: "junk.json", mimeType: "application/json", buffer: Buffer.from("{nope") });
   await expect(page.getByTestId("ws-save-note")).toContainText("not a save file");
 
@@ -540,4 +548,67 @@ test("UX 4: learning is never penalised: free working, feedback that names the s
   await expect(page.getByTestId("ws-stars")).toContainText("★★★");                // the working cost nothing
   await expect(page.getByTestId("ws-stars")).toContainText("free in this chapter");
   await expect(page.getByTestId("ws-last-try")).toHaveCount(0);
+});
+
+/** Every control in the Wyrmsight view that is smaller than 44 x 44 px (a checkbox or radio counts its label). */
+async function smallControls(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    for (const el of document.querySelectorAll<HTMLElement>('.ws button, .ws a[href], .ws input:not([type=hidden]), .ws select, .ws textarea, .ws summary, .ws [tabindex="0"]')) {
+      const inp = el as HTMLInputElement;
+      const t = inp.type === "checkbox" || inp.type === "radio" ? (el.closest("label") ?? el) : el;
+      const r = t.getBoundingClientRect();
+      if ((!r.width && !r.height) || !el.checkVisibility()) continue;              // not shown (e.g. a closed details)
+      if (r.width < 43.5 || r.height < 43.5) out.push(`${el.tagName.toLowerCase()}[${el.dataset.testid ?? inp.type ?? ""}] ${Math.round(r.width)}x${Math.round(r.height)}`);
+    }
+    return out;
+  });
+}
+
+for (const width of [360, 390, 768]) {
+  test(`UX 5: no sideways scroll and no control under 44 px at ${width} px (Prologue and 1.1)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const fits = async (where: string) => {
+      const [sw, iw] = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+      expect(sw, `${where}: scrollWidth ${sw} > innerWidth ${iw}`).toBeLessThanOrEqual(iw);
+      expect(await smallControls(page), where).toEqual([]);
+    };
+    for (const step of [0, 1, 2]) {
+      await page.goto("/?view=wyrmsight");
+      await page.evaluate((s) => { localStorage.clear(); localStorage.setItem("wyrmsight.prologue.v1", JSON.stringify({ step: s, done: false })); }, step);
+      await page.reload();
+      await expect(page.getByTestId("ws-prologue")).toBeVisible();
+      await page.waitForTimeout(300);
+      await fits(`prologue step ${step + 1}`);
+    }
+    await fresh(page);
+    await fits("1.1 brief");
+    await page.getByTestId("ws-menu").click();                                    // the header is the title and one menu
+    await expect(page.getByTestId("ws-menu-panel")).toContainText("Expert tools");
+    await fits("menu open");
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("ws-menu-panel")).toHaveCount(0);
+    await page.getByTestId("ws-to-predict").click();
+    await fits("1.1 prediction");
+    await page.getByLabel("Far Glow 8–12 µm").check();
+    await giveReason(page);
+    await page.getByTestId("ws-commit").click();
+    await expect(page.getByTestId("ws-slice-table")).toBeVisible();
+    await fits("1.1 design");
+    await page.getByTestId("ws-answer-mwir-share").fill("0.24");
+    await page.getByTestId("ws-answer-lwir-share").fill("26.7");
+    await page.getByTestId("ws-fire").click();
+    await expect(page.getByTestId("ws-debrief")).toBeVisible();
+    await fits("1.1 debrief");
+  });
+}
+
+test("UX 5: the header holds only the title, the position and one menu; plot controls stack on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await newcomer(page);
+  await expect(page.locator(".ws-top").getByRole("button")).toHaveCount(1);
+  await expect(page.locator(".ws-top a")).toHaveCount(0);
+  const body = (await page.getByTestId("ws-ctl-body").first().boundingBox())!;
+  const band = (await page.getByTestId("ws-ctl-band").first().boundingBox())!;
+  expect(band.y).toBeGreaterThanOrEqual(body.y + body.height - 1);                   // "Shade a band" sits below "Add a body"
 });

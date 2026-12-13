@@ -113,3 +113,44 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 .ws-last-try h4 { margin: 0 0 4px; }
 .ws-last-try ul { margin: 0 0 6px; padding-left: 18px; }
 .ws-stars-note { border: 1px solid var(--border, #d0d7de); border-radius: 6px; padding: 8px 12px; }
+
+/* UX item 5: one menu in the header, no sideways scroll on phones, tap targets of at least 44 px */
+.ws-top { position: relative; flex-wrap: nowrap; min-width: 0; }
+.ws-top h1 { flex: none; }
+.ws-pos { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-menu { position: relative; flex: none; }
+.ws-menu-panel { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; display: flex; flex-direction: column;
+  align-items: stretch; gap: 6px; min-width: 220px; max-width: calc(100vw - 24px); padding: 10px; background: var(--surface-1);
+  border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); }
+.ws-menu-panel > button, .ws-menu-panel > .ws-upload { justify-content: flex-start; text-align: left; }
+.ws-menu-panel .segmented { display: flex; }
+.ws-menu-panel .segmented button { flex: 1; }
+.ws-expert { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; border-top: 1px solid var(--border); padding-top: 8px; }
+.ws-menu-head { width: 100%; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-secondary); }
+.ws-expert a { display: inline-flex; align-items: center; padding: 0 12px; border: 1px solid var(--axis); border-radius: 6px; }
+
+.ws button, .ws select, .ws a[href], .ws summary, .ws .ws-upload,
+.ws input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]) { min-height: 44px; }
+.ws button, .ws a[href], .ws .ws-upload, .ws input:not([type="checkbox"]):not([type="radio"]):not([type="file"]) { min-width: 44px; }
+.ws summary { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.ws summary::before { content: "▸"; }
+.ws details[open] > summary::before { content: "▾"; }
+.ws summary::-webkit-details-marker { display: none; }
+.ws summary { list-style: none; }
+.ws label:has(> input[type="checkbox"]), .ws label:has(> input[type="radio"]) { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+.ws input[type="checkbox"], .ws input[type="radio"] { width: 20px; height: 20px; margin: 0; flex: none; }
+.ws .ws-choice { display: flex; }
+.ws-ctl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ws-spectrum-controls { gap: 6px 18px; }
+@media (max-width: 600px) {
+  .ws-spectrum-controls { flex-direction: column; align-items: flex-start; }
+  .ws-top { padding: 6px 10px; }
+  .ws-main { padding-left: 8px; padding-right: 8px; }
+}
+.ws img, .ws svg, .ws table, .ws .katex-display { max-width: 100%; }
+.ws .katex-display { overflow-x: auto; overflow-y: hidden; }
+.ws-table { display: block; overflow-x: auto; }
+.ws-main > *, .ws-work > *, .ws-card > * { min-width: 0; }
+.ws-upload input { inset: -1px; width: calc(100% + 2px); }
+.ws-input { display: inline-flex; align-items: center; gap: 4px; }
+.ws-plot { min-height: 44px; }

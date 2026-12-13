@@ -1462,3 +1462,23 @@ outside Chapter 1's 1.0 (its screens are unchecked and its predictions have no `
   - Two older tests now expect the new star counts.
   - pytest 766 passed before those two expectations were updated, and their file then passed (44). Playwright 44/46
     before the same update; the 3 affected tests then passed.
+
+### UX rework item 5 results: phone layout and tap targets (2026-12-13)
+
+- **Header.** The header is now the title, the position line (it truncates with an ellipsis) and one "Menu" button
+  (`GameMenu`). The menu holds the Guild/Real terms lens, the Prologue, Download save, Load save, Start over, and
+  "Expert tools" (the Imager and IRST links; item 6 adds the landing page and the note). The menu closes on Escape,
+  on a click outside, and after a choice. It is the same at every width.
+- **Sideways overflow.** The overflow at 390 px came from grid items sized to their content (the card and the
+  workbench). It is fixed with `min-width: 0`. Wide tables and display equations now scroll inside their own box.
+- **Tap targets.** Every control in the Wyrmsight view is at least 44 x 44 px: buttons, links, text inputs, sliders,
+  summaries and the focusable plot. Checkboxes and radios are 20 px boxes inside labels at least 44 px tall, and the
+  scan counts the label as the target.
+- **Plot controls.** On screens up to 600 px, "Add a body" and "Shade a band" are separate rows stacked vertically.
+- **Tests.**
+  - Playwright "UX 5" at 360, 390 and 768 px checks `scrollWidth <= innerWidth` and finds no visible control under
+    44 x 44. It runs on Prologue steps 1-3 and on 1.1 at the brief, with the menu open, at the prediction, the design
+    and the debrief.
+  - A second test checks that the header has one button and no links, and that the plot controls stack at 390 px.
+  - The existing tests now open the menu first.
+  - Playwright 50/50. pytest was not re-run: no Python changed since item 4.

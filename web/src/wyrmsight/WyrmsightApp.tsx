@@ -20,6 +20,29 @@ function pendingFor(save: SaveGame, pid: string): PendingRequest | null {
   return save.pending_requests.find((q) => q.reopens.includes(pid) || (q.offer_reference && pid in q.offer_reference.designs)) ?? null;
 }
 
+/** The header's one menu (UX item 5): the lens, the Prologue, saves, Start over and the expert tools. Closes on Escape,
+ * on a click outside, and after a choice. */
+function GameMenu({ children }: { children: (close: () => void) => ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { setOpen(false); button.current?.focus(); } };
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
+  }, [open]);
+  return (
+    <div className="ws-menu" ref={box}>
+      <button type="button" ref={button} aria-expanded={open} aria-controls="ws-menu-panel" onClick={() => setOpen(!open)}
+        data-testid="ws-menu">Menu</button>
+      {open ? <div id="ws-menu-panel" className="ws-menu-panel" data-testid="ws-menu-panel">{children(() => setOpen(false))}</div> : null}
+    </div>
+  );
+}
+
 /** The design a puzzle starts with: a reopen's old (or offered) design, else each slider at its default. */
 function startDesign(p: Puzzle, save: SaveGame): Record<string, unknown> {
   const q = pendingFor(save, p.id);
@@ -254,22 +277,29 @@ export function WyrmsightApp() {
             : `Chapter ${chapter.number}: ${chapter.title}${summary ? ` · ${summary.title}` : ""}`}
         </span>
         <span className="ws-grow" />
-        <div className="segmented" role="group" aria-label="Lens: guild words or real terms">
-          <button type="button" aria-pressed={lens === "guild"} onClick={() => setLens("guild")} data-testid="ws-lens-guild">Guild</button>
-          <button type="button" aria-pressed={lens === "real"} onClick={() => setLens("real")} data-testid="ws-lens-real">Real terms</button>
-        </div>
-        {prologue && !inPrologue ? <button type="button" onClick={() => setInPrologue(true)} data-testid="ws-open-prologue">Prologue</button> : null}
-        <button type="button" onClick={download} data-testid="ws-download">Download save</button>
-        <label className="ws-upload">
-          <input type="file" accept=".json,application/json" onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ""; }}
-            data-testid="ws-upload" />
-          <span>Load save</span>
-        </label>
-        <button type="button" onClick={restart} data-testid="ws-restart">Start over</button>
-        <nav className="segmented" aria-label="Pages">
-          <a href="?" className="seg-link">Imager</a>
-          <a href="?view=irst" className="seg-link">IRST</a>
-        </nav>
+        <GameMenu>
+          {(close) => (
+            <>
+              <div className="segmented" role="group" aria-label="Lens: guild words or real terms">
+                <button type="button" aria-pressed={lens === "guild"} onClick={() => { setLens("guild"); close(); }} data-testid="ws-lens-guild">Guild words</button>
+                <button type="button" aria-pressed={lens === "real"} onClick={() => { setLens("real"); close(); }} data-testid="ws-lens-real">Real terms</button>
+              </div>
+              {prologue && !inPrologue ? <button type="button" onClick={() => { setInPrologue(true); close(); }} data-testid="ws-open-prologue">Prologue</button> : null}
+              <button type="button" onClick={() => { download(); close(); }} data-testid="ws-download">Download save</button>
+              <label className="ws-upload">
+                <input type="file" accept=".json,application/json" onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ""; close(); }}
+                  data-testid="ws-upload" />
+                <span>Load save</span>
+              </label>
+              <button type="button" onClick={() => { close(); restart(); }} data-testid="ws-restart">Start over</button>
+              <nav className="ws-expert" aria-label="Expert tools">
+                <span className="ws-menu-head">Expert tools</span>
+                <a href="?" data-testid="ws-expert-imager">Imager</a>
+                <a href="?view=irst" data-testid="ws-expert-irst">IRST</a>
+              </nav>
+            </>
+          )}
+        </GameMenu>
       </header>
 
       {saveNote ? <p className="banner ws-save-note" role="status" data-testid="ws-save-note">{saveNote}</p> : null}

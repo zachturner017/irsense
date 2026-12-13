@@ -224,12 +224,15 @@ export function SpectrumPlot({ temperatures, explore = true, initialBand = null,
       {err ? <p className="banner error" role="alert">{err}</p> : null}
       {explore ? (
         <div className="ws-spectrum-controls">
+          <div className="ws-ctl-row" data-testid="ws-ctl-body">
           <label>
             <input type="checkbox" checked={showExtra} onChange={(e) => setShowExtra(e.target.checked)} data-testid="ws-spec-extra-on" /> Add a body at
           </label>
           <input type="range" min={200} max={2000} step={30} value={extra} disabled={!showExtra} aria-label="Temperature of your body, kelvin"
             onChange={(e) => setExtra(Number(e.target.value))} data-testid="ws-spec-extra" />
           <output>{extra} K</output>
+          </div>
+          <div className="ws-ctl-row" data-testid="ws-ctl-band">
           <label>
             <input type="checkbox" checked={bandOn} onChange={(e) => setBandOn(e.target.checked)} data-testid="ws-spec-band-on" /> Shade a band from
           </label>
@@ -239,6 +242,7 @@ export function SpectrumPlot({ temperatures, explore = true, initialBand = null,
           <input type="number" min={0.5} max={40} step={0.5} value={band[1]} disabled={!bandOn} aria-label="Band long edge, µm"
             onChange={(e) => setBand([band[0], Number(e.target.value)])} className="ws-num" />
           <span>µm</span>
+          </div>
           {bandOn && !bandValid ? <span className="ws-note" role="alert">The band must run from short to long, inside 0.5–40 µm.</span> : null}
         </div>
       ) : null}
