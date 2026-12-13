@@ -4,9 +4,11 @@ The current design of a page is ``defaults ⊕ diffs`` of the active entries in 
 ``guided.merge``. An entry is active unless a later entry supersedes it; reopening a decision appends a superseding
 entry and never edits the old one, so the ledger is an audit trail.
 
-Each entry belongs to its puzzle's page. The shared physics sections (band, atmosphere, optics, detector) of its diff
-are copied to the other page as well, keeping only keys the other page offers (``SHARED_SECTIONS``; the IRST page's
-``irst.to_imager_config`` copies the same four sections, plus geometry, which stays per page).
+Each entry belongs to its puzzle's page. The shared physics sections (atmosphere, optics) of its diff are copied to
+the other page as well, keeping only keys the other page offers (``SHARED_SECTIONS``). Band and detector stay per
+page: the watchtower glass (imager) and the patrol glass (IRST) are two instruments, and a band preset sets the whole
+detector block, so sharing either would split a preset or make Chapter 2's band choice undo Chapter 1's (PLAN.md W35).
+Geometry stays per page too.
 
 Also here: entry validation, the save-game format (``wyrmsight-save/1``) with a migration hook, and the share link
 (the active decisions, deflate-compressed, base64url).
@@ -27,7 +29,7 @@ from ..guided import merge
 from . import model as M
 from .loader import candidate_overrides, page_config, page_controls
 
-SHARED_SECTIONS = ("band", "atmosphere", "optics", "detector")
+SHARED_SECTIONS = ("atmosphere", "optics")      # PLAN.md W35: band and detector stay per page
 SAVE_FORMAT = "wyrmsight-save"
 SAVE_VERSION = 1
 SHARE_PREFIX = "w1."
@@ -68,6 +70,20 @@ def shared_part(diff: dict, to_page: str) -> dict:
     controls = page_controls(to_page)
     flat = _flatten({k: v for k, v in diff.items() if k in SHARED_SECTIONS})
     return _unflatten({k: v for k, v in flat.items() if k in controls})
+
+
+DESIGN_PREFIX = "design:"     # a design-driven change request: "design:<proving id>" (requests.py)
+
+
+def may_reopen(campaign: M.Campaign, request_id: str, puzzle_id: str) -> bool:
+    """Whether ``request_id`` can reopen ``puzzle_id``: a scripted request names its decisions in ``reopens``; a
+    design-driven one (``design:<proving>``) can reopen any graded decision: the one that broke the Proving may have
+    been locked after it."""
+    if isinstance(request_id, str) and request_id.startswith(DESIGN_PREFIX):
+        proving = campaign.puzzles.get(request_id[len(DESIGN_PREFIX):])
+        return proving is not None and proving.is_proving and puzzle_id in campaign.puzzle_order()
+    req = campaign.requests.get(request_id)
+    return req is not None and puzzle_id in req.reopens
 
 
 def entry_diff(puzzle: M.Puzzle, design: dict) -> dict:
@@ -118,10 +134,8 @@ class Ledger:
             raise LedgerError(f"{puzzle.id} is already locked (seq {old.seq}); only a change request can reopen it")
         if old is None and reopened_by is not None:
             raise LedgerError(f"{puzzle.id} has no locked decision to reopen")
-        if reopened_by is not None and campaign is not None:
-            req = campaign.requests.get(reopened_by)
-            if req is None or puzzle.id not in req.reopens:
-                raise LedgerError(f"change request {reopened_by!r} does not reopen {puzzle.id}")
+        if reopened_by is not None and campaign is not None and not may_reopen(campaign, reopened_by, puzzle.id):
+            raise LedgerError(f"change request {reopened_by!r} does not reopen {puzzle.id}")
         from .loader import candidate_problems
         probs = candidate_problems(puzzle, design) + [f"{k} is a placeholder" for k, v in design.items() if M.is_placeholder(v)]
         if probs:
@@ -162,10 +176,8 @@ class Ledger:
                     raise LedgerError(f"{where}: unknown puzzle {e.puzzle!r}")
                 if p.page != e.page:
                     raise LedgerError(f"{where}: {e.puzzle} is on the {p.page} page, not {e.page}")
-                if e.reopened_by is not None:
-                    req = campaign.requests.get(e.reopened_by)
-                    if req is None or e.puzzle not in req.reopens:
-                        raise LedgerError(f"{where}: change request {e.reopened_by!r} does not reopen {e.puzzle}")
+                if e.reopened_by is not None and not may_reopen(campaign, e.reopened_by, e.puzzle):
+                    raise LedgerError(f"{where}: change request {e.reopened_by!r} does not reopen {e.puzzle}")
                 from .loader import candidate_problems
                 probs = candidate_problems(p, e.design)
                 if probs:
@@ -246,6 +258,14 @@ def save_from_dict(d: dict, campaign: M.Campaign | None = None) -> M.SaveGame:
         raise LedgerError(f"unknown position state {pos['state']!r}")
     if campaign is not None and pos.get("puzzle") is not None and pos["puzzle"] not in campaign.puzzles:
         pos = dict(pos, puzzle=None)       # content changed: resume at the chapter start (technical doc)
+    pend = d.get("pending_requests") or []
+    for i, q in enumerate(pend):
+        if not isinstance(q, dict) or not isinstance(q.get("id"), str) or not isinstance(q.get("reopens", []), list):
+            raise LedgerError(f"pending request {i} is malformed")
+        if campaign is not None:
+            for pid in q.get("reopens", []) + list(((q.get("offer_reference") or {}).get("designs") or {})):
+                if not may_reopen(campaign, q["id"], pid):
+                    raise LedgerError(f"pending request {q['id']!r} cannot reopen {pid!r}")
     save = M.SaveGame(campaign=d["campaign"], engine=d["engine"], ledger=tuple(entries), player=d.get("player") or {"lens": "guild"},
                       position=pos, pending_requests=tuple(d.get("pending_requests") or ()))
     Ledger(save.ledger).validate(campaign)

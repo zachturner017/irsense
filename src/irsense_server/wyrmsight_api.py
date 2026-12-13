@@ -6,13 +6,16 @@ it. Grading runs through the IRST page's compute slots (two at a time, then a sh
     GET  /api/wyrmsight/campaign        chapters and puzzle summaries, mentors, lexicon, content hash, a new save
     GET  /api/wyrmsight/puzzle/{id}     brief, prediction form, slate answers, unlocked controls, hint tiers
     POST /api/wyrmsight/judge           {save, puzzle, candidate?, answers?, prediction, hints_used?} -> verdict
-    POST /api/wyrmsight/lock            same body plus rationale -> {save, verdict, requests}; refused unless it passes
+    POST /api/wyrmsight/lock            same body plus rationale [, reopened_by] -> {save, verdict, requests}; refused unless
+                                        it passes
     GET  /api/wyrmsight/lesson/{id}     a lesson: story, sections, equation cards with engine numbers filled in
     GET  /api/wyrmsight/spectrum        ?t=305&t=1500[&lo=8&hi=12]: blackbody curves, peaks and band shares (engine Planck)
     POST /api/wyrmsight/check           {puzzle, answers, hints_used?} for a guided (ungraded) step: always shows working
 
 ``lock`` grades the design again rather than trusting a verdict sent by the browser, so a save only ever holds passed
-decisions. Change requests (``requests``) arrive with task 6; the list is empty until then.
+decisions. After the lock it runs the change-request engine (``irsense.wyrmsight.requests``): ``requests`` lists the
+requests fired (a scripted request's pass report too), and the save's ``pending_requests`` keeps the ones that reopen
+decisions. While one is pending, only a reopened decision can be locked, with ``reopened_by`` naming the request.
 """
 from __future__ import annotations
 
@@ -24,6 +27,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from irsense.wyrmsight import judge as J
 from irsense.wyrmsight import ledger as L
 from irsense.wyrmsight import model as M
+from irsense.wyrmsight import requests as R
 from irsense.wyrmsight.loader import load_campaign, page_controls
 
 MAX_RATIONALE = 500
@@ -95,7 +99,8 @@ def make_router(json_body: Callable[[Request], Awaitable[dict]], compute: Callab
 
     async def run_judge(save: M.SaveGame, pid: str, kw: dict) -> dict:
         try:
-            return await compute(J.judge, campaign(), L.Ledger(save.ledger), pid, **kw)
+            led = L.Ledger(save.ledger)
+            return await compute(J.judge, campaign(), led, pid, extra_steps=R.added_steps(campaign(), led, pid), **kw)
         except J.JudgeError as e:
             raise api_error(str(e)) from None
 
@@ -170,24 +175,40 @@ def make_router(json_body: Callable[[Request], Awaitable[dict]], compute: Callab
         if len(rationale) > MAX_RATIONALE:
             raise api_error(f"rationale over {MAX_RATIONALE} characters")
         pid = body["puzzle"]
+        c = campaign()
+        reopened_by = body.get("reopened_by")
+        if reopened_by is not None:
+            req = next((q for q in save.pending_requests if isinstance(q, dict) and q.get("id") == reopened_by), None)
+            allowed = [] if req is None else list(req.get("reopens") or []) + list(((req.get("offer_reference") or {}).get("designs") or {}))
+            if pid not in allowed:
+                raise api_error(f"no open change request {reopened_by!r} reopens {pid}")
+        elif save.pending_requests:
+            open_ids = [q.get("id") for q in save.pending_requests if isinstance(q, dict)]
+            raise api_error(f"a change request is open ({', '.join(map(str, open_ids))}): re-lock a reopened decision first")
         verdict = await run_judge(save, pid, kw)
         if not verdict["passed"]:
             raise api_error("only a design that passes can be locked")
-        c = campaign()
         e = verdict["entry"]
         try:
             led = L.Ledger(save.ledger).lock(c.puzzles[pid], kw["candidate"], rationale=rationale.strip(),
                                              prediction=e["prediction"], result=e["result"], hints_used=kw["hints_used"],
-                                             campaign=c)
+                                             reopened_by=reopened_by, campaign=c)
         except L.LedgerError as ex:
             raise api_error(str(ex)) from None
-        order = c.puzzle_order()
-        i = order.index(pid)
-        nxt = order[i + 1] if i + 1 < len(order) else None
-        position = dict(chapter=c.puzzles[nxt].chapter if nxt else c.puzzles[pid].chapter, puzzle=nxt,
-                        state="brief" if nxt else "lock")
+        try:
+            requests = await compute(R.after_lock, c, led, pid)
+        except J.JudgeError as ex:
+            raise api_error(str(ex)) from None
+        pend = R.pending(requests)
+        if pend:
+            first = (pend[0]["reopens"] or list(pend[0]["offer_reference"]["designs"]))[0]
+            position = dict(chapter=c.puzzles[first].chapter, puzzle=first, state="change_request")
+        else:
+            nxt = next((q for q in c.puzzle_order() if led.active_entry(q) is None), None)
+            position = dict(chapter=c.puzzles[nxt].chapter if nxt else c.puzzles[pid].chapter, puzzle=nxt,
+                            state="brief" if nxt else "lock")
         new = M.SaveGame(campaign=save.campaign, engine=save.engine, ledger=led.entries, player=save.player,
-                         position=position, pending_requests=save.pending_requests)
-        return dict(save=L.save_to_dict(new), verdict=verdict, requests=[])
+                         position=position, pending_requests=tuple(pend))
+        return dict(save=L.save_to_dict(new), verdict=verdict, requests=requests)
 
     return r

@@ -44,19 +44,19 @@ def test_empty_ledger_is_the_defaults():
 
 
 def test_replay_equals_the_merged_config(camp):
-    """Chapter 1's band locks are on the imager page (PLAN.md W33); the band carries to the IRST page as a shared
-    section, filtered to the keys that page offers (W19)."""
+    """Chapter 1's band locks are on the imager page (PLAN.md W33). Band and detector stay per page (W35), so the
+    IRST page keeps its own band."""
     led = chapter_one(camp, LW)
     want = merge({}, BAND_PRESETS["LWIR"]["overrides"])
     assert led.overrides("imager") == want
     assert led.config("imager").to_dict() == Config().with_overrides(want).to_dict()
-    irst = led.config("irst")
-    assert (irst.band.lambda_min_um, irst.band.lambda_max_um) == (8.0, 12.0)
+    assert led.overrides("irst") == {}
+    assert led.config("irst").to_dict() == IrstConfig().to_dict()
 
 
 def test_band_lock_applies_the_whole_preset(camp):
     led = play(camp, ("ch1-p2-brightest", LW))
-    cfg = led.config("irst")
+    cfg = led.config("imager")
     assert (cfg.band.lambda_min_um, cfg.band.lambda_max_um) == (8.0, 12.0)
     assert cfg.detector.qe_cut_off_um == BAND_PRESETS["LWIR"]["overrides"]["detector"]["qe_cut_off_um"]
 
@@ -82,12 +82,19 @@ def test_shared_sections_carry_to_the_other_page(camp):
 def test_shared_part_drops_keys_the_other_page_does_not_offer():
     diff = {"detector": {"kind": "photon", "pitch_um": 12.0}, "atmosphere": {"wind_ms": 5.0, "rh_pct": 70.0},
             "scene": {"background": "sand"}}
-    assert L.shared_part(diff, "irst") == {"detector": {"pitch_um": 12.0}, "atmosphere": {"rh_pct": 70.0}}
+    assert L.shared_part(diff, "irst") == {"atmosphere": {"rh_pct": 70.0}}
+
+
+def test_band_and_detector_stay_per_page(camp):
+    """PLAN.md W35: Chapter 2's patrol band (IRST) must not undo the First Proving's band (imager)."""
+    led = play(camp, ("ch1-proving", LW), ("ch2-p1-thirsty", MW))
+    assert led.config("imager").band.name == "LWIR" and led.config("irst").band.name == "MWIR"
+    assert L.shared_part(BAND_PRESETS["MWIR"]["overrides"], "imager") == {}
 
 
 def test_later_decisions_win(camp):
     led = play(camp, ("ch1-p2-brightest", MW), ("ch1-proving", LW))
-    assert led.config("irst").band.name == "LWIR"
+    assert led.config("imager").band.name == "LWIR"
 
 
 # ----------------------------------------------------------------------------- lock rules
@@ -134,11 +141,11 @@ def test_reopen_appends_and_supersedes(camp):
     assert (new.supersedes, new.reopened_by) == (old.seq, "cr-steaming-south")
     assert led2.active_entry("ch1-proving") == new
     assert [e.design for e in led2.history("ch1-proving")] == [LW, MW]     # both versions kept
-    assert led2.config("irst").band.name == "MWIR"
+    assert led2.config("imager").band.name == "MWIR"
     led2.validate(camp)
     # a reopened decision can be reopened again (the termination limit is the request engine's, task 6)
     led3 = led2.lock(camp.puzzles["ch1-proving"], LW, reopened_by="cr-steaming-south", campaign=camp)
-    assert led3.entries[-1].supersedes == new.seq and led3.config("irst").band.name == "LWIR"
+    assert led3.entries[-1].supersedes == new.seq and led3.config("imager").band.name == "LWIR"
 
 
 def test_reopen_only_by_a_request_that_names_the_puzzle(camp):
@@ -290,6 +297,6 @@ def test_ledger_entries_are_not_aliased(camp):
     led = L.Ledger().lock(camp.puzzles["ch1-p2-brightest"], design)
     design["band"] = "MWIR"
     assert led.entries[0].design == {"band": "LWIR"}
-    ov = led.overrides("irst")
+    ov = led.overrides("imager")
     ov["band"]["name"] = "changed"
-    assert led.overrides("irst")["band"]["name"] == "LWIR"
+    assert led.overrides("imager")["band"]["name"] == "LWIR"

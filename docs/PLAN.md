@@ -283,6 +283,23 @@ W34. **Crossover-hour answers (1.3) are a game rule.** An interval passes when i
     hours (`engine.diurnal`), give or take 0.5 h, and is at most 3 h wide. The prediction resolves with a new
     `nearest_hour` rule: dawn 06:00, midday 12:00, dusk 18:00, midnight 00:00 are content labels. Each crossing (06:06
     and 17:17 on the concrete stand-in) makes its nearest label right, so both dawn and dusk are right.
+W35. **Band and detector stay per page.** The ledger copied band, atmosphere, optics and detector between pages. With
+    Chapter 1 on the imager page (W33), the reference path locks LWIR there and then MWIR on the IRST page in 2.1, so
+    the shared band turned the First Proving to MWIR and failed it at dusk (8.6 km against 12.4): every player who
+    chose well would get an unfixable change request. A band preset sets the whole detector block, so sharing the
+    detector without the band would split a preset. Reading used: the watchtower glass (imager) and the patrol glass
+    (IRST) are two instruments; only atmosphere and optics carry across. The Second Proving's `depends_on` is now
+    2.1 and 2.3 (the patrol glow-colour and altitude). Frozen values are unchanged (the fairness tests re-solve them).
+W36. **How requests are keyed and fired.** The ledger is the only state: a scripted request has fired once its
+    `on_lock` puzzle is locked, so the steps it adds are a function of the ledger, and `/judge` adds them too. It
+    reports only on the first lock of that puzzle, not on a re-lock. A design-driven request is named
+    `design:<proving>` and may reopen any graded decision, including one locked after the Proving (the one that broke
+    it usually is). Candidates whose every sweep value leaves the Proving's design unchanged (a key the Proving sets
+    itself, such as 1.2's band under the First Proving's band) are dropped, because reopening them cannot help.
+W37. **Where the loop ends.** After the reopen limits, the request offers the reference designs of the exhausted
+    decisions (`offer_reference`, `insight_cost: true`; the cost itself waits for the economy rules, task 4). If those
+    are already in place the request is `waived`: reported, nothing reopened. The technical doc stops at the offer,
+    which could loop when the reference itself fails under a request's new steps.
 
 ## Task list
 
@@ -831,7 +848,7 @@ recorded under Phase 4, with the AER notice and acknowledgement in `THIRD_PARTY.
 
 Chapters 1–2 of Wyrmsight (six puzzles, two Provings, one change request), built in the order of the technical doc's
 "Slice-one work breakdown", with teaching tasks T1–T3 added before task 5 (Zach's teaching principles, 2026-12-13).
-Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W34 above. A fresh-reader check joins task 10's playtest.
+Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W37 above. A fresh-reader check joins task 10's playtest.
 
 - [x] 1. Data model and loader (`model.py`, `loader.py`), `irsense wyrmsight check`; Ch 1–2 YAML with placeholders
 - [x] 2. Ledger (`ledger.py`): replay, reopen, save format, share-link encoding
@@ -842,7 +859,7 @@ Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W34 above
 - [x] T2. Prologue playable: engine spectrum endpoint, lesson view with explorable spectrum, steps 0.1–0.3 (W26, W27)
 - [x] T3. Puzzle 1.1 reworked: slice table and plot in the prompt, new hint ladder, working shown on a wrong answer (W28)
 - [x] 5. `solve` and `freeze` CLI; six puzzles and two Provings with engine-set values
-- [ ] 6. Change-request engine (`requests.py`) and the redeploy request
+- [x] 6. Change-request engine (`requests.py`) and the redeploy request
 - [~] 7. API router (`wyrmsight_api.py`) (campaign, puzzle, judge, lock; preview, replay, export and codex pending)
 - [~] 8. Frontend: view, reducer, panels, `Controls` `allowKeys` prop, Lens toggle (MVP view for estimate puzzles)
 - [ ] 9. Persistence: autosave, save file, replay and regrade
@@ -1127,3 +1144,44 @@ Follow-ups noted:
 - The change request's added Steaming South step on the First Proving is checked in task 6.
 - The Second Proving's 31 km leaves no margin over the reference design. That is by the `reference` rule, but worth
   a playtest look.
+
+### Task 6 results: change-request engine and the redeploy request (2026-12-13)
+
+What was built:
+- `requests.py`, the technical doc's seven steps. `after_lock(campaign, ledger, puzzle)`:
+  - fires scripted requests on the first lock of their `on_lock` puzzle (W36);
+  - re-runs every locked Proving with the steps fired requests add, memoized on (Proving, config and steps hash,
+    engine version);
+  - for a failure, finds candidates (the request's `reopens`, or the decisions feeding the Proving plus its
+    `depends_on`), ranks them by the best worst-step margin a short sweep reaches (every choice, or 5 values across
+    the puzzle limits), then by recency, and keeps the top two;
+  - builds the request: failing steps, attribution from the Proving's first step at its lock to the failing step
+    now, the dominant stage and the mentor for it, and the previous designs to pre-fill;
+  - terminates: two reopens per request, two reopens of a decision by the same Proving, then the reference offer,
+    then `waived` (W37).
+- Ledger: `may_reopen` accepts scripted ids and `design:<proving>`; saves validate `pending_requests`. Band and
+  detector no longer carry across pages (W35).
+- API: `/judge` adds fired steps; `/lock` takes `reopened_by`, runs the engine, returns `requests`, keeps the
+  reopening ones in `pending_requests`, and while one is open refuses any lock but a reopened decision. The save's
+  position moves to the reopened puzzle (`change_request`) or to the first unlocked puzzle.
+
+The redeploy request on the reference path (imager page, model 0.2.0.dev0): locking the First Proving at LWIR adds
+"Steaming South noon". LWIR's reach there falls from 51.9 km to 26.7 km, still over 12.4 km, so the request reports a
+pass with `pass_text`. The attribution puts the loss in transmission (−25.5 km), so the Weather-Scholar leads.
+A save holding MWIR at the Proving fails at dusk; the request reopens the Proving and the sweep finds LWIR recovers it.
+No other lock on the reference path fires anything. Re-locking 2.3 at 3 km breaks the Second Proving and gives a
+design-driven request that ranks 2.3 first.
+
+Checks run:
+- `tests/wyrmsight/test_requests.py` (12 tests): added steps follow the ledger; every reference ledger leaves nothing
+  pending and only the redeploy pass is reported; the wrong-glow save reopens and the fix clears it; design-driven
+  ranking; the per-Proving reopen limit; a synthetic fog step no band survives terminates with the reference offer
+  and then a waiver; determinism and memo; reopen ids; the API lock flow, refusals while a request is open, and
+  forged pending requests.
+- Ledger tests updated for W35, plus a test that Chapter 2's band leaves the imager page alone.
+- Full pytest: 729 passed, 5 skipped. Full Playwright: 39/39. `irsense wyrmsight check`: 0 errors, 0 placeholders.
+
+Follow-ups noted:
+- Locking the First Proving takes about 3 s in this container (re-run of three imager steps plus one attribution).
+  Task 10 sets the budget.
+- The view does not show requests yet (task 8); the API returns them.

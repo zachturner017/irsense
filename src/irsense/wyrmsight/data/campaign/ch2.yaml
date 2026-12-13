@@ -186,4 +186,4 @@ puzzles:
     requirement:
       - {metric: range_pd90_km, op: ">=", value: 31.0}
     solve: {rule: reference, frozen_with: "0.2.0.dev0"}
-    depends_on: [ch1-proving, ch2-p3-climb]
+    depends_on: [ch2-p1-thirsty, ch2-p3-climb]      # PLAN.md W35: the glow-colour is the patrol glass, locked in 2.1
