@@ -294,7 +294,8 @@ export function WyrmsightApp() {
               <button type="button" onClick={() => { close(); restart(); }} data-testid="ws-restart">Start over</button>
               <nav className="ws-expert" aria-label="Expert tools">
                 <span className="ws-menu-head">Expert tools</span>
-                <a href="?" data-testid="ws-expert-imager">Imager</a>
+                <span className="ws-note ws-expert-note">The engine's own pages, with every control and no story. Your game stays saved here.</span>
+                <a href="?view=imager" data-testid="ws-expert-imager">Imager</a>
                 <a href="?view=irst" data-testid="ws-expert-irst">IRST</a>
               </nav>
             </>

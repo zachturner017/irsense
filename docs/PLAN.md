@@ -1482,3 +1482,22 @@ outside Chapter 1's 1.0 (its screens are unchecked and its predictions have no `
   - A second test checks that the header has one button and no links, and that the plot controls stack at 390 px.
   - The existing tests now open the menu first.
   - Playwright 50/50. pytest was not re-run: no Python changed since item 4.
+
+### UX rework item 6 results: expert tools (2026-12-13)
+
+- `/` is now a landing page (`Landing` in App.tsx) with two choices. **Learn it: Wyrmsight** goes to
+  `?view=wyrmsight`; it is a large card and has focus on load. **Explore the engine** offers Imager
+  (`?view=imager`) and IRST (`?view=irst`), with a one-line description.
+- The imager now lives at `?view=imager`. Old imager share links (`/#c=...`, a bare hash) still open the imager.
+  The imager's and IRST's own page switches point at `?view=imager`.
+- Imager and IRST are off the Wyrmsight header. They sit under "Expert tools" in the menu with the note "The
+  engine's own pages, with every control and no story. Your game stays saved here."
+- The README describes the landing page and the view addresses.
+- Tests:
+  - Playwright "UX 6": the learn card is focused, one click reaches the Prologue, and the Wyrmsight header has no
+    links. The menu's Expert tools carry the note and the new addresses. `?view=imager`, `?view=irst` and an old
+    `/#s=7` link still open the engine pages.
+  - axe runs on the landing page in light and dark.
+  - The imager tests now open `?view=imager`; their default URL is the only change.
+  - Playwright 53/53, plus the UX 5 and UX 6 tests again after a link-style fix. pytest was not re-run: only the
+    README changed outside web/, and no test reads it.

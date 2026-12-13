@@ -154,3 +154,4 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 .ws-upload input { inset: -1px; width: calc(100% + 2px); }
 .ws-input { display: inline-flex; align-items: center; gap: 4px; }
 .ws-plot { min-height: 44px; }
+.ws-expert a { color: inherit; text-decoration: none; } .ws-expert a:hover { background: var(--page); }

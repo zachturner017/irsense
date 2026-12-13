@@ -29,7 +29,7 @@ test.afterEach(() => {
 
 type Render = { id: number; fidelity: string; t: number; recv_ms: number; work_ms: number };
 
-async function ready(page: Page, url = "/") {
+async function ready(page: Page, url = "/?view=imager") {
   await page.goto(url);
   await expect(page.getByTestId("status")).toHaveAttribute("data-fidelity", "full", { timeout: 30_000 });
 }

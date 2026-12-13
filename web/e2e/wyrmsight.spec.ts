@@ -612,3 +612,28 @@ test("UX 5: the header holds only the title, the position and one menu; plot con
   const band = (await page.getByTestId("ws-ctl-band").first().boundingBox())!;
   expect(band.y).toBeGreaterThanOrEqual(body.y + body.height - 1);                   // "Shade a band" sits below "Add a body"
 });
+
+test("UX 6: a first-time visitor reaches Wyrmsight in one click; the engine pages stay one step away", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await expect(page.getByTestId("landing-learn")).toBeFocused();                     // the default
+  await expect(page.getByTestId("landing-explore")).toContainText("Explore the engine");
+  await page.getByTestId("landing-learn").click();                                    // one click
+  await expect(page.getByTestId("ws-prologue")).toBeVisible();
+  expect(new URL(page.url()).search).toBe("?view=wyrmsight");
+  // the engine pages: off the Wyrmsight header, under Expert tools in the menu, with a note
+  await expect(page.locator(".ws-top a")).toHaveCount(0);
+  await page.getByTestId("ws-menu").click();
+  await expect(page.getByTestId("ws-menu-panel")).toContainText("The engine's own pages");
+  await expect(page.getByTestId("ws-expert-imager")).toHaveAttribute("href", "?view=imager");
+  await expect(page.getByTestId("ws-expert-irst")).toHaveAttribute("href", "?view=irst");
+  // the old addresses keep working
+  await page.goto("/?view=imager");
+  await expect(page.getByTestId("page-imager")).toBeVisible();
+  await page.goto("/?view=irst");
+  await expect(page.getByTestId("page-irst")).toBeVisible();
+  await page.goto("/#s=7");                                                            // an old imager share link
+  await expect(page.getByTestId("page-imager")).toBeVisible();
+  await expect(page.getByTestId("landing")).toHaveCount(0);
+});

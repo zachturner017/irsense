@@ -142,7 +142,7 @@ function IrstExplorer({ schema, presets }: { schema: Schema; presets: Preset[] }
       <header className="topbar">
         <h1>irsense</h1>
         <nav className="segmented" aria-label="Page">
-          <a href="?" className="seg-link" data-testid="page-imager">Imager</a>
+          <a href="?view=imager" className="seg-link" data-testid="page-imager">Imager</a>
           <a href="?view=irst" className="seg-link active" aria-current="page" data-testid="page-irst">IRST</a>
         </nav>
         <label className="preset">

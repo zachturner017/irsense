@@ -57,7 +57,37 @@ export function App() {
   const view = new URLSearchParams(location.search).get("view");
   if (view === "irst") return <IrstApp />;
   if (view === "wyrmsight") return <Suspense fallback={<p role="status">Loading…</p>}><WyrmsightApp /></Suspense>;
-  return <ImagerApp />;
+  if (view === "imager") return <ImagerApp />;
+  // an old imager share link (/#c=...) still opens the imager; a bare / is the landing page (UX item 6)
+  if (location.hash.length > 1) return <ImagerApp />;
+  return <Landing />;
+}
+
+/** The landing page: learn with the game (the default), or explore the engine's own pages (UX item 6). */
+function Landing() {
+  const learn = useRef<HTMLAnchorElement>(null);
+  useEffect(() => { learn.current?.focus(); }, []);
+  return (
+    <main className="landing" data-testid="landing">
+      <h1>irsense</h1>
+      <p className="landing-lead">A model of how infrared sensors see heat, and a game that teaches it.</p>
+      <div className="landing-choices">
+        <a href="?view=wyrmsight" ref={learn} className="landing-choice primary-choice" data-testid="landing-learn">
+          <span className="landing-title">Learn it: Wyrmsight</span>
+          <span className="landing-sub">A puzzle game about seeing dragons by their heat. It teaches infrared system design one decision at a
+            time, from the first idea. Start here if you are new.</span>
+        </a>
+        <div className="landing-choice" data-testid="landing-explore">
+          <span className="landing-title">Explore the engine</span>
+          <span className="landing-sub">The engine's own pages, with every control and no story.</span>
+          <span className="landing-links">
+            <a href="?view=imager" data-testid="landing-imager">Imager</a>
+            <a href="?view=irst" data-testid="landing-irst">IRST</a>
+          </span>
+        </div>
+      </div>
+    </main>
+  );
 }
 
 function ImagerApp() {
@@ -336,7 +366,7 @@ function Explorer({ schema, presets, bands }: { schema: Schema; presets: Preset[
       <header className="topbar">
         <h1>irsense</h1>
         <nav className="segmented" aria-label="Page">
-          <a href="?" className="seg-link active" aria-current="page" data-testid="page-imager">Imager</a>
+          <a href="?view=imager" className="seg-link active" aria-current="page" data-testid="page-imager">Imager</a>
           <a href="?view=irst" className="seg-link" data-testid="page-irst">IRST</a>
         </nav>
         <label className="preset">

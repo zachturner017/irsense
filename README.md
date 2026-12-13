@@ -29,8 +29,11 @@ spin-up if needed) and then at full fidelity.
 ```
 pip install -e '.[web,dev]'          # or, pinned: pip install -r requirements-lock.txt && pip install --no-deps -e '.[web]'
 irsense serve                        # http://127.0.0.1:8000  (binds to this machine only)
-                                     # the Wyrmsight game (prototype, puzzle 1.1): http://127.0.0.1:8000/?view=wyrmsight
 ```
+
+`/` is a landing page with two choices: **Learn it: Wyrmsight** (the game, `/?view=wyrmsight`; the default) and
+**Explore the engine**, the imager page (`/?view=imager`) and the IRST page (`/?view=irst`). Old imager share links
+(`/#c=...`) still open the imager. Inside the game, the engine pages are under **Expert tools** in the menu.
 
 The built frontend is committed in `web/dist/`, so no Node.js is needed to run it. It works fully
 offline: no CDN, web fonts, analytics or remote assets, and a Content-Security-Policy that allows
@@ -129,7 +132,7 @@ Only the install step touches the network (PyPI); after it, nothing does.
 git clone <this repository> && cd irsense
 python -m venv .venv && . .venv/bin/activate
 pip install -r requirements-lock.txt && pip install --no-deps '.[web]'     # or: pip install --no-deps -e '.[web]' while developing
-irsense serve                                                              # http://127.0.0.1:8000 ; the IRST page is /?view=irst
+irsense serve                                                              # http://127.0.0.1:8000 ; imager /?view=imager, IRST /?view=irst
 ```
 
 A non-editable install bundles the example configs and the built frontend into the package (`irsense_server/_bundle/`, copied by
