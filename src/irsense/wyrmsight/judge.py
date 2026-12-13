@@ -70,6 +70,7 @@ def evaluate_step(page: str, cfg) -> dict:
     return dict(ranges_km=[float(x) for x in res.range_km], snr=[None if not np.isfinite(x) else float(x) for x in res["snr"]],
                 range_pd90_km=h["range_pd90"], range_pd50_km=h["range_pd50"],
                 well_fill_max=float(np.nanmax(wf)) if np.isfinite(wf).any() else None,
+                crossover_hours=[float(x) for x in engine.diurnal(cfg)["crossover_hours"]],
                 envelope_notices=validity.check(cfg) + validity.result_notices(res))
 
 
@@ -119,14 +120,29 @@ def insight_stars(prediction_correct: bool | None, hints_used: int) -> int:
 
 
 def resolve_prediction(puzzle: M.Puzzle, answers_ref: dict) -> str | None:
-    """The correct prediction choice, decided by engine numbers (``predict.resolve``), or None when not resolvable."""
+    """The correct prediction choice, decided by engine numbers (``predict.resolve``), or None when not resolvable.
+    ``nearest_hour`` may make several choices right; they come back joined by " or " (see :func:`prediction_right`)."""
     r = puzzle.predict.resolve
     if r is None:
         return None
     if r["kind"] == "largest_answer":
         best = max(r["map"].items(), key=lambda kv: answers_ref[kv[1]])
         return best[0]
+    if r["kind"] == "nearest_hour":
+        hours = answers_ref[r["answer"]]
+        if not hours:
+            return None
+        clock = lambda a, b: min(abs(a - b) % 24.0, 24.0 - abs(a - b) % 24.0)   # noqa: E731
+        # every crossover makes its nearest choice right (a day has a morning and an evening crossing)
+        right = {min(r["hours"].items(), key=lambda kv: clock(kv[1], h))[0] for h in hours}
+        return " or ".join(c for c in r["hours"] if c in right)
     return None
+
+
+def prediction_right(puzzle: M.Puzzle, prediction, correct: str) -> bool:
+    if puzzle.predict.resolve and puzzle.predict.resolve["kind"] == "nearest_hour":
+        return prediction in correct.split(" or ")
+    return prediction == correct
 
 
 # ----------------------------------------------------------------------------- the verdict
@@ -223,7 +239,7 @@ def judge(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: di
 
     passed = all(r["passed"] for r in req_out) and all_answers_ok and not gate
     correct_choice = resolve_prediction(puzzle, ref)
-    pred_correct = None if correct_choice is None or prediction is None else prediction == correct_choice
+    pred_correct = None if correct_choice is None or prediction is None else prediction_right(puzzle, prediction, correct_choice)
     stars = dict(margin=margin_stars(puzzle.stars.margin, margin) if passed and puzzle.graded else 0,
                  insight=insight_stars(pred_correct, hints_used) if passed and puzzle.graded else 0)
     mis = [dict(id=m.id, text=m.text.text) for m in puzzle.debrief.misconceptions
@@ -256,6 +272,11 @@ def _answer_reference(a: M.AnswerItem, steps: dict):
         return band_emission_fraction(a.args["lambda_min_um"], a.args["lambda_max_um"], a.args["temperature_k"])
     if a.metric == "peak_wavelength_um":
         return peak_wavelength_um(a.args["temperature_k"])
+    if a.metric == "crossover_hours":
+        hours = sorted(steps[a.step]["crossover_hours"])
+        if not hours:
+            raise JudgeError(f"{a.id}: the drake never crosses the background's temperature in this step (content bug)")
+        return hours
     if a.metric == "range_pd90_ratio":
         num, den = steps[a.args["num"]]["range_pd90_km"], steps[a.args["den"]]["range_pd90_km"]
         if num["status"] != "within" or den["status"] != "within":
@@ -264,9 +285,22 @@ def _answer_reference(a: M.AnswerItem, steps: dict):
     raise JudgeError(f"{a.id}: the {a.metric} answer is not implemented yet")
 
 
-def _answer_ok(a: M.AnswerItem, given, ref: float) -> tuple[bool, float | None]:
+def _answer_ok(a: M.AnswerItem, given, ref) -> tuple[bool, float | None]:
     if given is None:
         return False, None
+    if a.kind == "interval":
+        # game rule (PLAN.md W34): the interval holds an engine crossover hour, widened by the abs tolerance, and is no
+        # wider than WINDOW_MAX_H; ``err`` is how far its middle sits from the nearest crossover (sign: late or early)
+        if (not isinstance(given, (list, tuple)) or len(given) != 2
+                or not all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) for x in given)
+                or not 0 <= given[0] <= given[1] <= 24):
+            raise JudgeError(f"answer {a.id} must be [start hour, end hour] within 0-24, start first")
+        lo, hi = float(given[0]), float(given[1])
+        tol = a.tolerance.abs or 0.0
+        mid = (lo + hi) / 2
+        nearest = min(ref, key=lambda h: abs(h - mid))
+        ok = hi - lo <= M.WINDOW_MAX_H and any(lo - tol <= h <= hi + tol for h in ref)
+        return bool(ok), (None if ok else mid - nearest)
     if a.kind != "number" or isinstance(given, bool) or not isinstance(given, (int, float)) or not math.isfinite(given):
         raise JudgeError(f"answer {a.id} must be a finite number")
     err = float(given) - ref
@@ -300,6 +334,15 @@ def _working(a: M.AnswerItem, ref: float) -> dict:
                    *_slice_steps(lo, hi, T),
                    f"Share in band: {ref * 100:.2f} %."],
             functions=["irsense.radiometry.planck_nu", "irsense.wyrmsight.formulas.band_emission_fraction"])
+    if a.metric == "crossover_hours":
+        hh = lambda h: f"{int(h):02d}:{round((h % 1) * 60):02d}"   # noqa: E731
+        return dict(equation=r"T_{drake}(t) = T_{rock}(t)",
+                    steps=["The imager's thermal model follows the drake's skin and the rock through a summer day.",
+                           "The drake is hardest to see where the two temperatures cross: the contrast is zero there.",
+                           "Crossings: " + ", ".join(hh(h) for h in ref) + " (local solar time).",
+                           f"An interval passes if it holds a crossing (give or take {a.tolerance.abs or 0:g} h) and is at "
+                           f"most {M.WINDOW_MAX_H:g} h wide."],
+                    functions=["irsense.engine.diurnal"])
     if a.metric == "peak_wavelength_um":
         T, b = a.args["temperature_k"], wien_constant_um_k()
         return dict(equation=r"\lambda_{peak} = \frac{b}{T}",

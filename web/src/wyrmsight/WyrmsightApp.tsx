@@ -41,7 +41,8 @@ export function WyrmsightApp() {
     [campaign, position]);
 
   useEffect(() => {
-    if (!position || !summary?.gradeable) {
+    // the MVP view plays estimate puzzles; design controls for the other types arrive with task 8
+    if (!position || !summary?.gradeable || summary.type !== "estimate") {
       setPuzzle(null);
       return;
     }
@@ -51,7 +52,7 @@ export function WyrmsightApp() {
       setRationale("");
       dispatch({ type: "start", puzzle: p.id });
     }).catch((e: Error) => setLoadError(e.message));
-  }, [position, summary?.gradeable]);
+  }, [position, summary?.gradeable, summary?.type]);
 
   const judging = useCallback((): Judging | null => {
     if (!puzzle) return null;
@@ -317,7 +318,9 @@ function NotYet({ campaign, save, position }: { campaign: Campaign; save: SaveGa
       {next ? (
         <>
           <h2>Next: {next.title}</h2>
-          <p>This puzzle's requirement and star values are still being set from engine runs, so it cannot be graded yet.
+          <p>{next.gradeable
+            ? "This puzzle's values are set from engine runs, and the design controls it needs arrive in the next build."
+            : "This puzzle's requirement values are still being set from engine runs, so it cannot be graded yet."}{" "}
             Your ledger is saved in this browser.</p>
         </>
       ) : <h2>The campaign so far is complete.</h2>}

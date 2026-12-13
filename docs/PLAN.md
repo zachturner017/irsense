@@ -259,6 +259,30 @@ W31. **Prologue progress is kept beside the save, not in it.** The save format i
     Prologue again and can skip it. The lesson's explorable spectrum hides the exact peaks and band shares of the three
     story bodies, and its temperature slider moves in 30 K steps that skip 250, 305 and 1500 K, so the plot cannot be
     used to read off the answers to 0.2, 0.3 or 1.1; a body the player adds shows every number.
+W32. **How freeze picks a requirement value: authoring rules in each puzzle's `solve:` block.** The tech doc says to
+    "choose a requirement that leaves a real decision" but gives no rule. Three rules, each turning engine numbers
+    into a value without a typed-in result:
+    - `split` (choice puzzles): the geometric mean of the best and second-best worst-step values, to 3 significant
+      figures. It is refused when they are within 5 %.
+    - `at` (2.3): the worst-step value at an authored design (6 km), rounded down. The reference solution is the
+      lowest passing sweep value and the must-fail design is the next one down.
+    - `reference` (Second Proving): the reference ledger's worst-step value, rounded down to 2 significant figures.
+    The 5 % split floor and the sig-fig rounding are game rules. Geometry, the glass and haze (in the new
+    `settings.yaml`, used as `setting:<id>`) are authoring inputs. Each frozen puzzle records `frozen_with: <model
+    version>`.
+W33. **Chapter 1's band choices are judged on the imager page (Zach's decision, 2026-12-13).** The game doc puts 1.2 and
+    the First Proving on the IRST page. There the drake is a fixed 305 K point, so noon and dusk give the same reach,
+    and MWIR and LWIR tie (34.3 vs 34.4 km inside the envelope): no decision. On the imager page the drake's skin
+    warms and cools. At noon MWIR sees further than LWIR (beyond 60 km vs 51.9 km), although LWIR holds more of the
+    drake's glow (1.1): "brightest is not best" holds. At dusk LWIR holds (17.9 vs 8.6 km), so the Proving's worst
+    case picks LWIR. The game doc's "clear sky at noon" is now "the grassland below at noon": sky backgrounds look up,
+    outside the envelope's depression angles. Margin stars are not used in slice one (`stars` removed from every
+    puzzle). Each puzzle has one free decision, so margin cannot reward anything the player chose. They return
+    with the economy.
+W34. **Crossover-hour answers (1.3) are a game rule.** An interval passes when it holds one of the engine's crossover
+    hours (`engine.diurnal`), give or take 0.5 h, and is at most 3 h wide. The prediction resolves with a new
+    `nearest_hour` rule: dawn 06:00, midday 12:00, dusk 18:00, midnight 00:00 are content labels. Each crossing (06:06
+    and 17:17 on the concrete stand-in) makes its nearest label right, so both dawn and dusk are right.
 
 ## Task list
 
@@ -807,17 +831,17 @@ recorded under Phase 4, with the AER notice and acknowledgement in `THIRD_PARTY.
 
 Chapters 1–2 of Wyrmsight (six puzzles, two Provings, one change request), built in the order of the technical doc's
 "Slice-one work breakdown", with teaching tasks T1–T3 added before task 5 (Zach's teaching principles, 2026-12-13).
-Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W31 above. A fresh-reader check joins task 10's playtest.
+Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W34 above. A fresh-reader check joins task 10's playtest.
 
 - [x] 1. Data model and loader (`model.py`, `loader.py`), `irsense wyrmsight check`; Ch 1–2 YAML with placeholders
 - [x] 2. Ledger (`ledger.py`): replay, reopen, save format, share-link encoding
 - [x] 3. IRST attribution in the engine (`irst_attribution.py`), confidence tag, layering test
-- [~] 4. Judge (`judge.py`): metrics, validity gate, stars (core done for the MVP; `crossover_hours`, economy rules pending)
+- [~] 4. Judge (`judge.py`): metrics, validity gate, stars (`crossover_hours` done in task 5; economy rules pending)
 - [x] T1. Teaching schema and content tests: story opening, `teaches`, `needs`, `support`, equations library,
   four-tier hint ladder, `lesson` type, teach-before-test order check; Prologue and lesson data (W25, W26, W29)
 - [x] T2. Prologue playable: engine spectrum endpoint, lesson view with explorable spectrum, steps 0.1–0.3 (W26, W27)
 - [x] T3. Puzzle 1.1 reworked: slice table and plot in the prompt, new hint ladder, working shown on a wrong answer (W28)
-- [ ] 5. `solve` and `freeze` CLI; six puzzles and two Provings with engine-set values
+- [x] 5. `solve` and `freeze` CLI; six puzzles and two Provings with engine-set values
 - [ ] 6. Change-request engine (`requests.py`) and the redeploy request
 - [~] 7. API router (`wyrmsight_api.py`) (campaign, puzzle, judge, lock; preview, replay, export and codex pending)
 - [~] 8. Frontend: view, reducer, panels, `Controls` `allowKeys` prop, Lens toggle (MVP view for estimate puzzles)
@@ -1050,3 +1074,56 @@ Screenshot: `/mnt/project-files/wyrmsight/puzzle-1-1-reworked.png`.
 
 Noted, not changed: since the MVP, a failed 1.1 debrief already says which prediction was right and shows the
 misconception text. That reveals the direction (not the numbers) before the estimate passes. To reconsider in task 10.
+
+### Task 5 results: solve and freeze; every slice-one value set from engine runs (2026-12-13)
+
+What was built:
+- `irsense wyrmsight solve <puzzle>` and `freeze <puzzle>` (`solve.py`). Solve builds the reference ledger (every
+  earlier graded puzzle locked at its reference solution, in play order). It judges every candidate (each choice, or
+  a 10-point sweep plus the authored design) and prints each design's worst-step value, pass or fail, and any
+  envelope notices. It then applies the puzzle's rule (W32). Freeze writes the requirement, reference solution,
+  must-fail designs and `frozen_with` into the YAML by replacing those scalars in place, so comments and layout are
+  kept. It refuses when an earlier puzzle is not frozen, when a reference or must-fail design trips the validity
+  envelope, or when there is no real decision.
+- **W22 resolved by geometry.** `settings.yaml` defines three settings, each documented as authoring inputs:
+  - `aerie-patrol`: IRST, 25 mm glass, 3 km over a drake at 500 m, sweep 3–55 km.
+  - `high-patrol`: the same glass and drake, sweep 13–55 km, with the altitude left to the control or the ledger.
+  - `aerie-watch`: imager, 50 mm glass at 3 km, sweep 3.5–60 km.
+  Every requirement step now sits inside the validated envelope. 2.3's altitude limits are 3–12 km, so every legal
+  move stays inside it too.
+- **Judge.** `crossover_hours` is implemented (imager steps report `engine.diurnal` crossings), with interval
+  answers and the `nearest_hour` prediction rule (W34). 2.2's tolerance is the design doc's 25 % estimate rule.
+
+Values (model 0.2.0.dev0):
+
+| Puzzle | Rule | Engine values | Frozen |
+| --- | --- | --- | --- |
+| 1.2 Brightest Is Not Best (imager) | split | noon: MWIR beyond 60 km, LWIR 51.9 km | reach ≥ 55.8 km; MWIR passes, LWIR fails |
+| 1.3 The Roosting Drake (imager) | answer | crossings 06:06 and 17:17 | interval within ±0.5 h, at most 3 h wide |
+| First Proving (imager) | split | worst of noon and dusk: LWIR 17.9 km, MWIR 8.6 km | reach ≥ 12.4 km; LWIR passes, MWIR fails |
+| 2.1 The Thirsty Sky | split | Steaming South: MWIR 26.8 km, LWIR 19.2 km | reach ≥ 22.7 km; MWIR passes, LWIR fails |
+| 2.2 Valley Fog | answer | clear 27.9 km, fog 5.15 km at 10 km valley haze | ratio within 25 % |
+| 2.3 Climb Above It | at 6 km | 3 km 24.1 … 6 km 31.4 … 12 km 40.6 km | reach ≥ 31.3 km; 6 km passes, 5 km fails |
+| Second Proving | reference | MWIR at 6 km: Frostmarch 52.3 km, Steaming South 31.4 km | reach ≥ 31 km |
+
+`irsense wyrmsight check`: 0 errors, 0 placeholders.
+
+Checks run:
+- `tests/wyrmsight/test_fairness.py` (17 tests). From the reference ledger:
+  - every reference solution passes with no validity-gate notice;
+  - every must-fail design fails;
+  - every slate answer has an engine value, and stating it passes;
+  - every frozen value equals a fresh solve with this engine (the regrade guard);
+  - plus tests of the rounding, a freeze that changes only the frozen lines, and the split's refusal of a tie.
+- Judge tests for crossover windows and the gate on an out-of-envelope IRST step.
+- Older tests that assumed placeholders, or Chapter 1 on the IRST page, are updated.
+- Full pytest: 716 passed, 5 skipped. Full Playwright: 39/39.
+- The MVP view still plays estimate puzzles only: 1.2 and later show "design controls arrive in the next build"
+  (task 8), since they are now gradeable.
+
+Follow-ups noted:
+- 2.1's prediction ("does the winner hold in the Frostmarch?") has no `resolve` yet. The engine says yes: MWIR gives
+  51.7 km against 22.7 km.
+- The change request's added Steaming South step on the First Proving is checked in task 6.
+- The Second Proving's 31 km leaves no margin over the reference design. That is by the `reference` rule, but worth
+  a playtest look.

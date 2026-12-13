@@ -96,7 +96,7 @@ puzzles:
 
   - id: ch1-p2-brightest
     type: choose
-    page: irst
+    page: imager
     title: Brightest Is Not Best
     mentor: weather-scholar
     story: >
@@ -107,24 +107,24 @@ puzzles:
       nudge: The reach depends on the whole crystal, not only on how much glow falls in the band.
       first_step: Test-fire one glow-colour, note its reach, then test-fire the other.
     brief: >
-      A copper drake crosses clear sky at noon, nose-on. Choose the glow-colour that sees it furthest. The whole crystal
-      changes with the glow, not just the filter.
-    use: [breed:copper-drake]
+      A copper drake crosses the grassland below the Aerie at noon, nose-on. Choose the glow-colour that sees it
+      furthest. The whole crystal changes with the glow, not just the filter.
+    use: [breed:copper-drake, setting:aerie-watch]
     steps:
-      - {label: clear sky at noon, overrides: {site: {local_hour: 12.0}}}
+      - {label: noon, overrides: {site: {local_hour: 12.0}}}
     unlocked:
       - {preset: band, choices: [MWIR, LWIR]}
     predict:
       kind: choice
-      prompt: Which glow-colour sees the drake further against a clear noon sky?
+      prompt: Which glow-colour sees the drake further at noon?
       choices: [MWIR, LWIR]
     requirement:
-      - {metric: range_pd90_km, op: ">=", value: PLACEHOLDER}
-    stars: {margin: PLACEHOLDER}
+      - {metric: range_pd90_km, op: ">=", value: 55.8}
+    solve: {rule: split, frozen_with: "0.2.0.dev0"}
     locks: [band]
     test:
-      reference_solution: {band: PLACEHOLDER}
-      must_fail: [{band: PLACEHOLDER}]
+      reference_solution: {band: MWIR}
+      must_fail: [{band: LWIR}]
 
   - id: ch1-p3-roosting
     type: window
@@ -141,10 +141,9 @@ puzzles:
     brief: >
       A copper drake roosts on a sunlit rock ledge through a summer day. Scrub through the hours and mark when it is
       hardest to see against the rock.
-    use: [breed:copper-drake]
+    use: [breed:copper-drake, setting:aerie-watch]
     base:
       scene: {background: concrete}     # the material list has no rock; concrete is the stand-in (PLAN.md W15)
-      platform: {ranges: {start_km: 2.0, stop_km: 150.0, num: 30, log: true}}   # the crossover guided scenario's sweep
     steps:
       - {label: the roost}
     unlocked:
@@ -153,6 +152,8 @@ puzzles:
       kind: choice
       prompt: When is the roosting drake hardest to see?
       choices: [dawn, midday, dusk, midnight]
+      resolve:          # content labels for the choices (not physics); the engine's crossover hours decide
+        nearest_hour: {answer: hardest-hours, hours: {dawn: 6.0, midday: 12.0, dusk: 18.0, midnight: 0.0}}
     answer:
       - id: hardest-hours
         kind: interval
@@ -160,13 +161,13 @@ puzzles:
         step: the roost
         unit: h
         prompt: The hours when the drake and the rock are closest in temperature
-        tolerance: {abs: PLACEHOLDER}
+        tolerance: {abs: 0.5}       # game rule (PLAN.md W34): half an hour either side; intervals at most 3 h wide
     debrief:
       explain: [diurnal]
 
   - id: ch1-proving
     type: proving
-    page: irst
+    page: imager
     title: "The First Proving: Choose the Glow"
     mentor: wing-marshal
     story: >
@@ -176,7 +177,7 @@ puzzles:
     brief: >
       Riders patrol from noon until dusk. Lock the glow-colour that holds the drake at reach at both ends of the patrol,
       and write down why.
-    use: [breed:copper-drake]
+    use: [breed:copper-drake, setting:aerie-watch]
     steps:
       - {label: noon, overrides: {site: {local_hour: 12.0}}}
       - {label: dusk, overrides: {site: {local_hour: 19.3}}}   # the crossover guided scenario's evening hour
@@ -187,10 +188,10 @@ puzzles:
       prompt: Which glow-colour holds the reach at dusk?
       choices: [MWIR, LWIR]
     requirement:
-      - {metric: range_pd90_km, op: ">=", value: PLACEHOLDER}
-    stars: {margin: PLACEHOLDER}
+      - {metric: range_pd90_km, op: ">=", value: 12.4}
+    solve: {rule: split, frozen_with: "0.2.0.dev0"}
     locks: [band]
     reopened_by: [cr-steaming-south]
     test:
-      reference_solution: {band: PLACEHOLDER}
-      must_fail: [{band: PLACEHOLDER}]
+      reference_solution: {band: LWIR}
+      must_fail: [{band: MWIR}]

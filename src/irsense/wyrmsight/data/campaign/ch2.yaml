@@ -71,7 +71,7 @@ puzzles:
       first_step: Test-fire one glow-colour in the Steaming South step and compare its reach with the Frostmarch step.
     brief: >
       The Aerie's riders fly the Steaming South. Choose the glow-colour that meets the reach in its warm, wet air.
-    use: [breed:copper-drake]
+    use: [breed:copper-drake, setting:aerie-patrol]
     steps:
       - {label: Steaming South, use: [region:steaming-south]}
       - {label: Frostmarch, use: [region:frostmarch]}
@@ -82,12 +82,12 @@ puzzles:
       prompt: Will the glow-colour that wins in the Steaming South also hold the reach in the Frostmarch?
       choices: ["yes", "no"]
     requirement:
-      - {metric: range_pd90_km, op: ">=", value: PLACEHOLDER, steps: [Steaming South]}
-    stars: {margin: PLACEHOLDER}
+      - {metric: range_pd90_km, op: ">=", value: 22.7, steps: [Steaming South]}
+    solve: {rule: split, frozen_with: "0.2.0.dev0"}
     locks: [band]
     test:
-      reference_solution: {band: PLACEHOLDER}
-      must_fail: [{band: PLACEHOLDER}]
+      reference_solution: {band: MWIR}
+      must_fail: [{band: LWIR}]
 
   - id: ch2-p2-fog
     type: estimate
@@ -104,10 +104,13 @@ puzzles:
       first_step: Find where each curve crosses 0.9 on the plot, then divide the fog reach by the clear reach.
     brief: >
       A drake hunts low in a valley under a 200 m fog layer. Estimate how much of the clear-air reach survives.
-    use: [breed:copper-drake]
+    use: [breed:copper-drake, setting:aerie-patrol]
     base:
-      # authoring input: a near-ground path, so the line of sight crosses the fog layer (PLAN.md W14)
-      geometry: {sensor_altitude_m: 1500.0, source_altitude_m: 100.0, range_start_km: 2.0, range_stop_km: 100.0}
+      # authoring inputs: a near-ground path, so the line of sight crosses the fog layer (PLAN.md W14), with a sweep
+      # that stops at 30 km so the longest sight line stays inside the validated envelope (W22); valley haze of 10 km
+      # visibility, so the clear-air reach falls inside the sweep and the ratio is defined
+      geometry: {sensor_altitude_m: 1500.0, source_altitude_m: 100.0, range_start_km: 2.0, range_stop_km: 30.0}
+      atmosphere: {visibility_km: 10.0}
     steps:
       - {label: clear}
       - {label: fog, overrides: {atmosphere: {fog_visibility_km: 0.3, fog_depth_m: 200.0}}}   # the fog guided scenario's layer
@@ -121,7 +124,7 @@ puzzles:
         metric: range_pd90_ratio
         args: {num: fog, den: clear}
         prompt: Reach in fog divided by reach in clear air
-        tolerance: {rel: PLACEHOLDER}
+        tolerance: {rel: 0.25}      # game rule: the design doc's estimate tolerance ("within 25%", as in 1.1)
 
   - id: ch2-p3-climb
     type: optimize
@@ -137,24 +140,26 @@ puzzles:
       first_step: Test-fire at the lowest and the highest allowed altitude to see which way the reach moves.
     brief: >
       Over the Steaming South the air is humid and hazy. Find the lowest patrol altitude that still meets the reach.
-    use: [breed:copper-drake, region:steaming-south]
+    use: [breed:copper-drake, region:steaming-south, setting:high-patrol]
     base:
       atmosphere: {visibility_km: 5.0}        # authoring input: haze
-      geometry: {source_altitude_m: 500.0}    # authoring input: a drake flying low over the coast
     steps:
       - {label: humid haze}
     unlocked:
-      - {key: geometry.sensor_altitude_m, min: 100.0, max: 12000.0}   # 12 km: top of the band model's fitted altitudes
+      # 3 km keeps the longest sight line inside the validated envelope (setting high-patrol); 12 km is the top of the
+      # band model's fitted altitudes
+      - {key: geometry.sensor_altitude_m, min: 3000.0, max: 12000.0}
     predict:
       kind: direction
       prompt: As the patrol climbs, does the reach grow or shrink?
     requirement:
-      - {metric: range_pd90_km, op: ">=", value: PLACEHOLDER}
-    stars: {margin: PLACEHOLDER}
+      - {metric: range_pd90_km, op: ">=", value: 31.3}
+    # authoring input: the reach is what the glass gives at 6 km; the sweep finds the lowest patrol that matches it
+    solve: {rule: at, design: {geometry.sensor_altitude_m: 6000.0}, points: 10, objective: min, frozen_with: "0.2.0.dev0"}
     locks: [geometry.sensor_altitude_m]
     test:
-      reference_solution: {geometry.sensor_altitude_m: PLACEHOLDER}
-      must_fail: [{geometry.sensor_altitude_m: PLACEHOLDER}]
+      reference_solution: {geometry.sensor_altitude_m: 6000.0}
+      must_fail: [{geometry.sensor_altitude_m: 5000.0}]
 
   - id: ch2-proving
     type: proving
@@ -168,10 +173,9 @@ puzzles:
     brief: >
       The Marshal flies the instrument in both the Frostmarch and the Steaming South, at your locked glow-colour and
       patrol altitude.
-    use: [breed:copper-drake]
+    use: [breed:copper-drake, setting:high-patrol]
     base:
       atmosphere: {visibility_km: 5.0}        # authoring input: same haze as ch2-p3-climb
-      geometry: {source_altitude_m: 500.0}    # authoring input: same as ch2-p3-climb
     steps:
       - {label: Frostmarch, use: [region:frostmarch]}
       - {label: Steaming South, use: [region:steaming-south]}
@@ -180,6 +184,6 @@ puzzles:
       prompt: Will your design meet the reach in both skies?
       choices: ["yes", "no"]
     requirement:
-      - {metric: range_pd90_km, op: ">=", value: PLACEHOLDER}
-    stars: {margin: PLACEHOLDER}
+      - {metric: range_pd90_km, op: ">=", value: 31.0}
+    solve: {rule: reference, frozen_with: "0.2.0.dev0"}
     depends_on: [ch1-proving, ch2-p3-climb]

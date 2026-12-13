@@ -135,8 +135,9 @@ def test_refusals(camp, kw, msg):
 
 
 def test_placeholders_are_never_graded(camp):
+    c = _with_numbers(camp, "ch1-p2-brightest", M.PLACEHOLDER)
     with pytest.raises(J.JudgeError, match="still PLACEHOLDER"):
-        J.judge(camp, Ledger(), "ch1-p2-brightest", candidate={"band": "LWIR"}, prediction="LWIR")
+        J.judge(c, Ledger(), "ch1-p2-brightest", candidate={"band": "LWIR"}, prediction="LWIR")
     with pytest.raises(J.JudgeError, match="unknown puzzle"):
         J.judge(camp, Ledger(), "ch9", prediction="x")
 
@@ -172,26 +173,48 @@ def _with_numbers(camp, pid, value, **steps_ov):
 
 
 def test_requirement_verdict_and_validity_gate(camp):
-    """Engine-backed requirement on an IRST step. The default IRST geometry (sensor and source at 8 km, sweep to
-    200 km) is outside the validated envelope (level path; longest validated path 194.8 km), so the gate fails it
-    even when the range is met (PLAN.md W22); a geometry inside the envelope passes."""
-    c = _with_numbers(camp, "ch1-p2-brightest", 1.0)
-    v = J.judge(c, Ledger(), "ch1-p2-brightest", candidate={"band": "MWIR"}, prediction="MWIR")
+    """Engine-backed requirement on an IRST step. A level path at 8 km swept to 200 km is outside the validated
+    envelope (level path; longest validated path 194.8 km), so the gate fails it even when the range is met
+    (PLAN.md W22); the puzzle's own geometry (setting aerie-patrol) is inside it and passes."""
+    pid = "ch2-p1-thirsty"
+    outside = M.Step(label="Steaming South", uses=(), overrides={**camp.puzzles[pid].steps[0].overrides,
+                     "geometry": {"sensor_altitude_m": 8000.0, "source_altitude_m": 8000.0, "range_stop_km": 200.0}})
+    c = _with_numbers(camp, pid, 1.0, steps=(outside,))
+    v = J.judge(c, Ledger(), pid, candidate={"band": "MWIR"}, prediction="yes")
     assert all(r["passed"] for r in v["requirements"]) and v["validity_gate"] and not v["passed"]
-    inside = M.Step(label="inside", uses=(), overrides={"site": {"local_hour": 12.0},
-                    "geometry": {"sensor_altitude_m": 9000.0, "source_altitude_m": 3000.0, "range_stop_km": 150.0}})
-    c = _with_numbers(camp, "ch1-p2-brightest", 1.0, steps=(inside,))
-    v = J.judge(c, Ledger(), "ch1-p2-brightest", candidate={"band": "MWIR"}, prediction="MWIR")
+    c = _with_numbers(camp, pid, 1.0)
+    v = J.judge(c, Ledger(), pid, candidate={"band": "MWIR"}, prediction="yes")
     assert v["validity_gate"] == [], v["validity_gate"]
     r = v["requirements"][0]
     assert v["passed"] and r["passed"] and v["margin"] == pytest.approx(r["ratio"])
-    rng = v["steps"]["inside"]["range_pd90_km"]
+    rng = v["steps"]["Steaming South"]["range_pd90_km"]
     assert r["ratio"] == pytest.approx(rng["value_km"] / 1.0)
     assert v["stars"]["margin"] == 3
-    v2 = J.judge(c, Ledger(), "ch1-p2-brightest", candidate={"band": "MWIR"}, prediction="MWIR")
+    v2 = J.judge(c, Ledger(), pid, candidate={"band": "MWIR"}, prediction="yes")
     assert v2 == v                                                     # deterministic with the engine in the loop
-    high = _with_numbers(camp, "ch1-p2-brightest", 1e4, steps=(inside,))
-    assert not J.judge(high, Ledger(), "ch1-p2-brightest", candidate={"band": "MWIR"}, prediction="MWIR")["passed"]
+    high = _with_numbers(camp, pid, 1e4)
+    assert not J.judge(high, Ledger(), pid, candidate={"band": "MWIR"}, prediction="yes")["passed"]
+
+
+def test_crossover_window_answers(camp):
+    """1.3: an interval passes when it holds an engine crossover hour (give or take the tolerance) and is at most
+    WINDOW_MAX_H wide; both the morning and the evening crossing make their nearest prediction right."""
+    from irsense import engine
+    from irsense.wyrmsight.loader import page_config
+    p = camp.puzzles["ch1-p3-roosting"]
+    hours = sorted(engine.diurnal(page_config("imager", p.base))["crossover_hours"])
+    assert len(hours) == 2 and hours[0] < 12 < hours[1]
+    def j(ans, pred="dusk"):
+        return J.judge(camp, Ledger(), p.id, answers={"hardest-hours": ans}, prediction=pred)
+    v = j([hours[1] - 1.0, hours[1] + 1.0])
+    assert v["passed"] and v["answers"][0]["reference"] == hours and v["prediction"]["correct"] is True
+    assert j([hours[0] - 0.4 - 1.0, hours[0] - 0.4], "dawn")["passed"]          # within the half-hour tolerance
+    assert not j([hours[0] - 0.6 - 1.0, hours[0] - 0.6])["passed"]
+    assert not j([0.0, 24.0])["passed"]                                       # too wide to count
+    w = j([11.0, 13.0], "midday")
+    assert not w["passed"] and w["prediction"]["correct"] is False and w["answers"][0]["off"] in ("high", "low")
+    with pytest.raises(J.JudgeError, match="start hour"):
+        j([20.0, 18.0])
 
 
 def test_debrief_attribution_runs(camp):

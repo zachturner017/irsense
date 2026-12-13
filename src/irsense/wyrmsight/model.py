@@ -16,7 +16,7 @@ PUZZLE_TYPES = ("choose", "window", "optimize", "diagnose", "estimate", "trade",
 # Types the game design lists but whose grading needs engine work that is not done yet (game doc, "New physics needed").
 UNSUPPORTED_TYPES = {"diagnose": "needs the limiting-factor verdict", "map": "needs the 2D design-space sweep"}
 PREDICTION_KINDS = ("choice", "direction", "number")
-RESOLVE_KINDS = ("largest_answer",)
+RESOLVE_KINDS = ("largest_answer", "nearest_hour")
 OPS = (">=", "<=", ">", "<")
 
 # Metric vocabulary (technical doc, "Judge and grading"). scope: "step" is computed for each step's result,
@@ -39,6 +39,12 @@ METRICS: dict[str, dict] = {
 REQUIREMENT_METRICS = ("range_pd90_km", "range_pd50_km", "range_pd90_cum_km", "snr_at_km", "well_fill_max",
                        "false_alarms_per_hour", "revisit_s")
 ANSWER_KINDS = ("number", "interval")
+# Game rule for interval answers of crossover hours (PLAN.md W34): an interval passes when it holds one of the
+# engine's crossover hours (widened by the answer's abs tolerance) and is no wider than this.
+WINDOW_MAX_H = 3.0
+
+# How `irsense wyrmsight freeze` turns engine runs into a requirement value (PLAN.md W32). Authoring rules, not physics.
+SOLVE_RULES = ("split", "at", "reference")
 
 # Teaching (Zach's teaching principles, PLAN.md W25-W29).
 SUPPORT_KINDS = ("card", "derivation", "worked_example")       # how an equation a puzzle needs is given to the player
@@ -286,6 +292,7 @@ class Puzzle:
     support: dict = field(default_factory=dict)   # equation id -> tuple of SUPPORT_KINDS given
     method: Method | None = None             # how an estimate is reached
     graded: bool = True                      # False: a guided step (Prologue); checked, no stars, no ledger lock
+    solve: dict | None = None                # {rule, ...params, frozen_with}: how freeze sets the requirement
 
     @property
     def is_proving(self) -> bool:
@@ -300,6 +307,8 @@ class Puzzle:
         for i, r in enumerate(self.requirement):
             if is_placeholder(r.value):
                 out.append(f"requirement[{i}].value")
+        if self.solve is not None and is_placeholder(self.solve.get("frozen_with")):
+            out.append("solve.frozen_with")
         if is_placeholder(self.stars.margin):
             out.append("stars.margin")
         for a in self.answer:
@@ -376,6 +385,15 @@ class Region:
 
 
 @dataclass(frozen=True)
+class Setting:
+    """A scenario shared by several puzzles (geometry, the guild's glass): authoring inputs, not results."""
+    id: str
+    name: str
+    note: str
+    overrides: dict              # page -> overrides
+
+
+@dataclass(frozen=True)
 class Mentor:
     id: str
     name: str
@@ -398,6 +416,7 @@ class Campaign:
     concepts: dict = field(default_factory=dict)     # id -> Concept
     equations: dict = field(default_factory=dict)    # id -> Equation
     lessons: dict = field(default_factory=dict)      # id -> Lesson
+    settings: dict = field(default_factory=dict)     # id -> Setting
 
     def puzzle_order(self) -> list[str]:
         """Graded puzzles in play order: the decisions the ledger records."""

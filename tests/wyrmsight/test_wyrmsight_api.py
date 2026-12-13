@@ -32,7 +32,7 @@ def test_campaign(client):
     assert [s["kind"] for s in c["chapters"][0]["sequence"]] == ["lesson", "puzzle", "puzzle"]
     p11 = c["chapters"][1]["puzzles"][0]
     assert p11["id"] == "ch1-p1-heat-seen" and p11["gradeable"] is True
-    assert c["chapters"][1]["puzzles"][1]["gradeable"] is False         # still placeholders
+    assert all(p["gradeable"] for ch in c["chapters"] for p in ch["puzzles"])     # every value frozen (task 5)
     assert c["new_save"]["format"] == "wyrmsight-save/1" and c["new_save"]["position"]["puzzle"] == "ch1-p1-heat-seen"
     assert c["mentors"]["alchemist"]["name"]
 
@@ -52,7 +52,7 @@ def test_puzzle_hides_the_answers(client):
 def test_unlocked_controls_carry_their_schema(client):
     p = client.get("/api/wyrmsight/puzzle/ch2-p3-climb").json()
     u = p["unlocked"][0]
-    assert u["key"] == "geometry.sensor_altitude_m" and u["control"]["unit"] == "m" and (u["min"], u["max"]) == (100.0, 12000.0)
+    assert u["key"] == "geometry.sensor_altitude_m" and u["control"]["unit"] == "m" and (u["min"], u["max"]) == (3000.0, 12000.0)
 
 
 def test_judge_and_lock_1_1(client, save):
@@ -73,7 +73,7 @@ def test_judge_and_lock_1_1(client, save):
 
 @pytest.mark.parametrize("kw,status,msg", [
     (dict(prediction=None), 422, "prediction is required"),
-    (dict(puzzle="ch1-p2-brightest", candidate={"band": "LWIR"}, prediction="LWIR", answers={}), 422, "PLACEHOLDER"),
+    (dict(puzzle="ch1-p2-brightest", candidate={"band": "SWIR"}, prediction="LWIR", answers={}), 422, "SWIR"),
     (dict(puzzle="nope"), 422, "unknown puzzle"),
     (dict(answers=[1, 2]), 422, "must be an object"),
     (dict(hints_used="two"), 422, "integer"),

@@ -11,6 +11,8 @@ irsense validate                                                 # atmosphere vs
 irsense materials                                                # built-in ground/target materials
 irsense schema                                                   # control schema (JSON) for the web UI
 irsense wyrmsight check                                          # validate the Wyrmsight campaign content (docs/WYRMSIGHT_*.md)
+irsense wyrmsight solve ch2-p3-climb                             # judge every candidate design; show the pass region
+irsense wyrmsight freeze ch2-p3-climb                            # write the solved requirement and fairness designs into the YAML
 pytest                                                           # physics, golden-result, cache, latency, schema and API tests
 ```
 

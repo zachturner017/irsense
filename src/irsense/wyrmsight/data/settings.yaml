@@ -1,0 +1,34 @@
+# Scenarios shared by several puzzles. Every value here is an authoring input (a condition the author chose), not a
+# result; puzzles say which setting they use with `use: [setting:<id>]`.
+settings:
+  - id: aerie-patrol
+    name: The Aerie's patrol
+    note: >
+      The guild's first heat-glass on an IRST mount: a 25 mm aperture (the "poor glass" of the Prologue), flown 2.5 km
+      above a drake at 500 m. The range sweep, 3–55 km, keeps every sight line inside the validated envelope: depression
+      at 55 km is 2.6°, above the 2.5° floor, so verdicts never rest on extrapolated atmosphere (PLAN.md W22).
+    overrides:
+      irst:
+        optics: {aperture_diameter_m: 0.025}
+        geometry: {sensor_altitude_m: 3000.0, source_altitude_m: 500.0, range_start_km: 3.0, range_stop_km: 55.0, range_num: 36}
+  - id: high-patrol
+    name: The high patrol
+    note: >
+      The same glass with the patrol height left to the player (3–12 km), so the setting does not set it: a puzzle's
+      control or the ledger does. The sweep starts at 13 km so the steepest sight line, from 12 km down to 500 m,
+      stays under the 68.8° ceiling of the validated envelope (PLAN.md W22).
+    overrides:
+      irst:
+        optics: {aperture_diameter_m: 0.025}
+        geometry: {source_altitude_m: 500.0, range_start_km: 13.0, range_stop_km: 55.0, range_num: 36}
+  - id: aerie-watch
+    name: The Aerie's watch
+    note: >
+      The guild's glass on the imager page, watching the ground from 3 km: a 50 mm aperture (half the explorer's
+      default) and a range sweep of 3.5–60 km, whose longest sight line looks down at 2.9°, inside the validated
+      envelope (PLAN.md W22). Chapter 1's band choices are judged here, where the drake's skin warms and cools
+      through the day (decision of 2026-12-13, PLAN.md W33).
+    overrides:
+      imager:
+        optics: {aperture_diameter_m: 0.05}
+        platform: {altitude_agl_m: 3000.0, ranges: {start_km: 3.5, stop_km: 60.0, num: 36, log: true}}

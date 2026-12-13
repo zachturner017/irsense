@@ -11,6 +11,7 @@ requests: campaign/requests.yaml
 lexicon: lexicon.yaml
 breeds: breeds.yaml
 regions: regions.yaml
+settings: settings.yaml
 concepts: concepts.yaml
 equations: equations.yaml
 mentors:   # names are placeholders (game design doc, "Cast")

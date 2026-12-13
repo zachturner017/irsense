@@ -1,6 +1,6 @@
 """``irsense wyrmsight <command>``: content tooling for the campaign (technical doc, "Content pipeline and tooling").
 
-Slice one so far: ``check``. ``solve``, ``freeze``, ``play-test`` and ``export`` arrive with tasks 5, 6 and 9.
+Slice one so far: ``check``, ``solve`` and ``freeze``. ``play-test`` and ``export`` arrive with tasks 6 and 9.
 """
 from __future__ import annotations
 
@@ -14,7 +14,15 @@ def main(argv=None) -> int:
     c = sub.add_parser("check", help="load all campaign content and report every error and placeholder, with file and line")
     c.add_argument("--data", default=None, help="content directory (default: the packaged campaign)")
     c.add_argument("-q", "--quiet", action="store_true", help="list errors only; count the placeholders")
+    for name, text in (("solve", "judge every candidate design from the reference ledger and show the pass region"),
+                       ("freeze", "solve, then write the requirement value and fairness designs into the YAML")):
+        sp = sub.add_parser(name, help=text)
+        sp.add_argument("puzzle", help="puzzle id, e.g. ch2-p3-climb")
+        sp.add_argument("--data", default=None, help="content directory (default: the packaged campaign)")
     a = ap.parse_args(argv)
+    if a.cmd in ("solve", "freeze"):
+        from .solve import main as solve_main
+        return solve_main(a)
 
     if a.cmd == "check":
         from .loader import check

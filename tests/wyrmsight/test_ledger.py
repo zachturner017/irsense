@@ -44,10 +44,14 @@ def test_empty_ledger_is_the_defaults():
 
 
 def test_replay_equals_the_merged_config(camp):
+    """Chapter 1's band locks are on the imager page (PLAN.md W33); the band carries to the IRST page as a shared
+    section, filtered to the keys that page offers (W19)."""
     led = chapter_one(camp, LW)
     want = merge({}, BAND_PRESETS["LWIR"]["overrides"])
-    assert led.overrides("irst") == want
-    assert led.config("irst").to_dict() == IrstConfig().with_overrides(want).to_dict()
+    assert led.overrides("imager") == want
+    assert led.config("imager").to_dict() == Config().with_overrides(want).to_dict()
+    irst = led.config("irst")
+    assert (irst.band.lambda_min_um, irst.band.lambda_max_um) == (8.0, 12.0)
 
 
 def test_band_lock_applies_the_whole_preset(camp):
@@ -110,11 +114,14 @@ def test_illegal_designs_are_refused(camp):
 def test_entry_provenance_hashes_the_page_config(camp):
     led = play(camp, ("ch1-p2-brightest", LW))
     e = led.entries[0]
-    assert e.provenance["config_hash"] == stable_hash(led.config("irst").to_dict())
+    assert e.provenance["config_hash"] == stable_hash(led.config("imager").to_dict())
     assert set(e.provenance) == {"model_version", "schema_version", "config_hash"}
-    # IRST-only keys are part of the hash (PLAN.md W6)
-    other = IrstConfig().with_overrides(merge(led.overrides("irst"), {"source": {"temperature_k": 400.0}}))
-    assert stable_hash(other.to_dict()) != e.provenance["config_hash"]
+    # IRST-only keys are part of an IRST entry's hash (PLAN.md W6)
+    f = play(camp, ("ch2-p1-thirsty", {"band": "MWIR"})).entries[0]
+    assert f.provenance["config_hash"] == stable_hash(play(camp, ("ch2-p1-thirsty", {"band": "MWIR"})).config("irst").to_dict())
+    other = IrstConfig().with_overrides(merge(play(camp, ("ch2-p1-thirsty", {"band": "MWIR"})).overrides("irst"),
+                                              {"source": {"temperature_k": 400.0}}))
+    assert stable_hash(other.to_dict()) != f.provenance["config_hash"]
 
 
 # ----------------------------------------------------------------------------- reopen
@@ -153,7 +160,7 @@ def test_reopened_decision_leaves_later_ones_locked(camp):
     (lambda es: es[:-1] + [M.LedgerEntry(**{**vars(es[-1]), "supersedes": None})], "go together"),
     (lambda es: es[:-1] + [M.LedgerEntry(**{**vars(es[-1]), "supersedes": 0})], "another puzzle"),
     (lambda es: es[:-1] + [M.LedgerEntry(**{**vars(es[-1]), "reopened_by": "cr-unknown"})], "does not reopen"),
-    (lambda es: [M.LedgerEntry(**{**vars(es[0]), "page": "imager"})] + es[1:], "on the irst page"),
+    (lambda es: [M.LedgerEntry(**{**vars(es[0]), "page": "irst"})] + es[1:], "on the imager page"),
     (lambda es: [M.LedgerEntry(**{**vars(es[0]), "diff": {"band": {"name": "x"}}})] + es[1:], "diff does not match"),
     (lambda es: [M.LedgerEntry(**{**vars(es[0]), "design": {"band": "SWIR"}})] + es[1:], "not one of"),
     (lambda es: [M.LedgerEntry(**{**vars(es[0]), "puzzle": "ch9-nope"})] + es[1:], "unknown puzzle"),

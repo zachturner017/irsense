@@ -87,7 +87,8 @@ def test_uses_resolve_into_overrides(campaign):
     p = campaign.puzzles["ch2-p1-thirsty"]
     south = next(s for s in p.steps if s.label == "Steaming South")
     assert south.overrides == campaign.regions["steaming-south"].overrides["irst"]
-    assert p.base == campaign.breeds["copper-drake"].overrides["irst"]
+    assert p.base == guided.merge(campaign.breeds["copper-drake"].overrides["irst"],
+                                  campaign.settings["aerie-patrol"].overrides["irst"])
 
 
 def test_regions_match_the_guided_scenarios(campaign):
@@ -120,14 +121,17 @@ def test_explain_keys_exist(campaign):
         assert set(p.debrief.explain) <= set(explain.EXPLAINERS), p.id
 
 
-def test_placeholders_are_listed(campaign):
-    ph = campaign.placeholders()
-    assert "requirement[0].value" in ph["ch1-p2-brightest"]
-    assert "test.reference_solution.band" in ph["ch1-p2-brightest"]
-    assert "ch1-p1-heat-seen" not in ph          # its tolerance is a game rule, stated in the design doc
+def test_placeholders_are_listed(campaign, tmp_path):
+    """Every value is frozen from engine runs (task 5); a PLACEHOLDER put back is listed and blocks grading."""
+    assert campaign.placeholders() == {}
     for p in campaign.puzzles.values():
         for r in p.requirement:
-            assert M.is_placeholder(r.value) or isinstance(r.value, float)
+            assert isinstance(r.value, float)
+    d = _copy(tmp_path)
+    _edit(d, CH1, "must_fail: [{band: LWIR}]\n\n", "must_fail: [{band: PLACEHOLDER}]\n\n")
+    _edit(d, CH2, "value: 22.7, steps: [Steaming South]}", "value: PLACEHOLDER, steps: [Steaming South]}")
+    ph = load_campaign(d).placeholders()
+    assert ph == {"ch1-p2-brightest": ["test.must_fail[0].band"], "ch2-p1-thirsty": ["requirement[0].value"]}
 
 
 def test_content_hash_is_stable_and_sensitive(tmp_path, campaign):
@@ -174,12 +178,12 @@ BROKEN = [
     (CH1, "    mentor: alchemist\n", "    mentor: alchemist\n    colour: red\n", "unknown key 'colour'", "colour: red"),
     (CH1, "{preset: band, choices: [MWIR, LWIR]}", "{preset: band, choices: [MWIR, VLWIR]}", "not an enabled band preset", None),
     (CH1, "{key: site.local_hour, min: 0.0, max: 24.0}", "{key: site.hour, min: 0.0, max: 24.0}", "'site.hour' is not a control of the imager page", None),
-    (CH2, "{key: geometry.sensor_altitude_m, min: 100.0, max: 12000.0}", "{key: geometry.sensor_altitude_m, min: 100.0, max: 25000.0}",
+    (CH2, "{key: geometry.sensor_altitude_m, min: 3000.0, max: 12000.0}", "{key: geometry.sensor_altitude_m, min: 3000.0, max: 25000.0}",
      "outside the schema's hard limits", None),
-    (CH2, "{key: geometry.sensor_altitude_m, min: 100.0, max: 12000.0}", "{key: geometry.sensor_altitude_m}",
+    (CH2, "{key: geometry.sensor_altitude_m, min: 3000.0, max: 12000.0}", "{key: geometry.sensor_altitude_m}",
      "needs puzzle limits", None),
-    (CH1, "must_fail: [{band: PLACEHOLDER}]\n\n", "must_fail: [{band: SWIR}]\n\n", "fairness designs must be legal moves", None),
-    (CH2, "reference_solution: {geometry.sensor_altitude_m: PLACEHOLDER}", "reference_solution: {geometry.sensor_altitude_m: 50.0}",
+    (CH1, "must_fail: [{band: LWIR}]\n\n", "must_fail: [{band: SWIR}]\n\n", "fairness designs must be legal moves", None),
+    (CH2, "reference_solution: {geometry.sensor_altitude_m: 6000.0}", "reference_solution: {geometry.sensor_altitude_m: 50.0}",
      "outside the puzzle limits", None),
     (CH2, "{atmosphere: {fog_visibility_km: 0.3, fog_depth_m: 200.0}}", "{atmosphere: {fog_visibility_km: 0.3, fog_depth_m: -5.0}}",
      "is not a valid irst configuration", "fog_depth_m: -5.0"),
@@ -190,16 +194,16 @@ BROKEN = [
     (REQ, "reopens: [ch1-proving]", "reopens: [ch1-p3-roosting]", "locks no decision", None),
     (CH1, "  plots:\n    irst: [pd, spectrum, shootout]", "  plots:\n    irst: [pd, heatmap]", "'heatmap' is not a irst plot", None),
     (CH1, "    debrief:\n      explain: [diurnal]", "    debrief:\n      explain: [contrast_vs_time]", "not an explain.py key", None),
-    (CH2, "    stars: {margin: PLACEHOLDER}\n    depends_on", "    stars: {margin: PLACEHOLDER, thrift: [1.0, 0.8, 0.6]}\n    depends_on",
+    (CH2, "    solve: {rule: reference", "    stars: {thrift: [1.0, 0.8, 0.6]}\n    solve: {rule: reference",
      "thrift stars need the SWaP-C economy", None),
-    (CH2, "    stars: {margin: PLACEHOLDER}\n    depends_on", "    stars: {margin: [1.3, 1.1, 1.6]}\n    depends_on",
+    (CH2, "    solve: {rule: reference", "    stars: {margin: [1.3, 1.1, 1.6]}\n    solve: {rule: reference",
      "three increasing ratios", None),
     (CH2, "    type: optimize\n", "    type: diagnose\n", "needs the limiting-factor verdict", None),
     (CH2, "depends_on: [ch1-proving, ch2-p3-climb]", "depends_on: [ch1-proving, ch2-p4-later]", "unknown puzzle 'ch2-p4-later'", None),
     (CH1, "  - id: ch1-p3-roosting\n", "  - id: ch1-p2-brightest\n", "duplicate puzzle id", None),
     (CH1, "    brief: >\n      A copper drake crosses", "    brief: {story: no-such-text}\n    old_brief: >\n      A copper drake crosses",
      "story text 'no-such-text' not found", None),
-    (CH2, "      - {metric: range_pd90_km, op: \">=\", value: PLACEHOLDER, steps: [Steaming South]}",
+    (CH2, "      - {metric: range_pd90_km, op: \">=\", value: 22.7, steps: [Steaming South]}",
      "      - {metric: range_pd90_km, op: \">=\", value: twenty, steps: [Steaming South]}", "expected a number or PLACEHOLDER", None),
     (CH2, "steps: [Steaming South]}", "steps: [Glass Sea]}", "steps must list step labels", None),
     (CH1, "metric: crossover_hours", "metric: range_pd90_cum_km", "not available on the imager page", None),

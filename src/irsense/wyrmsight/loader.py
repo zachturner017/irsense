@@ -411,7 +411,8 @@ def _read_equations(ctx: _Ctx, rel: str, concepts: dict) -> dict:
 # ----------------------------------------------------------------------------- puzzles
 _PUZZLE_REQUIRED = {"id", "type", "page", "title", "mentor", "story", "brief", "teaches"}
 _PUZZLE_OPTIONAL = {"use", "base", "unlocked", "steps", "answer", "requirement", "stars", "debrief", "locks",
-                    "depends_on", "reopened_by", "hints", "test", "predict", "needs", "support", "method", "graded"}
+                    "depends_on", "reopened_by", "hints", "test", "predict", "needs", "support", "method", "graded",
+                    "solve"}
 
 
 def _resolve_uses(ctx, lib, page, uses, path) -> dict:
@@ -420,7 +421,7 @@ def _resolve_uses(ctx, lib, page, uses, path) -> dict:
         kind, _, name = u.partition(":")
         table = lib.get(kind)
         if table is None or not name:
-            ctx.error(path + (i,), f"'{u}' must be breed:<id> or region:<id>")
+            ctx.error(path + (i,), f"'{u}' must be breed:<id>, region:<id> or setting:<id>")
             continue
         item = table.get(name)
         if item is None:
@@ -556,6 +557,19 @@ def _read_prediction(ctx, raw, path, answer_ids=()) -> M.Prediction:
         rp = path + ("resolve",)
         if not isinstance(rv, dict) or len(rv) != 1 or next(iter(rv)) not in M.RESOLVE_KINDS:
             ctx.error(rp, f"resolve takes one of {M.RESOLVE_KINDS}")
+        elif next(iter(rv)) == "nearest_hour":
+            # {nearest_hour: {answer: <interval answer id>, hours: {choice: hour of day}}}: the right choice is the one
+            # whose hour lies nearest (round the clock) to an engine crossover hour
+            spec = rv["nearest_hour"]
+            hp = rp + ("nearest_hour",)
+            hours = spec.get("hours") if isinstance(spec, dict) else None
+            if (not isinstance(spec, dict) or set(spec) != {"answer", "hours"} or not isinstance(hours, dict)
+                    or set(hours) != set(choices or ()) or not all(_num(h) and 0 <= h < 24 for h in hours.values())):
+                ctx.error(hp, "nearest_hour takes answer: <id> and hours: {choice: hour 0-24} for every choice")
+            elif spec["answer"] not in answer_ids:
+                ctx.error(hp + ("answer",), f"answer must be among {sorted(answer_ids)}")
+            else:
+                resolve = dict(kind="nearest_hour", answer=spec["answer"], hours={k: float(v) for k, v in hours.items()})
         else:
             rkind, mp = next(iter(rv.items()))
             if not isinstance(mp, dict) or set(mp) != set(choices or ()):
@@ -611,6 +625,55 @@ def _read_hints(ctx, raw, path, needs, ptype) -> M.HintLadder:
         if v is not None and v not in needs:
             ctx.error(path + (tier,), f"'{v}' must be an equation this puzzle needs ({list(needs)})")
     return M.HintLadder(nudge=nudge, equation=eq, worked_example=we, first_step=first)
+
+
+def _read_solve(ctx, raw, path, ptype, unlocked, reqs) -> dict | None:
+    """``solve: {rule: split | at | reference, ..., frozen_with: <model version> | PLACEHOLDER}`` (PLAN.md W32)."""
+    if raw is None:
+        return None
+    if _mapping(ctx, raw, path, {"rule", "frozen_with"}, {"design", "points", "objective"}) is None:
+        return None
+    rule = raw.get("rule")
+    if rule not in M.SOLVE_RULES:
+        ctx.error(path + ("rule",), f"rule must be one of {M.SOLVE_RULES}")
+        return None
+    if len(reqs) != 1:
+        ctx.error(path, "solve sets exactly one requirement")
+    out = dict(rule=rule)
+    fw = raw.get("frozen_with")
+    if fw == M.PLACEHOLDER_TOKEN:
+        ctx.warn(path + ("frozen_with",), "PLACEHOLDER: to be set from engine runs (solve/freeze)")
+        out["frozen_with"] = M.PLACEHOLDER
+    elif isinstance(fw, str) and fw.strip():
+        out["frozen_with"] = fw
+    else:
+        ctx.error(path + ("frozen_with",), "expected the model version the values were frozen with, or PLACEHOLDER")
+    if rule == "split":
+        if len(unlocked) != 1 or unlocked[0].choices is None:
+            ctx.error(path + ("rule",), "split needs exactly one unlocked control with choices")
+    elif rule == "at":
+        num = [u for u in unlocked if u.key and u.choices is None]
+        design = raw.get("design")
+        if len(unlocked) != 1 or not num:
+            ctx.error(path + ("rule",), "at needs exactly one unlocked numeric control")
+        elif not isinstance(design, dict) or set(design) != {num[0].key} or not _num(design[num[0].key]):
+            ctx.error(path + ("design",), f"at takes design: {{{num[0].key}: <value>}}")
+        elif num[0].min is None or num[0].max is None:
+            pass                                  # reported with the unlocked control (it needs puzzle limits)
+        elif not num[0].min <= design[num[0].key] <= num[0].max:
+            ctx.error(path + ("design",), "the design is outside the puzzle limits")
+        else:
+            out["design"] = dict(design)
+        pts = raw.get("points", 10)
+        if not isinstance(pts, int) or isinstance(pts, bool) or not 3 <= pts <= 25:
+            ctx.error(path + ("points",), "points takes a whole number from 3 to 25")
+        out["points"] = pts
+        if raw.get("objective", "min") not in ("min", "max"):
+            ctx.error(path + ("objective",), "objective is min or max")
+        out["objective"] = raw.get("objective", "min")
+    elif rule == "reference" and unlocked:
+        ctx.error(path + ("rule",), "reference is for a puzzle with no unlocked controls (a Proving of earlier decisions)")
+    return out
 
 
 def _num(v) -> bool:
@@ -864,7 +927,8 @@ def _read_puzzle(ctx, lib, raw, path, chapter_no, mentors) -> M.Puzzle | None:
                  predict=predict, answer=tuple(answers), requirement=tuple(reqs), stars=stars, debrief=debrief, locks=locks,
                  depends_on=_str_list(ctx, raw, "depends_on", path), reopened_by=_str_list(ctx, raw, "reopened_by", path),
                  hints=hints, test=test, source=ctx.where(path), story=_text(ctx, raw.get("story"), path + ("story",)),
-                 teaches=teaches, needs=needs, support=support, method=method, graded=graded)
+                 teaches=teaches, needs=needs, support=support, method=method, graded=graded,
+                 solve=_read_solve(ctx, raw.get("solve"), path + ("solve",), ptype, unlocked, reqs))
 
     # rules by type
     if not graded:
@@ -1099,7 +1163,7 @@ def check(data_dir: str | Path | None = None) -> tuple[M.Campaign | None, list[I
     ctx = _Ctx(data_dir)
     top = ctx.read(CAMPAIGN_FILE)
     if top is None or _mapping(ctx, top, (), {"id", "version", "title", "chapters", "requests", "lexicon", "breeds",
-                                               "regions", "mentors", "concepts", "equations"}, set()) is None:
+                                               "regions", "mentors", "concepts", "equations"}, {"settings"}) is None:
         return None, ctx.issues
     mentors = {}
     for i, m in enumerate(top.get("mentors") or []):
@@ -1109,10 +1173,11 @@ def check(data_dir: str | Path | None = None) -> tuple[M.Campaign | None, list[I
             mentors[m["id"]] = M.Mentor(id=m["id"], name=m["name"], role=m["role"])
     chapter_files = top.get("chapters") or []
     ident = dict(id=_str(ctx, top, "id", ()), version=str(top.get("version")), title=_str(ctx, top, "title", ()))
-    libs = {k: top.get(k) for k in ("requests", "lexicon", "breeds", "regions", "concepts", "equations")}
+    libs = {k: top.get(k) for k in ("requests", "lexicon", "breeds", "regions", "concepts", "equations", "settings")}
 
     lib = dict(breed=_read_library(ctx, libs["breeds"], "breeds", M.Breed),
-               region=_read_library(ctx, libs["regions"], "regions", M.Region))
+               region=_read_library(ctx, libs["regions"], "regions", M.Region),
+               setting=_read_library(ctx, libs["settings"], "settings", M.Setting) if libs["settings"] else {})
     lexicon = _read_lexicon(ctx, libs["lexicon"])
     concepts = _read_concepts(ctx, libs["concepts"])
     equations = _read_equations(ctx, libs["equations"], concepts)
@@ -1156,7 +1221,7 @@ def check(data_dir: str | Path | None = None) -> tuple[M.Campaign | None, list[I
 
     campaign = M.Campaign(**ident, chapters=tuple(chapters), puzzles=puzzles, requests=requests, mentors=mentors,
                           breeds=lib["breed"], regions=lib["region"], lexicon=lexicon, content_hash=content_hash(data_dir),
-                          concepts=concepts, equations=equations, lessons=lessons)
+                          concepts=concepts, equations=equations, lessons=lessons, settings=lib["setting"])
     return campaign, ctx.issues
 
 
