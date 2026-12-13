@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { checkStep, fetchLesson, fetchPuzzle, loadPrologue, storePrologue } from "./api";
 import type { AnswerSpec, Campaign, Lesson, Puzzle, Verdict } from "./api";
-import { SpectrumPlot } from "./SpectrumPlot";
+import { SpectrumPlot, type ExploreEvent } from "./SpectrumPlot";
 import { Derivation, EquationCardView, HintLadder, MethodView, Paragraphs } from "./Teaching";
 import { Tex } from "./Tex";
 import { calc } from "./calc";
@@ -50,7 +50,33 @@ export function Prologue({ campaign, onDone }: { campaign: Campaign; onDone: () 
   );
 }
 
+/** Three things to do with the lesson plot, each ticked off once tried, with what to notice. */
+const TRY: { id: ExploreEvent; text: string }[] = [
+  { id: "body", text: "Drag the temperature slider to add a body of your own. As it gets hotter, its peak moves to shorter wavelengths." },
+  { id: "true", text: "Tick \u201cShow true brightness\u201d. The hotter the body, the higher its curve at every wavelength." },
+  { id: "band", text: "Tick \u201cShade a band\u201d. The table shows how much of your body's glow falls in it." },
+];
+
+function TryIt({ tried }: { tried: Set<ExploreEvent> }) {
+  const done = TRY.filter((t) => tried.has(t.id)).length;
+  return (
+    <section className="ws-try" aria-labelledby="ws-try-h" data-testid="ws-try">
+      <h4 id="ws-try-h">Try it ({done} of {TRY.length})</h4>
+      <ul>
+        {TRY.map((t) => (
+          <li key={t.id} className={tried.has(t.id) ? "done" : undefined} data-testid={`ws-try-${t.id}`} data-done={tried.has(t.id)}>
+            <span aria-hidden="true">{tried.has(t.id) ? "✓" : "○"}</span> {t.text}
+            <span className="ws-sr">{tried.has(t.id) ? " (done)" : ""}</span>
+          </li>
+        ))}
+      </ul>
+      {done === TRY.length ? <p className="ws-note" role="status">That is the whole spectrum. Next, find the rule for where it peaks.</p> : null}
+    </section>
+  );
+}
+
 function LessonView({ id, campaign }: { id: string; campaign: Campaign }) {
+  const [tried, setTried] = useState<Set<ExploreEvent>>(new Set());
   const [lesson, setLesson] = useState<Lesson | null>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
@@ -64,7 +90,12 @@ function LessonView({ id, campaign }: { id: string; campaign: Campaign }) {
       <Paragraphs text={lesson.story} testId="ws-story" />
       {lesson.sections.map((s, i) => {
         if (s.kind === "text") return <p key={i} className="ws-brief">{s.text}</p>;
-        if (s.kind === "plot") return <SpectrumPlot key={i} id={`lesson-${i}`} temperatures={s.args.temperatures_k} />;
+        if (s.kind === "plot") return (
+          <div key={i}>
+            <SpectrumPlot id={`lesson-${i}`} temperatures={s.args.temperatures_k} onExplore={(e) => setTried((t) => new Set(t).add(e))} />
+            <TryIt tried={tried} />
+          </div>
+        );
         if (s.kind === "derivation") return <Derivation key={i} eq={s.equation} />;
         return <EquationCardView key={i} eq={s.equation} />;
       })}

@@ -723,3 +723,30 @@ test("UX 8: equation cards read words, equation, the puzzle's numbers put in, th
   await expect(band.locator('[data-part="substitution"]')).not.toContainText("%");    // numbers go in, the answer does not
   await axe(page);
 });
+
+test("Prologue 0.1: the plot answers what the learner does, and a Try it list says what to do", async ({ page }) => {
+  await newcomer(page);
+  const table = page.getByTestId("ws-spectrum-table-lesson-2");
+  const legend = page.getByTestId("ws-spectrum-lesson-2").locator(".ws-legend li");
+  await expect(legend).toHaveCount(3);
+  await expect(page.getByTestId("ws-try")).toContainText("Try it (0 of 3)");
+  // dragging the slider adds a body at once: no separate tick needed first
+  const slider = page.getByTestId("ws-spec-extra");
+  await expect(slider).toBeEnabled();
+  await slider.focus();
+  for (let i = 0; i < 5; i++) await slider.press("ArrowRight");
+  await expect(legend).toHaveCount(4);
+  await expect(page.getByTestId("ws-spec-extra-on")).toBeChecked();
+  await expect(table).toContainText("770 K your body");
+  await expect(table.locator("tr", { hasText: "your body" })).toContainText("µm");   // your own body's peak is shown
+  await expect(page.getByTestId("ws-try-body")).toHaveAttribute("data-done", "true");
+  await page.getByTestId("ws-true-scale-lesson-2").check();
+  await expect(page.getByTestId("ws-try-true")).toHaveAttribute("data-done", "true");
+  // typing a band edge shades it
+  await page.getByLabel("Band short edge, µm").fill("3");
+  await expect(page.getByTestId("ws-spec-band-on")).toBeChecked();
+  await expect(table).toContainText("Share in 3–12 µm");
+  await expect(page.getByTestId("ws-try")).toContainText("Try it (3 of 3)");
+  await expect(page.getByTestId("ws-try")).toContainText("That is the whole spectrum");
+  await axe(page);
+});

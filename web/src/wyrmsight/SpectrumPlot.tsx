@@ -40,12 +40,16 @@ export function plain(v: number): string {
   return Number(v.toFixed(d)).toFixed(d).replace(/0+$/, "").replace(/\.$/, "");
 }
 
-export function SpectrumPlot({ temperatures, explore = true, initialBand = null, id, table = true, peak = true, peaks = false }: {
+/** What a learner has tried on the plot (0.1's "Try it" list): added a body, turned on true brightness, shaded a band. */
+export type ExploreEvent = "body" | "true" | "band";
+
+export function SpectrumPlot({ temperatures, explore = true, initialBand = null, id, table = true, peak = true, peaks = false, onExplore }: {
   temperatures: number[]; explore?: boolean; initialBand?: [number, number] | null; id: string;
   /** the peak and share table; off where no peak is asked (UX item 1) */
   table?: boolean; peak?: boolean;
   /** labelled peak dots: only once the peak step is done (UX item 3) */
   peaks?: boolean;
+  onExplore?: (e: ExploreEvent) => void;
 }) {
   const themeKey = useDark();
   const [extra, setExtra] = useState(620);
@@ -214,7 +218,7 @@ export function SpectrumPlot({ temperatures, explore = true, initialBand = null,
           : "Move over the plot to read a wavelength and its glow (or focus it and use the arrow keys)."}
       </p>
       <label className="ws-scale">
-        <input type="checkbox" checked={trueScale} onChange={(e) => setTrueScale(e.target.checked)} data-testid={`ws-true-scale-${id}`} />
+        <input type="checkbox" checked={trueScale} onChange={(e) => { setTrueScale(e.target.checked); if (e.target.checked) onExplore?.("true"); }} data-testid={`ws-true-scale-${id}`} />
         {" "}Show true brightness (log scale)
       </label>
       <p className="ws-note">{trueScale
@@ -226,21 +230,21 @@ export function SpectrumPlot({ temperatures, explore = true, initialBand = null,
         <div className="ws-spectrum-controls">
           <div className="ws-ctl-row" data-testid="ws-ctl-body">
           <label>
-            <input type="checkbox" checked={showExtra} onChange={(e) => setShowExtra(e.target.checked)} data-testid="ws-spec-extra-on" /> Add a body at
+            <input type="checkbox" checked={showExtra} onChange={(e) => { setShowExtra(e.target.checked); if (e.target.checked) onExplore?.("body"); }} data-testid="ws-spec-extra-on" /> Add a body at
           </label>
-          <input type="range" min={200} max={2000} step={30} value={extra} disabled={!showExtra} aria-label="Temperature of your body, kelvin"
-            onChange={(e) => setExtra(Number(e.target.value))} data-testid="ws-spec-extra" />
+          <input type="range" min={200} max={2000} step={30} value={extra} aria-label="Temperature of your body, kelvin"
+            onChange={(e) => { setExtra(Number(e.target.value)); setShowExtra(true); onExplore?.("body"); }} data-testid="ws-spec-extra" />
           <output>{extra} K</output>
           </div>
           <div className="ws-ctl-row" data-testid="ws-ctl-band">
           <label>
-            <input type="checkbox" checked={bandOn} onChange={(e) => setBandOn(e.target.checked)} data-testid="ws-spec-band-on" /> Shade a band from
+            <input type="checkbox" checked={bandOn} onChange={(e) => { setBandOn(e.target.checked); if (e.target.checked) onExplore?.("band"); }} data-testid="ws-spec-band-on" /> Shade a band from
           </label>
-          <input type="number" min={0.5} max={40} step={0.5} value={band[0]} disabled={!bandOn} aria-label="Band short edge, µm"
-            onChange={(e) => setBand([Number(e.target.value), band[1]])} className="ws-num" />
+          <input type="number" min={0.5} max={40} step={0.5} value={band[0]} aria-label="Band short edge, µm"
+            onChange={(e) => { setBand([Number(e.target.value), band[1]]); setBandOn(true); onExplore?.("band"); }} className="ws-num" />
           <span>to</span>
-          <input type="number" min={0.5} max={40} step={0.5} value={band[1]} disabled={!bandOn} aria-label="Band long edge, µm"
-            onChange={(e) => setBand([band[0], Number(e.target.value)])} className="ws-num" />
+          <input type="number" min={0.5} max={40} step={0.5} value={band[1]} aria-label="Band long edge, µm"
+            onChange={(e) => { setBand([band[0], Number(e.target.value)]); setBandOn(true); onExplore?.("band"); }} className="ws-num" />
           <span>µm</span>
           </div>
           {bandOn && !bandValid ? <span className="ws-note" role="alert">The band must run from short to long, inside 0.5–40 µm.</span> : null}
@@ -256,7 +260,7 @@ export function SpectrumPlot({ temperatures, explore = true, initialBand = null,
             {spec.curves.map((c) => (
               <tr key={c.temperature_k}>
                 <th scope="row">{c.temperature_k} K {nameOf(c.temperature_k)}</th>
-                {peak ? <td>{explore ? "read it off the plot" : `${c.peak_um.toFixed(2)} µm`}</td> : null}
+                {peak ? <td>{explore && temperatures.includes(c.temperature_k) ? "read it off the plot" : `${c.peak_um.toFixed(2)} µm`}</td> : null}
                 {spec.band ? <td>{c.band_share === undefined ? "" : explore && temperatures.includes(c.temperature_k) ? "work it out" : `${(c.band_share * 100).toFixed(2)} %`}</td> : null}
               </tr>
             ))}

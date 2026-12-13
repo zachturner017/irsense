@@ -20,8 +20,8 @@ lessons:
           Everything warmer than the coldest cold gives off heat-light. Our eyes see a narrow band of light, from violet
           to red. Heat-light lies beyond the red, at longer wavelengths, measured in microns (µm), millionths of a metre.
       - text: >
-          The plot below is a spectrum: how much glow a body gives off at each wavelength. Move the temperature and
-          watch. A hotter body glows more at every wavelength, and its peak moves to shorter wavelengths.
+          The plot below is a spectrum: how much glow a body gives off at each wavelength. Try the three things listed
+          under it: a hotter body glows more at every wavelength, and its peak moves to shorter wavelengths.
       - plot: spectrum
         args: {temperatures_k: [305.0, 1500.0, 250.0]}
       - text: >

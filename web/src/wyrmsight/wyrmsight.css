@@ -175,3 +175,11 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 .ws-map-here { font-weight: 600; }
 .ws-map-unlock { border-left: 3px solid var(--axis); padding-left: 8px; }
 .ws button.danger { background: var(--error); color: #fff; border-color: var(--error); }
+
+/* Prologue 0.1: things to try with the spectrum plot */
+.ws-try { margin: 8px 0 12px; border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 6px; padding: 8px 12px; }
+.ws-try h4 { margin: 0 0 4px; font-size: 13px; }
+.ws-try ul { list-style: none; margin: 0; padding: 0; }
+.ws-try li { margin: 4px 0; }
+.ws-try li.done { color: var(--text-secondary); }
+.ws-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

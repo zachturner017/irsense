@@ -1549,3 +1549,12 @@ outside Chapter 1's 1.0 (its screens are unchecked and its predictions have no `
   - pytest 771 passed. Playwright 53 passed, then 2 dark-theme axe failures on the new label's contrast. After the fix,
     the axe tests and UX 8 passed (5/5).
 
+
+### Fix: Prologue 0.1 seemed to do nothing (2026-12-13)
+
+- The temperature slider was disabled until "Add a body" was ticked, so dragging it did nothing. Now dragging the
+  slider adds the body, and typing a band edge shades the band.
+- 0.1 has a "Try it" list under the plot: add a body, show true brightness, shade a band. Each item ticks off when
+  done. The lesson text points at the list, because since UX item 3 the default relative view hides "a hotter body
+  glows more". The table shows the peak of the learner's own body (the story bodies' peaks are still 0.2's question).
+- Test: Playwright "Prologue 0.1" fails on the old slider and passes now. pytest (wyrmsight) passed, and Playwright passed 56/56.
