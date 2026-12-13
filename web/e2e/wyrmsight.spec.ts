@@ -276,6 +276,7 @@ test("Chapter 1: band choice, roosting hours, First Proving, redeploy report, ch
   await expect(page.getByTestId("ws-diurnal-plot")).toBeVisible({ timeout: 20_000 });
   await page.getByTestId("ws-u-site.local_hour").fill("6");
   await expect(page.getByTestId("ws-u-site.local_hour-value")).toHaveText("06:00");
+  await expect(page.getByTestId("ws-design")).toContainText("Hour of the day");          // not "the crossing hour"
   await page.getByTestId("ws-answer-hardest-hours-lo").fill("5.5");
   await page.getByTestId("ws-answer-hardest-hours-hi").fill("7");
   await page.getByTestId("ws-fire").click();
@@ -285,6 +286,7 @@ test("Chapter 1: band choice, roosting hours, First Proving, redeploy report, ch
 
   // the First Proving: noon and dusk, with the reach split by stage between them
   await expect(page.getByTestId("ws-position")).toContainText("The First Proving");
+  await expect(page.getByTestId("ws-needed")).toContainText("at least 12.4 km at every step (noon, dusk)");
   await predictAndDesign(page, "LWIR");
   await page.getByTestId("ws-u-band-LWIR").check();
   await page.getByTestId("ws-fire").click();

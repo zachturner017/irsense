@@ -41,9 +41,10 @@ lessons:
           The instrument sees a drake by the difference between its glow and the glow of what lies behind it. A warm
           drake on a cold rock stands out; a warm drake on a warm rock does not.
       - text: >
-          The sun heats the rock through the day and the rock cools through the night, while the drake stays near the
-          same temperature. Twice a day the rock passes the drake's temperature, and for a while the two glow alike.
-          Those hours are the crossover.
+          The sun warms both the drake's scales and the rock, but not in step: thin scales heat fast in the sun and lose
+          their heat fast after dark, while the rock warms and cools slowly. So the drake is the warmer by day and the
+          colder by night, and twice a day the two pass each other and for a while glow alike. Those hours are the
+          crossover.
 
 puzzles:
   - id: ch1-p1-heat-seen

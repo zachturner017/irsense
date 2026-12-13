@@ -433,3 +433,24 @@ def step_attribution(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, candi
         a = attribute(first, page_config(puzzle.page, merge(ov, s.overrides)))
         comps.append(dict(from_step=steps[0].label, to_step=s.label, **a))
     return dict(comparisons=comps)
+
+
+# ----------------------------------------------------------------------------- warm-up (technical doc, budgets)
+def warm(campaign: M.Campaign, chapter: int) -> dict:
+    """Evaluate every step of the chapter's graded puzzles at their reference designs, so the engine's stage caches
+    are warm before the player's first test-fire (the first evaluation after start-up takes seconds; the rest do
+    not). Grades nothing and returns only what it touched."""
+    import time
+    from .solve import reference_ledger
+    t0 = time.perf_counter()
+    done = []
+    for pid in campaign.puzzle_order():
+        p = campaign.puzzles[pid]
+        if p.chapter != chapter or not p.steps:
+            continue
+        try:
+            preview(campaign, reference_ledger(campaign, pid), pid, candidate=dict(p.test.reference_solution or {}))
+            done.append(pid)
+        except Exception:      # noqa: BLE001 - warming is best effort; the real call reports any error
+            continue
+    return dict(chapter=chapter, puzzles=done, seconds=round(time.perf_counter() - t0, 2))

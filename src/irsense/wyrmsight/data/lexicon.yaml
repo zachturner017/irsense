@@ -32,6 +32,7 @@ lexicon:
   - {term: The dragon's heat-mark, real: Target radiant intensity, key: source.temperature_k, page: irst}
   - {term: Scale-sheen, real: Target emissivity, key: source.emissivity, page: irst}
   - {term: Flicker, real: Target intensity fluctuation, key: source.fluctuation, page: irst}
-  - {term: The crossing hour, real: Thermal crossover, key: site.local_hour}
+  - {term: The crossing hour, real: Thermal crossover, concept: true, note: "the hours when target and background glow alike; not the clock (task 10)"}
+  - {term: Hour of the day, real: Local solar time, key: site.local_hour}
   - {term: Patrol altitude, real: Sensor altitude, key: geometry.sensor_altitude_m, page: irst}
   - {term: Sighting reach, real: Detection range at Pd 0.9, output: range_pd90_km}

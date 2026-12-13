@@ -221,3 +221,19 @@ def test_debrief_attribution_runs(camp):
     a = J.attribution(camp, Ledger(), "ch2-p3-climb", {"geometry.sensor_altitude_m": 4000.0})
     assert a["separable"] and any(s["changed"] for s in a["stages"])
     assert J.attribution(camp, Ledger(), P11)["separable"] is False
+
+
+def test_ch1_crossover_lesson_claims(camp):
+    """The crossover lesson's claims (task 10 story pass), checked against the engine's thermal model on 1.3's roost:
+    the scales swing further than the rock, are warmer at noon and colder at midnight, and the two cross twice."""
+    import numpy as np
+    from irsense import engine
+    from irsense.wyrmsight.judge import puzzle_config
+    from irsense.wyrmsight.loader import page_config
+    cfg = page_config("imager", puzzle_config(camp, Ledger(), camp.puzzles["ch1-p3-roosting"], {}))
+    d = engine.diurnal(cfg)
+    tg, bg, h = np.asarray(d["T_tg_K"]), np.asarray(d["T_bg_K"]), np.asarray(d["hours"])
+    assert np.ptp(tg) > np.ptp(bg)
+    noon, midnight = np.argmin(abs(h - 12.0)), np.argmin(abs(h - 0.0))
+    assert tg[noon] > bg[noon] and tg[midnight] < bg[midnight]
+    assert len(d["crossover_hours"]) == 2

@@ -179,6 +179,7 @@ export interface Puzzle extends PuzzleSummary {
   answer: AnswerSpec[];
   steps: string[];
   unlocked: Unlocked[];
+  requirement: { metric: string; op: string; value: number; steps: string[] | null }[];
   hints: string[];
   hint_ladder: { tier: string; text: string; equation?: EquationCard | string }[];
   locks: string[];
@@ -282,6 +283,8 @@ export const judge = (save: SaveGame, j: Judging) => call<Verdict>("api/wyrmsigh
 export const lock = (save: SaveGame, j: Judging, rationale: string, reopened_by: string | null = null) =>
   call<{ save: SaveGame; verdict: Verdict; requests: ChangeRequest[] }>("api/wyrmsight/lock",
     { save, ...j, rationale, ...(reopened_by ? { reopened_by } : {}) });
+/** Warm the engine for a chapter in the background; errors do not matter to the player. */
+export const warm = (chapter: number) => call<{ seconds: number }>("api/wyrmsight/warm", { chapter }).catch(() => null);
 export const replay = (save: unknown, force_regrade = false) =>
   call<ReplayOut>("api/wyrmsight/replay", { save, force_regrade });
 export const preview = (save: SaveGame, puzzle: string, candidate: Record<string, unknown>) =>

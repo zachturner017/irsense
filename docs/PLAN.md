@@ -300,10 +300,11 @@ W37. **Where the loop ends.** After the reopen limits, the request offers the re
     decisions (`offer_reference`, `insight_cost: true`; the cost itself waits for the economy rules, task 4). If those
     are already in place the request is `waived`: reported, nothing reopened. The technical doc stops at the offer,
     which could loop when the reference itself fails under a request's new steps.
-W38. **Preview fidelity is full fidelity, and both pages preview through `POST /preview`.** The technical doc asks for a
-    reduced "preview fidelity" and streams imager puzzles through `WS /api/stream`. The engine has one fidelity and must
-    not change, and the WebSocket streams the explorer's own config, not a puzzle's merged design. A step takes up to
-    about 3 s here; task 10 measures it against the 1 s budget.
+W38. **Previews run at full fidelity, and both pages preview through `POST /preview`.** The technical doc asks for a
+    reduced "preview fidelity" and streams imager puzzles through `WS /api/stream`. The imager engine does have a
+    `fidelity="preview"` mode (corrected in task 10; the first wording said it had none), but once the caches are warm
+    a full preview takes 0.08–0.4 s, inside the 1 s budget, and a full preview shows exactly the numbers the verdict
+    will use. The WebSocket streams the explorer's own config, not a puzzle's merged design.
 W39. **Puzzles graded on slate answers are not regraded.** The save keeps each entry's design, prediction and result
     but not the player's numbers, so 1.1, 1.3 and 2.2 cannot be judged again. The regrade report lists them as skipped.
     Keeping the answers in the entry would fix this (a save-format change, best done with task 9).
@@ -326,6 +327,14 @@ W43. **Saves gain two optional fields, still format 1.** A ledger entry keeps th
     Both are optional, so every existing save still loads and needs no migration. A save written now will not load in
     a build from before task 9, which would refuse the unknown entry field; nobody runs such a build outside this branch.
     The verdict itself is not saved: a reload mid-debrief returns to the design, and one test-fire gives it back.
+W44. **The first-call cost is hidden by a chapter warm-up, not by background ranking.** The only budget miss was the
+    first engine call after start-up (2.8 s). `POST /warm {chapter}` evaluates the chapter's puzzles at their
+    reference designs while the player reads the brief (about 3 s for Chapter 1). The request ranking stays inline:
+    with the memo it adds well under a second in slice one, so the background sweep job the doc describes is not
+    needed yet.
+W45. **Lexicon: the hour control is "Hour of the day".** The lexicon tied "The crossing hour" (thermal crossover) to
+    `site.local_hour`, so 1.3's slider read "The crossing hour": a hint, and wrong (the slider is the clock). The
+    crossover is now a concept entry, and the key's guild term is "Hour of the day".
 
 ## Task list
 
@@ -874,7 +883,7 @@ recorded under Phase 4, with the AER notice and acknowledgement in `THIRD_PARTY.
 
 Chapters 1–2 of Wyrmsight (six puzzles, two Provings, one change request), built in the order of the technical doc's
 "Slice-one work breakdown", with teaching tasks T1–T3 added before task 5 (Zach's teaching principles, 2026-12-13).
-Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W43 above. A fresh-reader check joins task 10's playtest.
+Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W45 above. A fresh-reader check joins task 10's playtest.
 
 - [x] 1. Data model and loader (`model.py`, `loader.py`), `irsense wyrmsight check`; Ch 1–2 YAML with placeholders
 - [x] 2. Ledger (`ledger.py`): replay, reopen, save format, share-link encoding
@@ -889,7 +898,7 @@ Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W43 above
 - [x] 7. API router (`wyrmsight_api.py`): campaign, puzzle, judge, lock, preview, replay, export, codex
 - [~] 8. Frontend: view, reducer, panels, Lens toggle (Chapter 1 playable; Chapter 2 needs its resolves and a check, W42)
 - [x] 9. Persistence: autosave, save file, replay and regrade
-- [ ] 10. End-to-end and latency tests; story text pass; three-person playtest with a fresh-reader check per chapter
+- [~] 10. End-to-end and latency tests; story text pass; three-person playtest with a fresh-reader check per chapter (Chapter 1 done except the human playtest)
 
 ### Task 1 results: data model, loader, check (2026-12-12)
 
@@ -1297,3 +1306,42 @@ Checks run:
   puzzle's draft is ignored). 13 tests.
 - Playwright: reload mid-puzzle, download, start over, load the file back, a junk file, a forced engine change
   regraded on load with axe, and a second reload that no longer regrades. 41/41 pass.
+
+### Task 10 results: Chapter 1 polish (2026-12-13)
+
+Latency (this container, two cores, Chapter 1 through the API with the test client):
+
+| Call | Before warm-up | After warm-up | Budget |
+| --- | --- | --- | --- |
+| First preview of the session (1.2) | 2.8 s | 0.19 s | hidden |
+| Preview, 1.3 at a new hour | – | 0.31–0.33 s | 1 s |
+| Preview, First Proving (two steps) | – | 0.28–0.39 s | 1 s |
+| Judge, First Proving (two steps) | – | 0.14 s | 2 s |
+| Lock, First Proving, redeploy re-run and reported | – | 0.58 s | 2 s |
+| Lock, 1.2, no request | – | 0.09 s | 2 s |
+
+`tests/test_latency.py::test_wyrmsight_budgets` enforces the preview, judge and lock budgets with the suite's 2×
+margin, from empty caches plus the warm-up. The view calls `POST /warm` for the current chapter once (W44).
+
+Story pass (Prologue and Chapter 1):
+- The crossover lesson said the drake "stays near the same temperature" while the rock heats and cools. The engine
+  says the opposite: on 1.3's roost the scales swing 283–336 K and the rock 289–319 K. The text now says the scales
+  heat and cool faster than the rock, warmer by day and colder by night, and `test_ch1_crossover_lesson_claims` checks
+  all three claims against `engine.diurnal`.
+- The First Proving's dusk step (19:18) sits on the grass crossover, which is why its contrast goes negative there.
+  The text was already right; the plot note from task 8 explains the sign.
+- The other Chapter 1 and Prologue claims were checked against the engine numbers shown in the game and hold.
+
+Fresh-reader walkthrough (Claude reading each screen as a newcomer, from the screenshots; not the human playtest):
+- Fixed: the player was never told what reach the Marshal needs. The brief now shows the requirement
+  ("The Marshal needs: sighting reach of at least 12.4 km at every step (noon, dusk)"); `/puzzle` returns it.
+- Fixed: 1.3's slider was labelled "The crossing hour" (W45).
+- Noted for the human playtest: whether 1.2's live preview makes the choice too easy (it shows both reaches before the
+  test-fire); whether "Glow-colour" reads clearly as the band before the Lens is found; whether the stage table
+  ("the rest is how the stages interact") is understood; how long Chapter 1 takes.
+
+Checks run: full pytest 753 passed, 5 skipped; Playwright 41/41 (the Chapter 1 test now checks the requirement line
+and the hour label); Node 13.
+
+Still open for Chapter 1 1.0: the three-person playtest with a fresh-reader check, which needs people. Chapter 2 is
+outside Chapter 1's 1.0 (its screens are unchecked and its predictions have no `resolve`).

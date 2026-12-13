@@ -13,6 +13,7 @@ it. Grading runs through the IRST page's compute slots (two at a time, then a sh
     POST /api/wyrmsight/check           {puzzle, answers, hints_used?} for a guided (ungraded) step: always shows working
     POST /api/wyrmsight/preview         {save, puzzle, candidate?} -> reach and SNR per step, envelope notices; no grade
     POST /api/wyrmsight/attribution     {save, puzzle, candidate?} -> reach split by stage, first step against each later one
+    POST /api/wyrmsight/warm            {chapter} -> warms the engine's caches for that chapter's puzzles (grades nothing)
     POST /api/wyrmsight/replay          {save, force_regrade?} -> configs per page, progress, regrade report, save
     POST /api/wyrmsight/export/trade-study  {save} -> {format: "markdown", filename, text}
     GET  /api/wyrmsight/codex/{id}      a breed's codex page with engine figures
@@ -70,6 +71,9 @@ def puzzle_public(p: M.Puzzle, c: M.Campaign | None = None) -> dict:
                              tolerance={k: v for k, v in (("rel", a.tolerance.rel), ("abs", a.tolerance.abs))
                                         if v is not None and not M.is_placeholder(v)}) for a in p.answer],
                 unlocked=unlocked, steps=[s.label for s in p.steps], locks=list(p.locks), placeholders=p.placeholders(),
+                # what the customer asks for is part of the brief (task 10 fresh-reader check)
+                requirement=[dict(metric=r.metric, op=r.op, value=r.value, steps=list(r.steps or ()) or None)
+                             for r in p.requirement if not M.is_placeholder(r.value)],
                 story=_text(p.story), teaches=list(p.teaches),
                 hints=[h["text"] for h in T.hint_ladder(c, p)], hint_ladder=T.hint_ladder(c, p),
                 equations=[T.equation_card(c.equations[e]) | dict(support=list(p.support.get(e, ()))) for e in p.needs],
@@ -243,6 +247,14 @@ def make_router(json_body: Callable[[Request], Awaitable[dict]], compute: Callab
             raise api_error("; ".join(probs))
         led = L.Ledger(save.ledger)
         return await compute(J.step_attribution, c, led, p.id, kw["candidate"], R.added_steps(c, led, p.id))
+
+    @r.post("/warm")
+    async def post_warm(request: Request):
+        body = await json_body(request)
+        ch = body.get("chapter")
+        if isinstance(ch, bool) or not isinstance(ch, int) or ch not in {x.number for x in campaign().chapters}:
+            raise api_error("chapter must be a chapter number")
+        return await compute(J.warm, campaign(), ch)
 
     @r.post("/replay")
     async def post_replay(request: Request):

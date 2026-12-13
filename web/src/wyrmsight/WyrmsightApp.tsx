@@ -2,7 +2,7 @@
 // controls with the engine's preview) and the slate, test-fire, debrief, lock with a reason; then any change request the
 // lock fired, the chapter's end, and the next puzzle. A reopened decision starts with its old design filled in.
 import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
-import { clearStoredSave, fetchCampaign, fetchPuzzle, judge, loadPrologue, loadStoredSave, lock, replay, storeSave } from "./api";
+import { clearStoredSave, fetchCampaign, fetchPuzzle, judge, loadPrologue, loadStoredSave, lock, replay, storeSave, warm } from "./api";
 import type { Campaign, ChangeRequest, Judging, PendingRequest, Puzzle, Regrade, SaveGame, Verdict } from "./api";
 import { initial, parseNumber, percentToFraction, reduce, toDraft } from "./state";
 import { calc } from "./calc";
@@ -116,6 +116,12 @@ export function WyrmsightApp() {
     if (stored.position.puzzle !== puzzle.id || stored.ledger.length !== save.ledger.length) return;
     storeSave({ ...stored, position: { ...stored.position, draft: toDraft(loop) } });
   }, [loop, puzzle, save]);
+
+  // warm the engine for the current chapter once, while the player reads the brief (the first evaluation is slow)
+  const warmChapter = summary?.chapter ?? null;
+  useEffect(() => {
+    if (warmChapter !== null && warmChapter > 0) void warm(warmChapter);
+  }, [warmChapter]);
 
   const designReady = !!puzzle && puzzle.unlocked.every((u) => loop.candidate[u.id] !== undefined);
   const designing = ["design", "testfire", "debrief", "locking", "done"].includes(loop.phase);
@@ -282,6 +288,12 @@ export function WyrmsightApp() {
             {reopening ? <p className="banner" role="note" data-testid="ws-reopened">Reopened by a change request. Your previous design is filled in; lock it again when it holds.</p> : null}
             {puzzle.story ? <Paragraphs text={puzzle.story} testId="ws-story" /> : null}
             <p className="ws-brief" data-testid="ws-brief"><strong>{puzzle.brief}</strong></p>
+            {puzzle.requirement.length ? (
+              <p className="ws-needed" data-testid="ws-needed">
+                {lens === "guild" ? "The Marshal needs" : "Requirement"}: {puzzle.requirement.map((r) =>
+                  `${lens === "guild" ? "sighting reach" : "detection range at Pd 0.9"} ${r.op === ">=" ? "of at least" : r.op} ${r.value} km${r.steps ? ` at ${r.steps.join(", ")}` : puzzle.steps.length > 1 ? ` at every step (${puzzle.steps.join(", ")})` : ""}`).join("; ")}.
+              </p>
+            ) : null}
 
             {loop.phase === "brief" ? (
               <button type="button" className="primary" onClick={() => dispatch({ type: "toPredict" })} data-testid="ws-to-predict">

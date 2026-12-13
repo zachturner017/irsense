@@ -84,6 +84,41 @@ def test_latency_budget(cls, fresh_caches):
         assert t < MARGIN * budget, f"{cls} edit '{label}' took {t * 1e3:.0f} ms (budget {budget * 1e3:.0f} ms x {MARGIN})"
 
 
+# ----------------------------------------------------------------------------- Wyrmsight (technical doc, budgets)
+WYRMSIGHT = {"preview": 1.0, "judge": 2.0, "lock": 2.0}
+
+
+def test_wyrmsight_budgets(fresh_caches):
+    """After the chapter warm-up (which the view starts while the brief is read), a new hour on 1.3 previews within
+    1 s, the First Proving's two steps judge within 2 s, and locking it with the redeploy request re-run within 2 s.
+    Each edit is one the warm-up has not seen."""
+    from irsense.wyrmsight import judge as J
+    from irsense.wyrmsight import requests as R
+    from irsense.wyrmsight.loader import load_campaign
+    from irsense.wyrmsight.solve import reference_ledger
+    camp = load_campaign()
+    J.warm(camp, 1)
+    led13, ledp = reference_ledger(camp, "ch1-p3-roosting"), reference_ledger(camp, "ch1-proving")
+
+    def best(f, args):
+        out = float("inf")
+        for a in args:
+            t0 = time.perf_counter()
+            f(a)
+            out = min(out, time.perf_counter() - t0)
+        return out
+
+    t = best(lambda h: J.preview(camp, led13, "ch1-p3-roosting", candidate={"site.local_hour": h}), [8.25, 15.75, 21.5])
+    assert t < MARGIN * WYRMSIGHT["preview"], f"preview took {t * 1e3:.0f} ms"
+    t = best(lambda b: J.judge(camp, ledp, "ch1-proving", candidate={"band": b}, prediction="LWIR"), ["MWIR", "LWIR"])
+    assert t < MARGIN * WYRMSIGHT["judge"], f"judge took {t * 1e3:.0f} ms"
+    locked = ledp.lock(camp.puzzles["ch1-proving"], {"band": "LWIR"}, campaign=camp)
+    t0 = time.perf_counter()
+    R.after_lock(camp, locked, "ch1-proving")
+    t = time.perf_counter() - t0
+    assert t < MARGIN * WYRMSIGHT["lock"], f"lock's change-request run took {t * 1e3:.0f} ms"
+
+
 if __name__ == "__main__":
     from irsense import cache
     for fid in ("preview", "full"):
