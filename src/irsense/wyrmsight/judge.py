@@ -369,3 +369,34 @@ def attribution(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, candidate:
     else:
         from ..attribution import attribute
     return attribute(old, new)
+
+
+# ----------------------------------------------------------------------------- preview (live plots, no grade)
+def preview(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: dict | None = None,
+            extra_steps: tuple = ()) -> dict:
+    """Engine results for ``candidate`` at each step, for the plots while the player edits: the reach and SNR curves
+    and envelope notices, with no requirement, pass or stars (those come only from :func:`judge`). The engine has one
+    fidelity, so preview fidelity is full fidelity (PLAN.md W38)."""
+    puzzle = campaign.puzzles.get(puzzle_id)
+    if puzzle is None:
+        raise JudgeError(f"unknown puzzle {puzzle_id!r}")
+    candidate = dict(candidate or {})
+    probs = candidate_problems(puzzle, candidate) + [f"{k} is a placeholder" for k, v in candidate.items() if M.is_placeholder(v)]
+    if probs:
+        raise JudgeError("; ".join(probs))
+    steps = tuple(puzzle.steps) + tuple(extra_steps)
+    if not steps:
+        raise JudgeError(f"{puzzle.id} has no engine step to preview")
+    overrides = puzzle_config(campaign, ledger, puzzle, candidate)
+    out = {}
+    for s in steps:
+        try:
+            cfg = page_config(puzzle.page, merge(overrides, s.overrides))
+        except (ValueError, TypeError, KeyError) as e:
+            raise JudgeError(f"the design is not a valid {puzzle.page} configuration: {e}") from None
+        st = evaluate_step(puzzle.page, cfg)
+        out[s.label] = dict(ranges_km=st["ranges_km"], snr=st["snr"], range_pd90_km=st["range_pd90_km"],
+                            range_pd50_km=st["range_pd50_km"],
+                            envelope_notices=[dict(keys=n["keys"], reason=n["reason"]) for n in st["envelope_notices"]])
+    return dict(puzzle=puzzle.id, page=puzzle.page, steps=out,
+                provenance=dict(model_version=__version__, content_hash=campaign.content_hash))

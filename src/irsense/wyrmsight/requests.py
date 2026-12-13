@@ -106,7 +106,7 @@ def reopen_count(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, proving_i
 
 
 # ----------------------------------------------------------------------------- judging a Proving
-def _any_prediction(puzzle: M.Puzzle, entry: M.LedgerEntry | None):
+def stored_prediction(puzzle: M.Puzzle, entry: M.LedgerEntry | None):
     """The prediction stored with the lock (a re-run grades the design, not the prediction)."""
     if entry is not None and entry.prediction and entry.prediction.get("value") is not None:
         return entry.prediction["value"]
@@ -124,7 +124,7 @@ def check(campaign: M.Campaign, ledger: Ledger, proving_id: str, design: dict | 
     hit = _memo.get(key)
     if hit is not None:
         return hit
-    v = judge(campaign, ledger, proving_id, candidate=design, prediction=_any_prediction(p, entry), extra_steps=extra)
+    v = judge(campaign, ledger, proving_id, candidate=design, prediction=stored_prediction(p, entry), extra_steps=extra)
     failing = tuple(dict(step=r["step"], metric=r["metric"], value=r["value"], required=r["required"])
                     for r in v["requirements"] if not r["passed"])
     failing += tuple(dict(step=g["step"], metric="validity", value=None, required=None, reason=g["reason"])

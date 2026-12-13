@@ -11,6 +11,10 @@ it. Grading runs through the IRST page's compute slots (two at a time, then a sh
     GET  /api/wyrmsight/lesson/{id}     a lesson: story, sections, equation cards with engine numbers filled in
     GET  /api/wyrmsight/spectrum        ?t=305&t=1500[&lo=8&hi=12]: blackbody curves, peaks and band shares (engine Planck)
     POST /api/wyrmsight/check           {puzzle, answers, hints_used?} for a guided (ungraded) step: always shows working
+    POST /api/wyrmsight/preview         {save, puzzle, candidate?} -> reach and SNR per step, envelope notices; no grade
+    POST /api/wyrmsight/replay          {save, force_regrade?} -> configs per page, progress, regrade report, save
+    POST /api/wyrmsight/export/trade-study  {save} -> {format: "markdown", filename, text}
+    GET  /api/wyrmsight/codex/{id}      a breed's codex page with engine figures
 
 ``lock`` grades the design again rather than trusting a verdict sent by the browser, so a save only ever holds passed
 decisions. After the lock it runs the change-request engine (``irsense.wyrmsight.requests``): ``requests`` lists the
@@ -116,6 +120,7 @@ def make_router(json_body: Callable[[Request], Awaitable[dict]], compute: Callab
                     mentors={m.id: dict(name=m.name, role=m.role) for m in c.mentors.values()},
                     lexicon=[dict(term=e.term, real=e.real, key=e.key, preset=e.preset, output=e.output, page=e.page)
                              for e in c.lexicon],
+                    codex=[dict(id=b.id, name=b.name, kind="breed") for b in c.breeds.values()],
                     new_save=L.save_to_dict(L.new_save(c)))
 
     @r.get("/puzzle/{pid}")
@@ -210,5 +215,45 @@ def make_router(json_body: Callable[[Request], Awaitable[dict]], compute: Callab
         new = M.SaveGame(campaign=save.campaign, engine=save.engine, ledger=led.entries, player=save.player,
                          position=position, pending_requests=tuple(pend))
         return dict(save=L.save_to_dict(new), verdict=verdict, requests=requests)
+
+    @r.post("/preview")
+    async def post_preview(request: Request):
+        body = await json_body(request)
+        save = parse_save(body.get("save"))
+        kw = parse_common(body)
+        c = campaign()
+        led = L.Ledger(save.ledger)
+        try:
+            return await compute(J.preview, c, led, body["puzzle"], candidate=kw["candidate"],
+                                 extra_steps=R.added_steps(c, led, body["puzzle"]))
+        except J.JudgeError as e:
+            raise api_error(str(e)) from None
+
+    @r.post("/replay")
+    async def post_replay(request: Request):
+        from irsense.wyrmsight.replay import replay
+        body = await json_body(request)
+        save = parse_save(body.get("save"))
+        force = body.get("force_regrade", False)
+        if not isinstance(force, bool):
+            raise api_error("force_regrade must be true or false")
+        out = await compute(replay, campaign(), save, force=force)
+        out["save"] = L.save_to_dict(out["save"])
+        return out
+
+    @r.post("/export/trade-study")
+    async def post_export(request: Request):
+        from irsense.wyrmsight.export import trade_study
+        body = await json_body(request)
+        save = parse_save(body.get("save"))
+        return dict(format="markdown", filename="wyrmsight-trade-study.md", text=trade_study(campaign(), save))
+
+    @r.get("/codex/{cid}")
+    def get_codex(cid: str):
+        from irsense.wyrmsight import teaching as T
+        try:
+            return T.codex(campaign(), cid)
+        except KeyError:
+            raise HTTPException(404, f"unknown codex entry {cid!r}") from None
 
     return r

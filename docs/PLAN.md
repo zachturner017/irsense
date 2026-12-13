@@ -300,6 +300,13 @@ W37. **Where the loop ends.** After the reopen limits, the request offers the re
     decisions (`offer_reference`, `insight_cost: true`; the cost itself waits for the economy rules, task 4). If those
     are already in place the request is `waived`: reported, nothing reopened. The technical doc stops at the offer,
     which could loop when the reference itself fails under a request's new steps.
+W38. **Preview fidelity is full fidelity, and both pages preview through `POST /preview`.** The technical doc asks for a
+    reduced "preview fidelity" and streams imager puzzles through `WS /api/stream`. The engine has one fidelity and must
+    not change, and the WebSocket streams the explorer's own config, not a puzzle's merged design. A step takes up to
+    about 3 s here; task 10 measures it against the 1 s budget.
+W39. **Puzzles graded on slate answers are not regraded.** The save keeps each entry's design, prediction and result
+    but not the player's numbers, so 1.1, 1.3 and 2.2 cannot be judged again. The regrade report lists them as skipped.
+    Keeping the answers in the entry would fix this (a save-format change, best done with task 9).
 
 ## Task list
 
@@ -848,19 +855,19 @@ recorded under Phase 4, with the AER notice and acknowledgement in `THIRD_PARTY.
 
 Chapters 1–2 of Wyrmsight (six puzzles, two Provings, one change request), built in the order of the technical doc's
 "Slice-one work breakdown", with teaching tasks T1–T3 added before task 5 (Zach's teaching principles, 2026-12-13).
-Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W37 above. A fresh-reader check joins task 10's playtest.
+Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W39 above. A fresh-reader check joins task 10's playtest.
 
 - [x] 1. Data model and loader (`model.py`, `loader.py`), `irsense wyrmsight check`; Ch 1–2 YAML with placeholders
 - [x] 2. Ledger (`ledger.py`): replay, reopen, save format, share-link encoding
 - [x] 3. IRST attribution in the engine (`irst_attribution.py`), confidence tag, layering test
-- [~] 4. Judge (`judge.py`): metrics, validity gate, stars (`crossover_hours` done in task 5; economy rules pending)
+- [x] 4. Judge (`judge.py`): metrics, validity gate, stars (`crossover_hours` in task 5; no economy in slice one, W11)
 - [x] T1. Teaching schema and content tests: story opening, `teaches`, `needs`, `support`, equations library,
   four-tier hint ladder, `lesson` type, teach-before-test order check; Prologue and lesson data (W25, W26, W29)
 - [x] T2. Prologue playable: engine spectrum endpoint, lesson view with explorable spectrum, steps 0.1–0.3 (W26, W27)
 - [x] T3. Puzzle 1.1 reworked: slice table and plot in the prompt, new hint ladder, working shown on a wrong answer (W28)
 - [x] 5. `solve` and `freeze` CLI; six puzzles and two Provings with engine-set values
 - [x] 6. Change-request engine (`requests.py`) and the redeploy request
-- [~] 7. API router (`wyrmsight_api.py`) (campaign, puzzle, judge, lock; preview, replay, export and codex pending)
+- [x] 7. API router (`wyrmsight_api.py`): campaign, puzzle, judge, lock, preview, replay, export, codex
 - [~] 8. Frontend: view, reducer, panels, `Controls` `allowKeys` prop, Lens toggle (MVP view for estimate puzzles)
 - [ ] 9. Persistence: autosave, save file, replay and regrade
 - [ ] 10. End-to-end and latency tests; story text pass; three-person playtest with a fresh-reader check per chapter
@@ -1185,3 +1192,34 @@ Follow-ups noted:
 - Locking the First Proving takes about 3 s in this container (re-run of three imager steps plus one attribution).
   Task 10 sets the budget.
 - The view does not show requests yet (task 8); the API returns them.
+
+### Task 7 results: the rest of the API (2026-12-13)
+
+What was built:
+- `POST /preview` (`judge.preview`): reach and SNR curves and envelope notices for a candidate at each step, with
+  fired change-request steps added. It returns no requirement, pass or stars, and refuses illegal moves as `/judge`
+  does (W38).
+- `POST /replay` (`replay.py`): each page's current config, progress (locked puzzles, chapters done, next puzzle),
+  whether the engine or content changed, and the regrade report. The regrade runs when the save's engine provenance
+  differs from the running engine, or on `force_regrade`. It re-judges each design entry against the ledger as it
+  stood at its lock and reports pass and stars before and after. A lost pass flags the save and re-runs that
+  chapter's Proving; if the Proving fails, a design-driven change request ("the guild's measurements have improved")
+  comes back pending. The returned save carries the current engine. Slate-answer puzzles are skipped (W39).
+- `POST /export/trade-study` and `irsense wyrmsight export <save> [-o file]` (`export.py`): Markdown with every
+  active decision by chapter (design, rationale, prediction, result, hints), then every change request with what it
+  reopened, and any open requests. It reads only the save, so it is instant and deterministic.
+- `GET /codex/{id}` (`teaching.codex`), listed in `/campaign` as `codex`: a breed's page with its note, a labelled
+  game-assumption line, its grey-body curve against a blackbody at the same temperature, the peak, and the share of
+  the glow in MWIR and LWIR. For the copper drake, LWIR holds 26.7 % and MWIR 1.4 %. The page adds that more glow is
+  not the same as more reach.
+- Task 4 is closed: its last item, the economy rules, is out of slice one (W11).
+
+Checks run:
+- `tests/wyrmsight/test_replay_export.py` (13 tests): preview curves with no grade, and its refusals; replay
+  without an engine change; a forced regrade of the reference path changes nothing; an engine change that loses
+  2.3's pass flags the save and returns a pending Second Proving request; star changes shown both ways; progress;
+  trade-study content, reopens and determinism; the export CLI; the codex figures; each endpoint over HTTP.
+- Full pytest: 742 passed, 5 skipped. Full Playwright: 39/39.
+
+Follow-ups noted:
+- Preview latency against the 1 s budget is task 10's measurement.

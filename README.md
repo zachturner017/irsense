@@ -13,6 +13,7 @@ irsense schema                                                   # control schem
 irsense wyrmsight check                                          # validate the Wyrmsight campaign content (docs/WYRMSIGHT_*.md)
 irsense wyrmsight solve ch2-p3-climb                             # judge every candidate design; show the pass region
 irsense wyrmsight freeze ch2-p3-climb                            # write the solved requirement and fairness designs into the YAML
+irsense wyrmsight export my.wyrmsight.json -o study.md          # build the trade study (Markdown) from a save file
 pytest                                                           # physics, golden-result, cache, latency, schema and API tests
 ```
 

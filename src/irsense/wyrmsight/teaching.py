@@ -104,3 +104,39 @@ def lesson(campaign: M.Campaign, ls: M.Lesson) -> dict:
             sections.append(dict(kind=s.kind, equation=equation_card(campaign.equations[s.ref])))
     return dict(id=ls.id, chapter=ls.chapter, title=ls.title, mentor=ls.mentor, story=fill(ls.story.text),
                 teaches=[dict(id=c, name=campaign.concepts[c].name) for c in ls.teaches], sections=sections)
+
+
+# ----------------------------------------------------------------------------- codex
+CODEX_BANDS = ("MWIR", "LWIR")
+
+
+def codex(campaign: M.Campaign, entry_id: str) -> dict:
+    """A breed's codex page: its note (game assumptions, said so), and engine figures for the IRST page's grey body:
+    the Planck curve against a blackbody at the same temperature, the peak, and the share of the glow in each band
+    preset (game design doc, "Codex"). Raises KeyError for an unknown id."""
+    import numpy as np
+    from ..bands import BAND_PRESETS
+    b = campaign.breeds[entry_id]
+    src = (b.overrides.get("irst") or {}).get("source") or {}
+    t = src.get("temperature_k")
+    out = dict(id=b.id, kind="breed", name=b.name, note=b.note,
+               assumption="The breed's numbers are game assumptions to tune in playtesting, not measurements.")
+    if t is None:
+        return out | dict(figures=None)
+    eps = float(src.get("emissivity", 1.0))
+    lo, hi, n = SPECTRUM_GRID
+    lam = np.geomspace(lo, hi, n)
+    bb = F.spectral_radiance_um(lam, t)
+    bands = []
+    for name in CODEX_BANDS:
+        ov = BAND_PRESETS[name]["overrides"]["band"]
+        bands.append(dict(name=name, lambda_min_um=ov["lambda_min_um"], lambda_max_um=ov["lambda_max_um"],
+                          share=F.band_emission_fraction(ov["lambda_min_um"], ov["lambda_max_um"], t)))
+    richest = max(bands, key=lambda x: x["share"])["name"]
+    figures = dict(temperature_k=t, emissivity=eps, area_m2=src.get("area_m2"), peak_um=F.peak_wavelength_um(t),
+                   lam_um=[float(x) for x in lam], blackbody=[float(v) for v in bb], body=[float(eps * v) for v in bb],
+                   unit="W m⁻² sr⁻¹ µm⁻¹", bands=bands, richest_band=richest,
+                   why=(f"At {t:g} K the glow peaks near {F.peak_wavelength_um(t):.1f} µm, so {richest} holds more of it. "
+                        "Holding more glow is not the same as seeing further: the air between decides that."),
+                   functions=["irsense.wyrmsight.formulas.spectral_radiance_um", "irsense.wyrmsight.formulas.band_emission_fraction"])
+    return out | dict(figures=figures)

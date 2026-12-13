@@ -1,6 +1,6 @@
 """``irsense wyrmsight <command>``: content tooling for the campaign (technical doc, "Content pipeline and tooling").
 
-Slice one so far: ``check``, ``solve`` and ``freeze``. ``play-test`` and ``export`` arrive with tasks 6 and 9.
+Slice one: ``check``, ``solve``, ``freeze`` and ``export``. ``play-test`` waits for task 10.
 """
 from __future__ import annotations
 
@@ -19,7 +19,27 @@ def main(argv=None) -> int:
         sp = sub.add_parser(name, help=text)
         sp.add_argument("puzzle", help="puzzle id, e.g. ch2-p3-climb")
         sp.add_argument("--data", default=None, help="content directory (default: the packaged campaign)")
+    e = sub.add_parser("export", help="build the trade study (Markdown) from a save file")
+    e.add_argument("save", help="a .wyrmsight.json save file")
+    e.add_argument("-o", "--output", default=None, help="write here instead of standard output")
     a = ap.parse_args(argv)
+    if a.cmd == "export":
+        from pathlib import Path
+        from .export import trade_study
+        from .ledger import LedgerError, save_from_json
+        from .loader import load_campaign
+        campaign = load_campaign()
+        try:
+            save = save_from_json(Path(a.save).read_text(encoding="utf-8"), campaign)
+        except (OSError, LedgerError) as ex:
+            print(f"error: {ex}", file=sys.stderr)
+            return 1
+        text = trade_study(campaign, save)
+        if a.output:
+            Path(a.output).write_text(text, encoding="utf-8")
+        else:
+            print(text)
+        return 0
     if a.cmd in ("solve", "freeze"):
         from .solve import main as solve_main
         return solve_main(a)
