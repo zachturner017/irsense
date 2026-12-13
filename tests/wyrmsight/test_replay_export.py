@@ -190,3 +190,44 @@ def test_api_codex(client):
     r = client.get("/api/wyrmsight/codex/copper-drake")
     assert r.status_code == 200 and r.json()["figures"]["richest_band"] == "LWIR"
     assert client.get("/api/wyrmsight/codex/nope").status_code == 404
+
+
+# ----------------------------------------------------------------------------- task 8 additions
+def test_preview_imager_carries_the_day(camp):
+    p = J.preview(camp, L.Ledger(), "ch1-p3-roosting", candidate={"site.local_hour": 6.0})
+    d = p["steps"]["the roost"]["diurnal"]
+    assert len(d["hours"]) == len(d["target_k"]) == len(d["background_k"]) and d["hour"] == 6.0
+
+
+def test_step_attribution_noon_to_dusk(camp):
+    a = J.step_attribution(camp, L.Ledger(), "ch1-proving", {"band": "LWIR"})
+    (c,) = a["comparisons"]
+    assert (c["from_step"], c["to_step"]) == ("noon", "dusk") and c["separable"]
+    top = max(c["stages"], key=lambda s: abs(s["effect"]))
+    assert top["stage"] == "surface" and top["effect"] < 0          # the drake's skin cools toward dusk
+    assert J.step_attribution(camp, L.Ledger(), "ch1-p2-brightest", {"band": "MWIR"})["comparisons"] == []
+
+
+def test_choice_predictions_resolve_from_the_reference(camp):
+    led = L.Ledger(played(camp, upto="ch1-p2-brightest").ledger)
+    v = J.judge(camp, led, "ch1-p2-brightest", candidate={"band": "MWIR"}, prediction="MWIR")
+    assert v["prediction"]["correct"] is True and v["prediction"]["answer"] == "MWIR" and v["stars"]["insight"] == 3
+    v = J.judge(camp, led, "ch1-p2-brightest", candidate={"band": "MWIR"}, prediction="LWIR")
+    assert v["prediction"]["correct"] is False
+
+
+def test_right_prediction_hidden_until_the_estimate_holds(camp):
+    v = J.judge(camp, L.Ledger(), "ch1-p3-roosting", candidate={"site.local_hour": 12.0},
+                answers={"hardest-hours": [9.0, 10.0]}, prediction="midday")
+    assert v["prediction"]["correct"] is False and v["prediction"]["answer"] is None
+    v = J.judge(camp, L.Ledger(), "ch1-p3-roosting", candidate={"site.local_hour": 12.0},
+                answers={"hardest-hours": [5.5, 7.0]}, prediction="midday")
+    assert v["prediction"]["answer"] == "dawn or dusk"
+
+
+def test_api_attribution(client, camp):
+    s = L.save_to_dict(L.new_save(camp))
+    r = client.post("/api/wyrmsight/attribution", json=dict(save=s, puzzle="ch1-proving", candidate={"band": "LWIR"}))
+    assert r.status_code == 200 and r.json()["comparisons"][0]["to_step"] == "dusk"
+    r = client.post("/api/wyrmsight/attribution", json=dict(save=s, puzzle="ch1-proving", candidate={"band": "SWIR"}))
+    assert r.status_code == 422

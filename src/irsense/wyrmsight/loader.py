@@ -570,6 +570,14 @@ def _read_prediction(ctx, raw, path, answer_ids=()) -> M.Prediction:
                 ctx.error(hp + ("answer",), f"answer must be among {sorted(answer_ids)}")
             else:
                 resolve = dict(kind="nearest_hour", answer=spec["answer"], hours={k: float(v) for k, v in hours.items()})
+        elif next(iter(rv)) == "reference_choice":
+            # {reference_choice: <unlocked id>}: the right choice is the frozen reference design's value for that
+            # control (set by solve/freeze from engine runs); checked against the unlocked controls by the puzzle reader
+            uid = rv["reference_choice"]
+            if not isinstance(uid, str):
+                ctx.error(rp + ("reference_choice",), "reference_choice names an unlocked control id")
+            else:
+                resolve = dict(kind="reference_choice", control=uid)
         else:
             rkind, mp = next(iter(rv.items()))
             if not isinstance(mp, dict) or set(mp) != set(choices or ()):
@@ -864,6 +872,12 @@ def _read_puzzle(ctx, lib, raw, path, chapter_no, mentors) -> M.Puzzle | None:
         graded = True
     if "predict" in raw:
         predict = _read_prediction(ctx, raw.get("predict"), path + ("predict",), answer_ids=aids)
+        rs = predict.resolve
+        if rs is not None and rs["kind"] == "reference_choice":
+            u = next((x for x in unlocked if x.id == rs["control"]), None)
+            if u is None or not u.choices or set(u.choices) != set(predict.choices or ()):
+                ctx.error(path + ("predict", "resolve", "reference_choice"),
+                          "reference_choice names an unlocked control whose choices are the prediction's choices")
     else:
         if graded:
             ctx.error(path, "missing key 'predict' (a graded puzzle asks for a prediction first)")

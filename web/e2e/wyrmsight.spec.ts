@@ -91,10 +91,10 @@ test("puzzle 1.1: predict, miss, revise, pass, lock, resume after reload", async
   await page.getByTestId("ws-rationale").fill("A warm drake glows mostly in the Far Glow.");
   await page.getByTestId("ws-lock").click();
   await expect(page.getByTestId("ws-ledger")).toContainText("Can Heat Be Seen?");
-  await expect(page.getByTestId("ws-not-yet")).toContainText("Brightest Is Not Best");
+  await expect(page.getByTestId("ws-position")).toContainText("Brightest Is Not Best");
 
   await page.reload();                                                        // autosave: resumes at the next puzzle
-  await expect(page.getByTestId("ws-not-yet")).toContainText("Brightest Is Not Best");
+  await expect(page.getByTestId("ws-position")).toContainText("Brightest Is Not Best");
   await expect(page.getByTestId("ws-ledger")).toContainText("A warm drake glows mostly in the Far Glow.");
   await page.getByTestId("ws-restart").click();
   await expect(page.getByTestId("ws-brief")).toContainText("305 K");
@@ -220,3 +220,96 @@ for (const scheme of ["light", "dark"] as const) {
     expect(res.violations.map((v) => `${v.id}: ${v.nodes[0]?.target?.join(" ")}`)).toEqual([]);
   });
 }
+
+/** A player who has locked 1.1 (seeded through the API, as the 1.1 test plays it by hand). */
+async function afterOneOne(page: Page) {
+  await fresh(page);
+  await page.evaluate(async () => {
+    const c = await (await fetch("api/wyrmsight/campaign")).json();
+    const r = await fetch("api/wyrmsight/lock", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ save: c.new_save, puzzle: "ch1-p1-heat-seen", answers: { "mwir-share": 0.0143, "lwir-share": 0.267 },
+        prediction: "Far Glow 8–12 µm", hints_used: 0, rationale: "A warm drake glows mostly in the Far Glow." }),
+    });
+    localStorage.setItem("wyrmsight.save.v1", JSON.stringify((await r.json()).save));
+  });
+  await page.reload();
+  await expect(page.getByTestId("ws-position")).toContainText("Brightest Is Not Best");
+}
+
+async function predictAndDesign(page: Page, prediction: string) {
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByTestId(`ws-predict-${prediction}`).check();
+  await page.getByTestId("ws-commit").click();
+  await expect(page.getByTestId("ws-design")).toBeVisible();
+}
+
+async function lockWith(page: Page, why: string) {
+  await page.getByTestId("ws-rationale").fill(why);
+  await page.getByTestId("ws-lock").click();
+}
+
+test("Chapter 1: band choice, roosting hours, First Proving, redeploy report, chapter end", async ({ page }) => {
+  test.setTimeout(120_000);
+  await afterOneOne(page);
+
+  // 1.2: the brighter-looking choice falls short; the other holds
+  await predictAndDesign(page, "MWIR");
+  await expect(page.getByTestId("ws-fire")).toBeDisabled();                    // no glow-colour chosen yet
+  await page.getByTestId("ws-u-band-LWIR").check();
+  await expect(page.getByTestId("ws-reach-noon")).toContainText("km", { timeout: 20_000 });
+  await expect(page.getByTestId("ws-reach-plot")).toBeVisible();
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("Not yet");
+  await expect(page.getByTestId("ws-req-noon")).toHaveText("falls short");
+  await page.getByTestId("ws-revise").click();
+  await page.getByTestId("ws-u-band-MWIR").check();
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The design holds");
+  await expect(page.getByTestId("ws-prediction-result")).toContainText("(right)");
+  await axe(page);
+  await lockWith(page, "At noon the Middle Glow reaches further.");
+
+  // 1.3: scrub the hour, read where the curves cross, mark a window
+  await expect(page.getByTestId("ws-position")).toContainText("The Roosting Drake");
+  await predictAndDesign(page, "dawn");
+  await expect(page.getByTestId("ws-diurnal-plot")).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId("ws-u-site.local_hour").fill("6");
+  await expect(page.getByTestId("ws-u-site.local_hour-value")).toHaveText("06:00");
+  await page.getByTestId("ws-answer-hardest-hours-lo").fill("5.5");
+  await page.getByTestId("ws-answer-hardest-hours-hi").fill("7");
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The estimate holds");
+  await expect(page.getByTestId("ws-ref-hardest-hours")).toHaveText("06:06 and 17:17");
+  await lockWith(page, "The drake and the rock cross just after dawn.");
+
+  // the First Proving: noon and dusk, with the reach split by stage between them
+  await expect(page.getByTestId("ws-position")).toContainText("The First Proving");
+  await predictAndDesign(page, "LWIR");
+  await page.getByTestId("ws-u-band-LWIR").check();
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The design holds");
+  await expect(page.getByTestId("ws-attr-dusk")).toContainText("heat-mark", { timeout: 20_000 });
+  await page.getByTestId("ws-lens-real").click();                              // the Lens: same numbers, real terms
+  await expect(page.getByTestId("ws-attr-dusk")).toContainText("Surface radiance");
+  await expect(page.getByTestId("ws-u-band-LWIR").locator("..")).toContainText("LWIR");
+  await page.getByTestId("ws-lens-guild").click();
+  await expect(page.getByTestId("ws-u-band-LWIR").locator("..")).toContainText("Far Glow");
+  await lockWith(page, "The Far Glow holds the reach at dusk.");
+
+  // the redeploy request fires on the First Proving's lock; the Far Glow still holds
+  await expect(page.getByTestId("ws-request")).toContainText("The Aerie redeploys to the Steaming South", { timeout: 30_000 });
+  await expect(page.getByTestId("ws-request-pass")).toContainText("holds the reach");
+  await expect(page.getByTestId("ws-request")).toContainText("sky-drink");
+  await axe(page);
+  await page.getByTestId("ws-request-continue").click();
+
+  await expect(page.getByTestId("ws-chapter-end")).toContainText("Chapter 1 complete");
+  await expect(page.getByTestId("ws-chapter-end")).toContainText("The Far Glow holds the reach at dusk.");
+  await axe(page);
+  await page.getByTestId("ws-chapter-continue").click();
+  await expect(page.getByTestId("ws-position")).toContainText("Chapter 2");
+  await page.reload();
+  await expect(page.getByTestId("ws-position")).toContainText("The Thirsty Sky");
+  await expect(page.getByTestId("ws-ledger")).toContainText("The First Proving");
+});

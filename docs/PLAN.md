@@ -307,6 +307,20 @@ W38. **Preview fidelity is full fidelity, and both pages preview through `POST /
 W39. **Puzzles graded on slate answers are not regraded.** The save keeps each entry's design, prediction and result
     but not the player's numbers, so 1.1, 1.3 and 2.2 cannot be judged again. The regrade report lists them as skipped.
     Keeping the answers in the entry would fix this (a save-format change, best done with task 9).
+W40. **Chapter 1's choice predictions resolve from the frozen reference.** 1.2 and the First Proving had no `resolve`, so
+    a right prediction earned nothing. New rule `reference_choice: <control>`: the right choice is the reference
+    design's value for that control, which solve's split rule made the one choice that passes. No extra engine runs.
+W41. **The right prediction stays hidden until the estimate holds.** The verdict's `prediction.answer` is withheld
+    while slate answers are still wrong (unless the working was asked for), so a failed 1.1 or 1.3 no longer gives the
+    answer away (the open question from task T3). `correct` is still reported.
+W42. **The view, not the technical doc's panel list.** Task 8 builds what Chapter 1 needs: the design bench (preset
+    choices as radio buttons, numeric keys as sliders within the puzzle limits), a preview (reach per step, SNR
+    against range, and the day's temperatures on the imager page), the debrief with "why the reach changes between
+    steps" (new `POST /attribution`: first step against each later step, because a band swap cannot be split by
+    stage), the change-request panel, the chapter end and the Lens toggle. `Controls` with `allowKeys` (reusing the
+    explorer's control panel) is not used: two control kinds did not justify coupling the game to the explorer's
+    panel. The imager SNR is signed (below zero the drake shows darker than its background); the plot shows its size
+    and says so.
 
 ## Task list
 
@@ -855,7 +869,7 @@ recorded under Phase 4, with the AER notice and acknowledgement in `THIRD_PARTY.
 
 Chapters 1–2 of Wyrmsight (six puzzles, two Provings, one change request), built in the order of the technical doc's
 "Slice-one work breakdown", with teaching tasks T1–T3 added before task 5 (Zach's teaching principles, 2026-12-13).
-Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W39 above. A fresh-reader check joins task 10's playtest.
+Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W42 above. A fresh-reader check joins task 10's playtest.
 
 - [x] 1. Data model and loader (`model.py`, `loader.py`), `irsense wyrmsight check`; Ch 1–2 YAML with placeholders
 - [x] 2. Ledger (`ledger.py`): replay, reopen, save format, share-link encoding
@@ -868,7 +882,7 @@ Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W39 above
 - [x] 5. `solve` and `freeze` CLI; six puzzles and two Provings with engine-set values
 - [x] 6. Change-request engine (`requests.py`) and the redeploy request
 - [x] 7. API router (`wyrmsight_api.py`): campaign, puzzle, judge, lock, preview, replay, export, codex
-- [~] 8. Frontend: view, reducer, panels, `Controls` `allowKeys` prop, Lens toggle (MVP view for estimate puzzles)
+- [~] 8. Frontend: view, reducer, panels, Lens toggle (Chapter 1 playable; Chapter 2 needs its resolves and a check, W42)
 - [ ] 9. Persistence: autosave, save file, replay and regrade
 - [ ] 10. End-to-end and latency tests; story text pass; three-person playtest with a fresh-reader check per chapter
 
@@ -1223,3 +1237,37 @@ Checks run:
 
 Follow-ups noted:
 - Preview latency against the 1 s budget is task 10's measurement.
+
+### Task 8 results: Chapter 1 playable in the browser (2026-12-13)
+
+What was built (web/src/wyrmsight):
+- `Design.tsx`: the design bench (`DesignControls`), a latest-wins preview hook (`usePreview`, 200 ms debounce), and
+  the preview: a reach table per step, SNR against range per step, and on the imager page the drake's skin and the
+  rock through the day with the chosen hour marked. The crossing hours are not drawn; reading them is the puzzle.
+- `Outcome.tsx`: the debrief (requirements per step, validity gate, slate answers with hours as hh:mm, prediction,
+  misconceptions, stars, working), `StepWhy` (attribution between steps), `RequestPanel` (a scripted pass report, or
+  what failed, what is reopened, the reference offer, or the waiver) and `ChapterEnd` (decisions, reasons, stars).
+- `lens.ts`: Guild or Real terms for band names, control labels (from the lexicon) and attribution stages; the
+  choice is kept in the save's `player.lens`.
+- `WyrmsightApp.tsx`: every graded puzzle plays through one loop; interval answers on the slate; locking passes
+  `reopened_by` for a reopened decision, which starts with its old design; the ledger shows each locked choice.
+- `state.ts`: the design under test is part of the reducer (`set` only while designing; kept on revise).
+- Server: `/preview` adds the day's temperatures on the imager page; new `POST /attribution`; the `reference_choice`
+  resolve (W40); the right prediction withheld until the estimate holds (W41).
+
+Chapter 1 as played in the new e2e test (model 0.2.0.dev0): 1.2 at LWIR falls short at noon, MWIR holds; 1.3 with
+05:30–07:00 holds (the engine's crossings are 06:06 and 17:17); the First Proving at LWIR holds at noon (51.9 km) and
+dusk (17.9 km), and the debrief puts the 33.9 km drop on the drake's heat-mark; the lock fires the redeploy report
+(51.9 → 26.7 km in the Steaming South, sky-drink −25.5 km); the chapter end lists the four decisions.
+
+Checks run:
+- Playwright: a new Chapter 1 test (1.2 miss and pass, 1.3 window, Proving, Lens toggle, redeploy report, chapter
+  end, reload resumes at Chapter 2), with axe on the debrief, the request and the chapter end. 40/40 pass.
+- pytest: preview's day curve, step attribution, `reference_choice` (judge and a loader error), the withheld
+  prediction, `/attribution`. Full pytest: 748 passed, 5 skipped. Node reducer tests: 12.
+- Screenshots: /mnt/project-files/wyrmsight/ch1-*.png.
+
+Follow-ups noted:
+- Chapter 2 plays through the same loop but is not checked in the browser, and 2.1–2.3 and the Second Proving still
+  have no prediction `resolve`.
+- The first preview of an imager puzzle takes about 2.5 s (later ones are cached); task 10.

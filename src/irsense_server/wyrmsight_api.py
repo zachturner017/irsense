@@ -12,6 +12,7 @@ it. Grading runs through the IRST page's compute slots (two at a time, then a sh
     GET  /api/wyrmsight/spectrum        ?t=305&t=1500[&lo=8&hi=12]: blackbody curves, peaks and band shares (engine Planck)
     POST /api/wyrmsight/check           {puzzle, answers, hints_used?} for a guided (ungraded) step: always shows working
     POST /api/wyrmsight/preview         {save, puzzle, candidate?} -> reach and SNR per step, envelope notices; no grade
+    POST /api/wyrmsight/attribution     {save, puzzle, candidate?} -> reach split by stage, first step against each later one
     POST /api/wyrmsight/replay          {save, force_regrade?} -> configs per page, progress, regrade report, save
     POST /api/wyrmsight/export/trade-study  {save} -> {format: "markdown", filename, text}
     GET  /api/wyrmsight/codex/{id}      a breed's codex page with engine figures
@@ -228,6 +229,19 @@ def make_router(json_body: Callable[[Request], Awaitable[dict]], compute: Callab
                                  extra_steps=R.added_steps(c, led, body["puzzle"]))
         except J.JudgeError as e:
             raise api_error(str(e)) from None
+
+    @r.post("/attribution")
+    async def post_attribution(request: Request):
+        body = await json_body(request)
+        save = parse_save(body.get("save"))
+        kw = parse_common(body)
+        c = campaign()
+        p = c.puzzles[body["puzzle"]]
+        probs = J.candidate_problems(p, kw["candidate"])
+        if probs:
+            raise api_error("; ".join(probs))
+        led = L.Ledger(save.ledger)
+        return await compute(J.step_attribution, c, led, p.id, kw["candidate"], R.added_steps(c, led, p.id))
 
     @r.post("/replay")
     async def post_replay(request: Request):

@@ -118,6 +118,7 @@ puzzles:
       kind: choice
       prompt: Which glow-colour sees the drake further at noon?
       choices: [MWIR, LWIR]
+      resolve: {reference_choice: band}     # the choice that passes (solve's split rule)
     requirement:
       - {metric: range_pd90_km, op: ">=", value: 55.8}
     solve: {rule: split, frozen_with: "0.2.0.dev0"}
@@ -187,6 +188,7 @@ puzzles:
       kind: choice
       prompt: Which glow-colour holds the reach at dusk?
       choices: [MWIR, LWIR]
+      resolve: {reference_choice: band}     # the choice that passes (solve's split rule)
     requirement:
       - {metric: range_pd90_km, op: ">=", value: 12.4}
     solve: {rule: split, frozen_with: "0.2.0.dev0"}

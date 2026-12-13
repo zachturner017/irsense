@@ -199,6 +199,8 @@ BROKEN = [
     (CH2, "    solve: {rule: reference", "    stars: {margin: [1.3, 1.1, 1.6]}\n    solve: {rule: reference",
      "three increasing ratios", None),
     (CH2, "    type: optimize\n", "    type: diagnose\n", "needs the limiting-factor verdict", None),
+    (CH1, "resolve: {reference_choice: band}", "resolve: {reference_choice: site.local_hour}",
+     "reference_choice names an unlocked control whose choices are the prediction's choices", None),
     (CH2, "depends_on: [ch2-p1-thirsty, ch2-p3-climb]", "depends_on: [ch2-p1-thirsty, ch2-p4-later]", "unknown puzzle 'ch2-p4-later'", None),
     (CH1, "  - id: ch1-p3-roosting\n", "  - id: ch1-p2-brightest\n", "duplicate puzzle id", None),
     (CH1, "    brief: >\n      A copper drake crosses", "    brief: {story: no-such-text}\n    old_brief: >\n      A copper drake crosses",

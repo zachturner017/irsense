@@ -128,6 +128,10 @@ def resolve_prediction(puzzle: M.Puzzle, answers_ref: dict) -> str | None:
     if r["kind"] == "largest_answer":
         best = max(r["map"].items(), key=lambda kv: answers_ref[kv[1]])
         return best[0]
+    if r["kind"] == "reference_choice":
+        # the frozen reference design's choice: solve's split rule made it the one choice that passes
+        v = (puzzle.test.reference_solution or {}).get(r["control"])
+        return None if v is None or M.is_placeholder(v) else str(v)
     if r["kind"] == "nearest_hour":
         hours = answers_ref[r["answer"]]
         if not hours:
@@ -248,7 +252,8 @@ def judge(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: di
     return dict(
         puzzle=puzzle.id, page=puzzle.page, passed=bool(passed), margin=margin, stars=stars, requirements=req_out,
         answers=ans_out, validity_gate=gate, imposed=[],
-        prediction=dict(kind=puzzle.predict.kind, value=prediction, correct=pred_correct, answer=correct_choice),
+        prediction=dict(kind=puzzle.predict.kind, value=prediction, correct=pred_correct,
+                        answer=correct_choice if reveal or passed else None),   # hidden until the estimate holds (task 8)
         debrief=dict(misconceptions=mis, explain=list(puzzle.debrief.explain)),
         steps={k: {m: v for m, v in st.items() if m not in ("snr", "ranges_km", "envelope_notices")} for k, st in step_results.items()},
         graded=puzzle.graded,
@@ -398,5 +403,33 @@ def preview(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: 
         out[s.label] = dict(ranges_km=st["ranges_km"], snr=st["snr"], range_pd90_km=st["range_pd90_km"],
                             range_pd50_km=st["range_pd50_km"],
                             envelope_notices=[dict(keys=n["keys"], reason=n["reason"]) for n in st["envelope_notices"]])
+        if puzzle.page == "imager":
+            # the day's skin and background temperatures (the roosting puzzle's plot); cheap, from the engine's model
+            from .. import engine
+            d = engine.diurnal(cfg)
+            out[s.label]["diurnal"] = dict(hours=[float(x) for x in d["hours"]], target_k=[float(x) for x in d["T_tg_K"]],
+                                           background_k=[float(x) for x in d["T_bg_K"]],
+                                           crossover_hours=[float(x) for x in d["crossover_hours"]], hour=float(d["hour"]))
     return dict(puzzle=puzzle.id, page=puzzle.page, steps=out,
                 provenance=dict(model_version=__version__, content_hash=campaign.content_hash))
+
+
+def step_attribution(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, candidate: dict | None = None,
+                     extra_steps: tuple = ()) -> dict:
+    """The debrief's "what changed between steps": for the candidate design, the reach at the first step split by stage
+    against each later step (for example noon against dusk). One-step puzzles have nothing to compare."""
+    puzzle = campaign.puzzles[puzzle_id]
+    steps = tuple(puzzle.steps) + tuple(extra_steps)
+    if len(steps) < 2:
+        return dict(comparisons=[], reason="one step: nothing to compare")
+    ov = puzzle_config(campaign, ledger, puzzle, candidate)
+    if puzzle.page == "irst":
+        from ..irst_attribution import attribute
+    else:
+        from ..attribution import attribute
+    first = page_config(puzzle.page, merge(ov, steps[0].overrides))
+    comps = []
+    for s in steps[1:]:
+        a = attribute(first, page_config(puzzle.page, merge(ov, s.overrides)))
+        comps.append(dict(from_step=steps[0].label, to_step=s.label, **a))
+    return dict(comparisons=comps)

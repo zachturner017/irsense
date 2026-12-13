@@ -1,6 +1,6 @@
 // Run: node --experimental-strip-types src/wyrmsight/state.test.ts   (no test framework needed)
 import assert from "node:assert/strict";
-import { initial, percentToFraction, reduce, type Event, type LoopState } from "./state.ts";
+import { initial, parseNumber, percentToFraction, reduce, type Event, type LoopState } from "./state.ts";
 import { calc } from "./calc.ts";
 import { parsePrologue } from "./api.ts";
 
@@ -101,5 +101,24 @@ t("prologue progress parses defensively", () => {
   assert.deepEqual(parsePrologue('{"step":9}', 3), { step: 2, done: false });        // clamped to the last step
   assert.deepEqual(parsePrologue('{"step":-1,"done":"yes"}', 3), { step: 0, done: false });
   assert.deepEqual(parsePrologue("not json", 3), { step: 0, done: false });
+});
+t("the design is set only while designing, and a reopen starts pre-filled", () => {
+  let s = run(initial("p", { band: "MWIR" }), { type: "set", id: "band", value: "LWIR" });
+  assert.equal(s.candidate.band, "MWIR");                                       // not in brief
+  s = run(s, { type: "toPredict" }, { type: "predict", value: "x" }, { type: "commitPrediction" },
+    { type: "set", id: "band", value: "LWIR" });
+  assert.equal(s.candidate.band, "LWIR");
+  s = run(s, { type: "testfire" }, { type: "set", id: "band", value: "MWIR" });
+  assert.equal(s.candidate.band, "LWIR");                                       // frozen while test-firing
+  s = run(s, { type: "verdict", verdict: { passed: false } }, { type: "revise" });
+  assert.equal(s.candidate.band, "LWIR");                                       // kept for the revision
+  assert.deepEqual(run(s, { type: "start", puzzle: "q" }).candidate, {});
+});
+
+t("plain numbers parse defensively", () => {
+  assert.equal(parseNumber("6.5"), 6.5);
+  assert.equal(parseNumber(" 17,25 "), 17.25);
+  assert.equal(parseNumber("6h"), null);
+  assert.equal(parseNumber(""), null);
 });
 console.log(`${n} tests passed`);

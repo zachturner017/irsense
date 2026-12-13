@@ -1,17 +1,42 @@
-// Wyrmsight view (/?view=wyrmsight). Slice-one MVP: the puzzle loop for puzzles the engine can grade today (1.1);
-// the others show as "being set from engine runs" until their values are frozen.
+// Wyrmsight view (/?view=wyrmsight). The puzzle loop for every graded puzzle: brief, predict, design (the unlocked
+// controls with the engine's preview) and the slate, test-fire, debrief, lock with a reason; then any change request the
+// lock fired, the chapter's end, and the next puzzle. A reopened decision starts with its old design filled in.
 import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
 import { clearStoredSave, fetchCampaign, fetchPuzzle, judge, loadPrologue, loadStoredSave, lock, storeSave } from "./api";
-import type { Campaign, Judging, Puzzle, SaveGame, Verdict } from "./api";
-import { initial, percentToFraction, reduce } from "./state";
+import type { Campaign, ChangeRequest, Judging, PendingRequest, Puzzle, SaveGame, Verdict } from "./api";
+import { initial, parseNumber, percentToFraction, reduce } from "./state";
 import { calc } from "./calc";
-import { Tex } from "./Tex";
 import { Prologue } from "./Prologue";
-import { EquationCardView, HintLadder, MethodView, Paragraphs } from "./Teaching";
+import { HintLadder, MethodView, EquationCardView, Paragraphs } from "./Teaching";
 import { SpectrumPlot } from "./SpectrumPlot";
+import { DesignControls, PreviewView, usePreview } from "./Design";
+import { ChapterEnd, Debrief, RequestPanel, StepWhy } from "./Outcome";
+import { choiceLabel, type Lens } from "./lens";
 import "./wyrmsight.css";
 
-const pct = (x: number) => `${(x * 100).toPrecision(3)} %`;
+/** The open change request that reopens ``pid``, if any. */
+function pendingFor(save: SaveGame, pid: string): PendingRequest | null {
+  return save.pending_requests.find((q) => q.reopens.includes(pid) || (q.offer_reference && pid in q.offer_reference.designs)) ?? null;
+}
+
+/** The design a puzzle starts with: a reopen's old (or offered) design, else each slider at its default. */
+function startDesign(p: Puzzle, save: SaveGame): Record<string, unknown> {
+  const q = pendingFor(save, p.id);
+  if (q) {
+    if (q.offer_reference && p.id in q.offer_reference.designs && !q.reopens.includes(p.id)) return { ...q.offer_reference.designs[p.id] };
+    const dead = new Set(save.ledger.map((e) => e.supersedes).filter((x) => x !== null && x !== undefined));
+    const e = [...save.ledger].reverse().find((x) => x.puzzle === p.id && !dead.has(x.seq));
+    if (e) return { ...e.design };
+  }
+  const out: Record<string, unknown> = {};
+  for (const u of p.unlocked) {
+    if (u.choices) continue;                                  // a choice is the player's to make
+    const lo = u.min ?? u.control?.min ?? 0, hi = u.max ?? u.control?.max ?? lo;
+    const d = typeof u.control?.default === "number" ? u.control.default : lo;
+    out[u.id] = Math.min(hi, Math.max(lo, d));
+  }
+  return out;
+}
 
 export function WyrmsightApp() {
   const [campaign, setCampaign] = useState<Campaign | null>(null);
@@ -22,6 +47,8 @@ export function WyrmsightApp() {
   const [rationale, setRationale] = useState("");
   const [loop, dispatch] = useReducer(reduce, initial(""));
   const [inPrologue, setInPrologue] = useState(false);
+  const [requests, setRequests] = useState<ChangeRequest[] | null>(null);
+  const [chapterEnd, setChapterEnd] = useState<number | null>(null);
 
   useEffect(() => {
     document.title = "Wyrmsight · irsense";
@@ -31,39 +58,56 @@ export function WyrmsightApp() {
         const pro = c.chapters.find((ch) => ch.prologue);
         setInPrologue(pro !== undefined && !loadPrologue(pro.sequence.length).done);
         const stored = loadStoredSave();
-        setSave(stored && stored.campaign?.id === c.id ? stored : c.new_save);
+        const s = stored && stored.campaign?.id === c.id ? stored : c.new_save;
+        setSave({ ...s, pending_requests: s.pending_requests ?? [] });
       })
       .catch((e: Error) => setLoadError(e.message));
   }, []);
 
+  const lens: Lens = save?.player.lens === "real" ? "real" : "guild";
   const position = save?.position.puzzle ?? null;
   const summary = useMemo(() => campaign?.chapters.flatMap((ch) => ch.puzzles).find((p) => p.id === position) ?? null,
     [campaign, position]);
 
   useEffect(() => {
-    // the MVP view plays estimate puzzles; design controls for the other types arrive with task 8
-    if (!position || !summary?.gradeable || summary.type !== "estimate") {
+    if (!position || !summary?.gradeable || !summary.graded || !save) {
       setPuzzle(null);
       return;
     }
+    let live = true;
     fetchPuzzle(position).then((p) => {
+      if (!live) return;
       setPuzzle(p);
       setVerdict(null);
       setRationale("");
-      dispatch({ type: "start", puzzle: p.id });
+      dispatch({ type: "start", puzzle: p.id, candidate: startDesign(p, save) });
     }).catch((e: Error) => setLoadError(e.message));
-  }, [position, summary?.gradeable, summary?.type]);
+    return () => { live = false; };
+    // the save changes on every lock; the puzzle reloads only when the position does
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [position, summary?.gradeable, summary?.graded]);
+
+  const designReady = !!puzzle && puzzle.unlocked.every((u) => loop.candidate[u.id] !== undefined);
+  const designing = ["design", "testfire", "debrief", "locking", "done"].includes(loop.phase);
+  const pv = usePreview(save, puzzle, loop.candidate, designing && designReady && puzzle?.page !== undefined);
 
   const judging = useCallback((): Judging | null => {
-    if (!puzzle) return null;
-    const answers: Record<string, number> = {};
+    if (!puzzle || !designReady) return null;
+    const answers: Record<string, number | [number, number]> = {};
     for (const a of puzzle.answer) {
-      const v = percentToFraction(loop.answers[a.id] ?? "");
+      if (a.kind === "interval") {
+        const lo = parseNumber(loop.answers[`${a.id}:lo`] ?? ""), hi = parseNumber(loop.answers[`${a.id}:hi`] ?? "");
+        if (lo === null || hi === null) return null;
+        answers[a.id] = [lo, hi];
+        continue;
+      }
+      const v = a.metric === "band_emission_fraction" ? percentToFraction(loop.answers[a.id] ?? "") : parseNumber(loop.answers[a.id] ?? "");
       if (v === null) return null;
       answers[a.id] = v;
     }
-    return { puzzle: puzzle.id, answers, prediction: loop.prediction, hints_used: loop.hintsShown, show_working: loop.workingShown };
-  }, [puzzle, loop.answers, loop.prediction, loop.hintsShown, loop.workingShown]);
+    return { puzzle: puzzle.id, answers, prediction: loop.prediction, hints_used: loop.hintsShown,
+      show_working: loop.workingShown, candidate: loop.candidate };
+  }, [puzzle, designReady, loop.answers, loop.prediction, loop.hintsShown, loop.workingShown, loop.candidate]);
 
   const testFire = async () => {
     const j = judging();
@@ -94,21 +138,34 @@ export function WyrmsightApp() {
 
   const doLock = async () => {
     const j = judging();
-    if (!j || !save || !rationale.trim()) return;
+    if (!j || !save || !puzzle || !rationale.trim()) return;
     dispatch({ type: "lock" });
     try {
-      const out = await lock(save, j, rationale.trim());
-      storeSave(out.save);
-      setSave(out.save);
+      const out = await lock(save, j, rationale.trim(), pendingFor(save, puzzle.id)?.id ?? null);
+      const next = { ...out.save, pending_requests: out.save.pending_requests ?? [] };
+      storeSave(next);
       dispatch({ type: "locked" });
+      if (out.requests.length) setRequests(out.requests);
+      const ch = campaign?.chapters.find((c) => c.proving === puzzle.id);
+      if (ch && !next.pending_requests.length) setChapterEnd(ch.number);
+      setSave(next);
     } catch (e) {
       dispatch({ type: "error", message: (e as Error).message });
     }
   };
 
+  const setLens = (l: Lens) => {
+    if (!save) return;
+    const next = { ...save, player: { ...save.player, lens: l } };
+    storeSave(next);
+    setSave(next);
+  };
+
   const restart = () => {
     if (!campaign) return;
     clearStoredSave();
+    setRequests(null);
+    setChapterEnd(null);
     setSave(campaign.new_save);
   };
 
@@ -128,6 +185,8 @@ export function WyrmsightApp() {
     ?? campaign.chapters[campaign.chapters.length - 1];
   const prologue = campaign.chapters.find((c) => c.prologue);
   const mentor = puzzle ? campaign.mentors[puzzle.mentor] : null;
+  const reopening = puzzle ? pendingFor(save, puzzle.id) : null;
+  const hasSlate = !!puzzle && (puzzle.answer.length > 0 || puzzle.method !== null || puzzle.equations.length > 0);
 
   return (
     <div className="ws" data-testid="wyrmsight">
@@ -138,6 +197,10 @@ export function WyrmsightApp() {
             : `Chapter ${chapter.number}: ${chapter.title}${summary ? ` · ${summary.title}` : ""}`}
         </span>
         <span className="ws-grow" />
+        <div className="segmented" role="group" aria-label="Lens: guild words or real terms">
+          <button type="button" aria-pressed={lens === "guild"} onClick={() => setLens("guild")} data-testid="ws-lens-guild">Guild</button>
+          <button type="button" aria-pressed={lens === "real"} onClick={() => setLens("real")} data-testid="ws-lens-real">Real terms</button>
+        </div>
         {prologue && !inPrologue ? <button type="button" onClick={() => setInPrologue(true)} data-testid="ws-open-prologue">Prologue</button> : null}
         <button type="button" onClick={download}>Download save</button>
         <button type="button" onClick={restart} data-testid="ws-restart">Start over</button>
@@ -150,12 +213,17 @@ export function WyrmsightApp() {
       <main className="ws-main">
         {inPrologue ? (
           <Prologue campaign={campaign} onDone={() => setInPrologue(false)} />
+        ) : requests ? (
+          <RequestPanel requests={requests} campaign={campaign} lens={lens} onDismiss={() => setRequests(null)} />
+        ) : chapterEnd !== null ? (
+          <ChapterEnd campaign={campaign} save={save} chapter={chapterEnd} onContinue={() => setChapterEnd(null)} />
         ) : !puzzle ? (
           <NotYet campaign={campaign} save={save} position={position} />
         ) : (
           <article className="ws-card" aria-labelledby="ws-title">
             <h2 id="ws-title">{puzzle.title}</h2>
             {mentor ? <p className="ws-mentor">{mentor.name}</p> : null}
+            {reopening ? <p className="banner" role="note" data-testid="ws-reopened">Reopened by a change request. Your previous design is filled in; lock it again when it holds.</p> : null}
             {puzzle.story ? <Paragraphs text={puzzle.story} testId="ws-story" /> : null}
             <p className="ws-brief" data-testid="ws-brief"><strong>{puzzle.brief}</strong></p>
 
@@ -171,7 +239,7 @@ export function WyrmsightApp() {
                 {(puzzle.predict.choices ?? []).map((c) => (
                   <label key={c} className="ws-choice">
                     <input type="radio" name="ws-prediction" checked={loop.prediction === c}
-                      onChange={() => dispatch({ type: "predict", value: c })} /> {c}
+                      onChange={() => dispatch({ type: "predict", value: c })} data-testid={`ws-predict-${c}`} /> {choiceLabel(c, lens)}
                   </label>
                 ))}
                 {loop.phase === "predict" ? (
@@ -183,26 +251,47 @@ export function WyrmsightApp() {
               </fieldset>
             ) : null}
 
-            {["design", "testfire", "debrief", "locking", "done"].includes(loop.phase) ? (
-              <Slate puzzle={puzzle} answers={loop.answers} editable={loop.phase === "design"}
-                onAnswer={(id, text) => dispatch({ type: "answer", id, text })}
-                hintsShown={loop.hintsShown} onHint={() => dispatch({ type: "hint", max: puzzle.hint_ladder.length })}
-                onFire={testFire} canFire={loop.phase === "design" && judging() !== null} busy={loop.phase === "testfire"} />
+            {designing ? (
+              <>
+                <DesignControls puzzle={puzzle} candidate={loop.candidate} editable={loop.phase === "design"}
+                  onSet={(id, v) => dispatch({ type: "set", id, value: v })} lens={lens} lexicon={campaign.lexicon} />
+                {puzzle.unlocked.length ? (
+                  <PreviewView p={pv.preview} busy={pv.busy} error={pv.error} lens={lens}
+                    showDiurnal={puzzle.unlocked.some((u) => u.key === "site.local_hour")} />
+                ) : null}
+                {hasSlate ? (
+                  <Slate puzzle={puzzle} answers={loop.answers} editable={loop.phase === "design"}
+                    onAnswer={(id, text) => dispatch({ type: "answer", id, text })} />
+                ) : null}
+                <HintLadder puzzle={puzzle} shown={loop.hintsShown} onHint={() => dispatch({ type: "hint", max: puzzle.hint_ladder.length })}
+                  canAsk={loop.phase === "design"} />
+                <button type="button" className="primary" disabled={!(loop.phase === "design" && judging() !== null)} onClick={testFire}
+                  data-testid="ws-fire">
+                  {loop.phase === "testfire" ? "Test-firing…" : "Test-fire"}
+                </button>
+              </>
             ) : null}
 
             {loop.error ? <p className="banner error" role="alert">{loop.error}</p> : null}
 
             {verdict && ["debrief", "locking", "done"].includes(loop.phase) ? (
-              <Debrief verdict={verdict} puzzle={puzzle} />
+              <>
+                <Debrief verdict={verdict} puzzle={puzzle} lens={lens} />
+                {puzzle.steps.length > 1 ? <StepWhy save={save} puzzle={puzzle} candidate={loop.candidate} lens={lens} /> : null}
+              </>
             ) : null}
 
             {loop.phase === "debrief" && verdict && !verdict.passed ? (
               <div className="ws-nav">
-                <button type="button" onClick={() => dispatch({ type: "revise" })} data-testid="ws-revise">Revise the estimate</button>
-                {!loop.workingShown ? (
-                  <button type="button" onClick={showWorking} data-testid="ws-show-working">Show me the working</button>
+                <button type="button" onClick={() => dispatch({ type: "revise" })} data-testid="ws-revise">
+                  {puzzle.answer.length ? "Revise the estimate" : "Revise the design"}
+                </button>
+                {!loop.workingShown && verdict.answers.some((a) => !a.passed) ? (
+                  <>
+                    <button type="button" onClick={showWorking} data-testid="ws-show-working">Show me the working</button>
+                    <span className="ws-note">Seeing the working uses every hint, so it costs the no-hints star.</span>
+                  </>
                 ) : null}
-                {!loop.workingShown ? <span className="ws-note">Seeing the working uses every hint, so it costs the no-hints star.</span> : null}
               </div>
             ) : null}
 
@@ -213,13 +302,13 @@ export function WyrmsightApp() {
                   <input type="text" value={rationale} maxLength={500} onChange={(e) => setRationale(e.target.value)} data-testid="ws-rationale" />
                 </label>
                 <button type="button" className="primary" disabled={!rationale.trim() || loop.phase === "locking"} onClick={doLock} data-testid="ws-lock">
-                  Lock into the ledger
+                  {loop.phase === "locking" ? "Locking…" : "Lock into the ledger"}
                 </button>
               </div>
             ) : null}
           </article>
         )}
-        <Ledger save={save} campaign={campaign} />
+        <Ledger save={save} campaign={campaign} lens={lens} />
       </main>
     </div>
   );
@@ -227,7 +316,6 @@ export function WyrmsightApp() {
 
 function Slate(props: {
   puzzle: Puzzle; answers: Record<string, string>; editable: boolean; onAnswer: (id: string, text: string) => void;
-  hintsShown: number; onHint: () => void; onFire: () => void; canFire: boolean; busy: boolean;
 }) {
   const { puzzle } = props;
   const [expr, setExpr] = useState("");
@@ -237,6 +325,7 @@ function Slate(props: {
   } catch (e) {
     result = (e as Error).message;
   }
+  const percent = puzzle.answer.some((a) => a.metric === "band_emission_fraction");
   return (
     <section className="ws-slate" aria-labelledby="ws-slate-h">
       <h3 id="ws-slate-h">The guild's slate</h3>
@@ -250,63 +339,36 @@ function Slate(props: {
         </details>
       ) : null}
       {puzzle.equations.filter((eq) => eq.support.includes("card")).map((eq) => <EquationCardView key={eq.id} eq={eq} />)}
-      {puzzle.answer.map((a) => (
+      {puzzle.answer.map((a) => a.kind === "interval" ? (
+        <fieldset key={a.id} className="ws-answer ws-interval" disabled={!props.editable}>
+          <legend>{a.prompt} (within {a.tolerance.abs ?? 0} {a.unit ?? ""} of the engine; at most 3 h wide)</legend>
+          <label>From <input type="text" inputMode="decimal" value={props.answers[`${a.id}:lo`] ?? ""}
+            onChange={(e) => props.onAnswer(`${a.id}:lo`, e.target.value)} data-testid={`ws-answer-${a.id}-lo`} /> h</label>
+          <label>to <input type="text" inputMode="decimal" value={props.answers[`${a.id}:hi`] ?? ""}
+            onChange={(e) => props.onAnswer(`${a.id}:hi`, e.target.value)} data-testid={`ws-answer-${a.id}-hi`} /> h</label>
+          <span className="ws-note">Hours of the day, 0 to 24 (6.5 is 06:30).</span>
+        </fieldset>
+      ) : (
         <label key={a.id} className="ws-answer">
           <span>{a.prompt}{a.tolerance.rel ? ` (within ${a.tolerance.rel * 100}%)` : ""}</span>
           <span className="ws-input">
             <input type="text" inputMode="decimal" value={props.answers[a.id] ?? ""} disabled={!props.editable}
-              onChange={(e) => props.onAnswer(a.id, e.target.value)} data-testid={`ws-answer-${a.id}`} aria-describedby="ws-unit" /> %
+              onChange={(e) => props.onAnswer(a.id, e.target.value)} data-testid={`ws-answer-${a.id}`}
+              aria-describedby={a.metric === "band_emission_fraction" ? "ws-unit" : undefined} /> {a.metric === "band_emission_fraction" ? "%" : a.unit ?? ""}
           </span>
         </label>
       ))}
-      <span id="ws-unit" className="ws-note">Enter shares in percent.</span>
-      <label className="ws-calc">
-        Calculator <input type="text" value={expr} onChange={(e) => setExpr(e.target.value)} placeholder="e.g. 2897.8/305"
-          data-testid="ws-calc" />
-        <output data-testid="ws-calc-out">{result}</output>
-      </label>
-      <p className="ws-note">Constants: pi, e, h, c, k, sigma (SI); functions exp, ln, log10, sqrt, abs; powers with ^.</p>
-      <HintLadder puzzle={puzzle} shown={props.hintsShown} onHint={props.onHint} canAsk={props.editable} />
-      <button type="button" className="primary" disabled={!props.canFire} onClick={props.onFire} data-testid="ws-fire">
-        {props.busy ? "Test-firing…" : "Test-fire"}
-      </button>
-    </section>
-  );
-}
-
-function Debrief({ verdict, puzzle }: { verdict: Verdict; puzzle: Puzzle }) {
-  const prompts = Object.fromEntries(puzzle.answer.map((a) => [a.id, a.prompt]));
-  const withWorking = verdict.answers.filter((a) => a.working);
-  const working = withWorking.length > 0;
-  return (
-    <section className={`ws-debrief ${verdict.passed ? "pass" : "fail"}`} aria-live="polite" data-testid="ws-debrief">
-      <h3>{verdict.passed ? "The estimate holds" : working ? "Not yet: here is the working" : "Not yet"}</h3>
-      <ul>
-        {verdict.answers.map((a) => (
-          <li key={a.id}>
-            {prompts[a.id]}: you said {a.given === null ? "nothing" : pct(a.given)}
-            {a.reference !== null ? <> · the engine says <strong data-testid={`ws-ref-${a.id}`}>{pct(a.reference)}</strong></> : null}
-            {a.off ? <> · <strong>too {a.off}</strong></> : null}
-          </li>
-        ))}
-      </ul>
-      <p>
-        Your prediction: {String(verdict.prediction.value)}
-        {verdict.prediction.correct === true ? " — right." : verdict.prediction.correct === false ? ` — the engine says ${verdict.prediction.answer}.` : ""}
-      </p>
-      {verdict.debrief.misconceptions.map((m) => <p key={m.id} className="ws-misconception">{m.text}</p>)}
-      {verdict.passed ? (
-        <p data-testid="ws-stars">Insight stars: {"★".repeat(verdict.stars.insight)}{"☆".repeat(3 - verdict.stars.insight)}
-          <span className="ws-note"> (finishing, a right prediction, no hints)</span></p>
+      {percent ? <span id="ws-unit" className="ws-note">Enter shares in percent.</span> : null}
+      {puzzle.answer.some((a) => a.kind !== "interval") ? (
+        <>
+          <label className="ws-calc">
+            Calculator <input type="text" value={expr} onChange={(e) => setExpr(e.target.value)} placeholder="e.g. 2897.8/305"
+              data-testid="ws-calc" />
+            <output data-testid="ws-calc-out">{result}</output>
+          </label>
+          <p className="ws-note">Constants: pi, e, h, c, k, sigma (SI); functions exp, ln, log10, sqrt, abs; powers with ^.</p>
+        </>
       ) : null}
-      {withWorking.map((a, i) => a.working ? (
-        <details key={a.id} open={i === 0 || !a.passed} className="ws-physics" data-testid={`ws-working-${a.id}`}>
-          <summary>{verdict.passed ? "Real physics" : "How to get there"}: {prompts[a.id]}</summary>
-          <Tex tex={a.working.equation} />
-          <ol>{a.working.steps.map((s, j) => <li key={j}>{s}</li>)}</ol>
-          <p className="ws-note">Computed by {a.working.functions.join(", ")}.</p>
-        </details>
-      ) : null)}
     </section>
   );
 }
@@ -318,9 +380,7 @@ function NotYet({ campaign, save, position }: { campaign: Campaign; save: SaveGa
       {next ? (
         <>
           <h2>Next: {next.title}</h2>
-          <p>{next.gradeable
-            ? "This puzzle's values are set from engine runs, and the design controls it needs arrive in the next build."
-            : "This puzzle's requirement values are still being set from engine runs, so it cannot be graded yet."}{" "}
+          <p>This puzzle's requirement values are still being set from engine runs, so it cannot be graded yet.{" "}
             Your ledger is saved in this browser.</p>
         </>
       ) : <h2>The campaign so far is complete.</h2>}
@@ -329,7 +389,7 @@ function NotYet({ campaign, save, position }: { campaign: Campaign; save: SaveGa
   );
 }
 
-function Ledger({ save, campaign }: { save: SaveGame; campaign: Campaign }) {
+function Ledger({ save, campaign, lens }: { save: SaveGame; campaign: Campaign; lens: Lens }) {
   const titles = Object.fromEntries(campaign.chapters.flatMap((c) => c.puzzles).map((p) => [p.id, p.title]));
   return (
     <aside className="ws-ledger" aria-labelledby="ws-ledger-h" data-testid="ws-ledger">
@@ -339,6 +399,8 @@ function Ledger({ save, campaign }: { save: SaveGame; campaign: Campaign }) {
           {save.ledger.map((e) => (
             <li key={e.seq}>
               <strong>{titles[e.puzzle] ?? e.puzzle}</strong>
+              {Object.keys(e.diff).length ? <span> · {Object.values(e.design).map((v) => choiceLabel(v, lens)).join(", ")}</span> : null}
+              {e.supersedes !== null && e.supersedes !== undefined ? <span className="ws-note"> (reopened)</span> : null}
               <div className="ws-note">“{e.rationale}”</div>
             </li>
           ))}

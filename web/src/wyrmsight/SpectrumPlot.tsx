@@ -11,7 +11,7 @@ import { fetchSpectrum, type Spectrum } from "./api";
 const NAMES: Record<number, string> = { 305: "copper drake", 1500: "forge", 250: "cold stone" };
 const nameOf = (t: number) => NAMES[t] ?? "your body";
 
-function useDark(): string {
+export function useDark(): string {
   const mq = useMemo(() => matchMedia("(prefers-color-scheme: dark)"), []);
   const [dark, setDark] = useState(mq.matches);
   useEffect(() => {

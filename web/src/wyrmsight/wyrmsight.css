@@ -49,3 +49,24 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 .ws-derivation, .ws-example { margin: 10px 0; }
 .ws-derivation summary, .ws-example summary { cursor: pointer; font-weight: 600; }
 .ws-answer-check { margin-bottom: 8px; }
+/* Design bench, preview and outcomes (task 8) */
+.ws-design, .ws-preview { margin: 14px 0 0; border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; }
+.ws-design h3, .ws-preview h3 { margin: 0 0 8px; font-size: 14px; }
+.ws-control { border: 0; padding: 0; margin: 6px 0; }
+.ws-control legend { font-weight: 600; padding: 0; margin-bottom: 4px; }
+.ws-slider { display: grid; grid-template-columns: auto 1fr 64px; align-items: center; gap: 10px; }
+.ws-slider output { font-variant-numeric: tabular-nums; }
+.ws-plot { margin: 8px 0 0; }
+.ws-interval { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border: 0; padding: 0; }
+.ws-interval legend { padding: 0; margin-bottom: 4px; }
+.ws-interval input { width: 64px; }
+.ws-main .banner { grid-area: auto; display: block; margin: 8px 0; }
+.banner.warn { border-left: 4px solid var(--warning, var(--accent)); }
+.ws-attr { margin: 6px 0; }
+.ws-request h2 { margin: 8px 0 4px; font-size: 18px; }
+.ws-request .ws-debrief { padding: 8px 12px; }
+.ws-story-line { font-style: italic; line-height: 1.55; }
+.ws-top .segmented button { font-size: 13px; padding: 4px 10px; }
+.ws-table caption { width: max-content; max-width: 70ch; }
+.ws-interval.ws-answer { justify-content: flex-start; }
+.ws-interval label { display: inline-flex; align-items: center; gap: 4px; }

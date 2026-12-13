@@ -5,7 +5,7 @@ export type SaveGame = {
   engine: Record<string, unknown>;
   player: { lens?: string };
   position: { chapter?: number; puzzle?: string | null; state?: string };
-  pending_requests: unknown[];
+  pending_requests: PendingRequest[];
   ledger: LedgerEntry[];
 };
 
@@ -19,6 +19,8 @@ export interface LedgerEntry {
   prediction: { kind: string; value: unknown; correct: boolean | null } | null;
   result: { passed: boolean; margin: number | null; stars: Record<string, number> } | null;
   hints_used: number;
+  supersedes?: number | null;
+  reopened_by?: string | null;
 }
 
 export interface PuzzleSummary {
@@ -42,7 +44,105 @@ export interface Campaign {
     sequence: { kind: "lesson" | "puzzle"; id: string; title: string }[];
   }[];
   mentors: Record<string, { name: string; role: string }>;
+  lexicon: LexiconEntry[];
   new_save: SaveGame;
+}
+
+export interface LexiconEntry {
+  term: string;
+  real: string;
+  key: string | null;
+  preset: string | null;
+  output: string | null;
+  page: string | null;
+}
+
+export interface Control {
+  key: string;
+  label: string;
+  unit: string | null;
+  min: number | null;
+  max: number | null;
+  step: number | null;
+  help?: string;
+  default?: unknown;
+}
+
+export interface Unlocked {
+  id: string;
+  key: string | null;
+  preset: string | null;
+  choices: string[] | null;
+  min: number | null;
+  max: number | null;
+  control?: Control;
+}
+
+export interface PendingRequest {
+  id: string;
+  proving: string;
+  reopens: string[];
+  offer_reference: { designs: Record<string, Record<string, unknown>>; insight_cost: boolean } | null;
+}
+
+export interface Range {
+  value_km: number;
+  status: "within" | "beyond" | "never";
+}
+
+export interface PreviewStep {
+  ranges_km: number[];
+  snr: (number | null)[];
+  range_pd90_km: Range;
+  range_pd50_km: Range;
+  envelope_notices: { keys: string[]; reason: string }[];
+  diurnal?: { hours: number[]; target_k: number[]; background_k: number[]; crossover_hours: number[]; hour: number };
+}
+
+export interface Preview {
+  puzzle: string;
+  page: string;
+  steps: Record<string, PreviewStep>;
+}
+
+export interface Stage {
+  stage: string;
+  label: string;
+  effect: number;
+  changed: boolean;
+}
+
+export interface Attribution {
+  separable: boolean;
+  reason?: string;
+  old?: number;
+  new?: number;
+  unit?: string;
+  stages: Stage[];
+}
+
+export interface StepAttribution {
+  comparisons: (Attribution & { from_step: string; to_step: string })[];
+  reason?: string;
+}
+
+export interface ChangeRequest {
+  id: string;
+  kind: "scripted" | "design";
+  title: string;
+  text: string | null;
+  pass_text?: string | null;
+  passed: boolean;
+  proving: string;
+  proving_title: string;
+  step: string | null;
+  failing: { step: string; metric: string; value: Range | null; required: number | null; reason?: string }[];
+  attribution: Attribution & { from?: { step: string }; to?: { step: string } };
+  dominant_stage: string | null;
+  mentors: { id: string; name: string; role: string }[];
+  reopens: { puzzle: string; title: string; design: Record<string, unknown>; best_passes: boolean }[];
+  offer_reference: PendingRequest["offer_reference"];
+  waived: boolean;
 }
 
 export interface AnswerSpec {
@@ -60,6 +160,7 @@ export interface Puzzle extends PuzzleSummary {
   predict: { kind: string; prompt: string; choices: string[] | null; unit: string | null };
   answer: AnswerSpec[];
   steps: string[];
+  unlocked: Unlocked[];
   hints: string[];
   hint_ladder: { tier: string; text: string; equation?: EquationCard | string }[];
   locks: string[];
@@ -125,7 +226,7 @@ export interface Verdict {
   margin: number | null;
   stars: { margin: number; insight: number };
   answers: AnswerVerdict[];
-  requirements: { metric: string; step: string; passed: boolean; ratio: number }[];
+  requirements: { metric: string; step: string; passed: boolean; ratio: number; required: number; value: Range | number | null }[];
   validity_gate: { step: string; reason: string }[];
   prediction: { kind: string; value: unknown; correct: boolean | null; answer: string | null };
   graded?: boolean;
@@ -134,7 +235,7 @@ export interface Verdict {
 
 export interface Judging {
   puzzle: string;
-  answers: Record<string, number>;
+  answers: Record<string, number | [number, number]>;
   prediction: unknown;
   hints_used: number;
   candidate?: Record<string, unknown>;
@@ -160,8 +261,13 @@ async function call<T>(url: string, body?: unknown): Promise<T> {
 export const fetchCampaign = () => call<Campaign>("api/wyrmsight/campaign");
 export const fetchPuzzle = (id: string) => call<Puzzle>(`api/wyrmsight/puzzle/${encodeURIComponent(id)}`);
 export const judge = (save: SaveGame, j: Judging) => call<Verdict>("api/wyrmsight/judge", { save, ...j });
-export const lock = (save: SaveGame, j: Judging, rationale: string) =>
-  call<{ save: SaveGame; verdict: Verdict; requests: unknown[] }>("api/wyrmsight/lock", { save, ...j, rationale });
+export const lock = (save: SaveGame, j: Judging, rationale: string, reopened_by: string | null = null) =>
+  call<{ save: SaveGame; verdict: Verdict; requests: ChangeRequest[] }>("api/wyrmsight/lock",
+    { save, ...j, rationale, ...(reopened_by ? { reopened_by } : {}) });
+export const preview = (save: SaveGame, puzzle: string, candidate: Record<string, unknown>) =>
+  call<Preview>("api/wyrmsight/preview", { save, puzzle, candidate });
+export const stepAttribution = (save: SaveGame, puzzle: string, candidate: Record<string, unknown>) =>
+  call<StepAttribution>("api/wyrmsight/attribution", { save, puzzle, candidate });
 
 export const fetchLesson = (id: string) => call<Lesson>(`api/wyrmsight/lesson/${encodeURIComponent(id)}`);
 export function fetchSpectrum(temps: number[], band: [number, number] | null): Promise<Spectrum> {

@@ -1,0 +1,192 @@
+// After the test-fire: the debrief (requirements, slate answers, prediction, misconceptions, working, why the reach
+// changes between steps), the change requests a lock fires, and the chapter's end.
+import { useEffect, useState } from "react";
+import { stepAttribution, type Attribution, type Campaign, type ChangeRequest, type Puzzle, type SaveGame, type StepAttribution, type Verdict } from "./api";
+import { choiceLabel, clock, reachText, stageLabel, type Lens } from "./lens";
+import { Tex } from "./Tex";
+
+const pct = (x: number) => `${(x * 100).toPrecision(3)} %`;
+
+function answerText(metric: string, v: unknown): string {
+  if (v === null || v === undefined) return "nothing";
+  if (Array.isArray(v)) return v.map((h) => (metric === "crossover_hours" ? clock(Number(h)) : String(h))).join(" to ");
+  if (typeof v === "number") return metric === "band_emission_fraction" ? pct(v) : String(+v.toPrecision(3));
+  return String(v);
+}
+
+function refText(metric: string, v: unknown): string {
+  if (Array.isArray(v) && metric === "crossover_hours") return v.map((h) => clock(Number(h))).join(" and ");
+  return answerText(metric, v);
+}
+
+export function Debrief({ verdict, puzzle, lens }: { verdict: Verdict; puzzle: Puzzle; lens: Lens }) {
+  const prompts = Object.fromEntries(puzzle.answer.map((a) => [a.id, a.prompt]));
+  const metrics = Object.fromEntries(puzzle.answer.map((a) => [a.id, a.metric]));
+  const withWorking = verdict.answers.filter((a) => a.working);
+  const working = withWorking.length > 0;
+  const estimate = puzzle.answer.length > 0;
+  const heading = verdict.passed ? (estimate ? "The estimate holds" : "The design holds")
+    : working ? "Not yet: here is the working" : "Not yet";
+  return (
+    <section className={`ws-debrief ${verdict.passed ? "pass" : "fail"}`} aria-live="polite" data-testid="ws-debrief">
+      <h3>{heading}</h3>
+      {verdict.requirements.length ? (
+        <table className="ws-table" data-testid="ws-requirements">
+          <caption>{lens === "guild" ? "Sighting reach" : "Detection range at Pd 0.9"} at each step</caption>
+          <thead><tr><th scope="col">Step</th><th scope="col">Reach</th><th scope="col">Needed</th><th scope="col">Result</th></tr></thead>
+          <tbody>
+            {verdict.requirements.map((r) => (
+              <tr key={`${r.step}-${r.metric}`}>
+                <td>{r.step}</td>
+                <td>{typeof r.value === "object" && r.value ? reachText(r.value) : String(r.value)}</td>
+                <td>at least {r.required} km</td>
+                <td data-testid={`ws-req-${r.step}`}>{r.passed ? "holds" : "falls short"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+      {verdict.validity_gate.length ? (
+        <p className="banner error" role="note">Outside what the model was built for, so this cannot pass: {verdict.validity_gate.map((g) => `${g.step}: ${g.reason}`).join("; ")}</p>
+      ) : null}
+      {verdict.answers.length ? (
+        <ul>
+          {verdict.answers.map((a) => (
+            <li key={a.id}>
+              {prompts[a.id]}: you said {answerText(metrics[a.id], a.given)}
+              {a.reference !== null ? <> · the engine says <strong data-testid={`ws-ref-${a.id}`}>{refText(metrics[a.id], a.reference)}</strong></> : null}
+              {a.off ? <> · <strong>too {metrics[a.id] === "crossover_hours" ? (a.off === "high" ? "late" : "early") : a.off}</strong></> : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <p data-testid="ws-prediction-result">
+        Your prediction: {choiceLabel(verdict.prediction.value, lens)}
+        {verdict.prediction.correct === true ? " (right)."
+          : verdict.prediction.correct === false && verdict.prediction.answer ? `. The engine says ${verdict.prediction.answer.split(" or ").map((x) => choiceLabel(x, lens)).join(" or ")}.`
+            : verdict.prediction.correct === false ? ". Not what the engine found; the answer shows once your estimate holds." : ""}
+      </p>
+      {verdict.debrief.misconceptions.map((m) => <p key={m.id} className="ws-misconception">{m.text}</p>)}
+      {verdict.passed ? (
+        <p data-testid="ws-stars">Insight stars: {"★".repeat(verdict.stars.insight)}{"☆".repeat(3 - verdict.stars.insight)}
+          <span className="ws-note"> (finishing, a right prediction, no hints)</span></p>
+      ) : null}
+      {withWorking.map((a, i) => a.working ? (
+        <details key={a.id} open={i === 0 || !a.passed} className="ws-physics" data-testid={`ws-working-${a.id}`}>
+          <summary>{verdict.passed ? "Real physics" : "How to get there"}: {prompts[a.id]}</summary>
+          <Tex tex={a.working.equation} />
+          <ol>{a.working.steps.map((s, j) => <li key={j}>{s}</li>)}</ol>
+          <p className="ws-note">Computed by {a.working.functions.join(", ")}.</p>
+        </details>
+      ) : null)}
+    </section>
+  );
+}
+
+/** "Why the reach changes": the reach at the first step split by stage against each later step. */
+export function StepWhy({ save, puzzle, candidate, lens }: { save: SaveGame; puzzle: Puzzle; candidate: Record<string, unknown>; lens: Lens }) {
+  const [a, setA] = useState<StepAttribution | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const key = JSON.stringify(candidate);
+  useEffect(() => {
+    let live = true;
+    stepAttribution(save, puzzle.id, candidate).then((r) => live && setA(r)).catch((e: Error) => live && setErr(e.message));
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [save, puzzle.id, key]);
+  if (err) return <p className="banner error" role="alert">{err}</p>;
+  if (!a) return <p role="status" className="ws-note">Working out why the reach changes between steps…</p>;
+  if (!a.comparisons.length) return null;
+  return (
+    <details open className="ws-physics" data-testid="ws-why">
+      <summary>Why the reach changes between steps</summary>
+      {a.comparisons.map((c) => <AttributionView key={c.to_step} a={c} from={c.from_step} to={c.to_step} lens={lens} />)}
+    </details>
+  );
+}
+
+export function AttributionView({ a, from, to, lens }: { a: Attribution; from: string; to: string; lens: Lens }) {
+  if (!a.separable) return <p className="ws-note">From {from} to {to}: {a.reason ?? "the stages cannot be separated"}.</p>;
+  const moved = a.stages.filter((s) => s.changed && Math.abs(s.effect) >= 0.05).sort((x, y) => Math.abs(y.effect) - Math.abs(x.effect));
+  const top = moved[0];
+  return (
+    <div className="ws-attr" data-testid={`ws-attr-${to}`}>
+      <p>
+        From {from} to {to} the reach goes from {a.old?.toPrecision(3)} to {a.new?.toPrecision(3)} km.
+        {top ? <> Most of that is <strong>{stageLabel(top.stage, top.label, lens)}</strong> ({top.effect > 0 ? "+" : ""}{top.effect.toPrecision(3)} km).</> : null}
+      </p>
+      {moved.length > 1 ? (
+        <table className="ws-table">
+          <caption>Change in reach by stage (km); the rest is how the stages interact</caption>
+          <tbody>{moved.map((s) => <tr key={s.stage}><td>{stageLabel(s.stage, s.label, lens)}</td><td>{s.effect > 0 ? "+" : ""}{s.effect.toPrecision(3)}</td></tr>)}</tbody>
+        </table>
+      ) : null}
+    </div>
+  );
+}
+
+const titleOf = (c: Campaign, id: string) => c.chapters.flatMap((ch) => ch.puzzles).find((p) => p.id === id)?.title ?? id;
+
+/** The change requests a lock fired: a scripted pass report, or the decisions to reopen. */
+export function RequestPanel({ requests, campaign, onDismiss, lens }: {
+  requests: ChangeRequest[]; campaign: Campaign; onDismiss: () => void; lens: Lens;
+}) {
+  return (
+    <article className="ws-card ws-request" aria-labelledby="ws-request-h" data-testid="ws-request">
+      <p className="ws-mentor">A change request from the Wing Marshal</p>
+      {requests.map((r, i) => (
+        <section key={r.id}>
+          <h2 id={i === 0 ? "ws-request-h" : undefined}>{r.title}</h2>
+          {r.text ? <p className="ws-story-line">{r.text}</p> : null}
+          {r.mentors.length ? <p className="ws-note">Speaking for the guild: {r.mentors.map((m) => `${m.name} (${m.role})`).join(", ")}</p> : null}
+          {r.passed ? (
+            <p className="ws-debrief pass" data-testid="ws-request-pass">{r.pass_text ?? `${r.proving_title} still holds.`}</p>
+          ) : (
+            <div className="ws-debrief fail" data-testid="ws-request-fail">
+              <p>{r.proving_title} no longer holds: {r.failing.map((f) => `${f.step} ${f.value ? reachText(f.value) : ""}${f.required ? ` against ${f.required} km` : ""}`).join("; ")}.</p>
+              {r.reopens.length ? <p>Reopened: {r.reopens.map((c) => c.title).join(" and ")}. Your previous design is filled in.</p> : null}
+              {r.offer_reference ? <p>The guild offers its reference design for {Object.keys(r.offer_reference.designs).map((k) => titleOf(campaign, k)).join(", ")}.</p> : null}
+              {r.waived ? <p>The guild accepts the shortfall for now.</p> : null}
+            </div>
+          )}
+          {r.step && r.attribution?.stages?.length ? (
+            <AttributionView a={r.attribution} from={r.attribution.from?.step ?? "before"} to={r.attribution.to?.step ?? r.step} lens={lens} />
+          ) : null}
+        </section>
+      ))}
+      <div className="ws-nav">
+        <button type="button" className="primary" onClick={onDismiss} data-testid="ws-request-continue">
+          {requests.some((r) => !r.passed && r.reopens.length) ? "Reopen the decision" : "Continue"}
+        </button>
+      </div>
+    </article>
+  );
+}
+
+/** The chapter's end: every decision in it, with the player's reasons and stars. */
+export function ChapterEnd({ campaign, save, chapter, onContinue }: { campaign: Campaign; save: SaveGame; chapter: number; onContinue: () => void }) {
+  const ch = campaign.chapters.find((c) => c.number === chapter)!;
+  const ids = new Set(ch.puzzles.map((p) => p.id));
+  const dead = new Set(save.ledger.map((e) => e.supersedes).filter((x) => x !== null && x !== undefined));
+  const entries = save.ledger.filter((e) => ids.has(e.puzzle) && !dead.has(e.seq));
+  const titles = Object.fromEntries(ch.puzzles.map((p) => [p.id, p.title]));
+  const stars = entries.reduce((n, e) => n + (e.result?.stars?.insight ?? 0), 0);
+  const next = campaign.chapters.find((c) => c.number === chapter + 1);
+  return (
+    <article className="ws-card" aria-labelledby="ws-end-h" data-testid="ws-chapter-end">
+      <h2 id="ws-end-h">Chapter {ch.number} complete: {ch.title}</h2>
+      <p>The Wing Marshal signs for the guild's work. Your ledger for this chapter:</p>
+      <ol>
+        {entries.map((e) => (
+          <li key={e.seq}><strong>{titles[e.puzzle]}</strong>: “{e.rationale}” {"★".repeat(e.result?.stars?.insight ?? 0)}</li>
+        ))}
+      </ol>
+      <p data-testid="ws-chapter-stars">Insight stars: {stars} of {entries.length * 3}.</p>
+      <div className="ws-nav">
+        <button type="button" className="primary" onClick={onContinue} data-testid="ws-chapter-continue">
+          {next ? `On to Chapter ${next.number}: ${next.title}` : "Back to the ledger"}
+        </button>
+      </div>
+    </article>
+  );
+}

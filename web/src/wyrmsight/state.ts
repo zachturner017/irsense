@@ -5,7 +5,8 @@
 //                         ^-------- fail, revise ---------'
 //   debrief (fail) -> showWorking -> testfire -> debrief with the working (costs the whole hint ladder, PLAN.md W28)
 //
-// The prediction is frozen once design starts; a failed debrief returns to design with the slate kept.
+// The prediction is frozen once design starts; a failed debrief returns to design with the slate and design kept.
+// ``candidate`` is the design under test (unlocked id -> value); a reopened decision starts pre-filled with its old one.
 
 export type Phase = "brief" | "predict" | "design" | "testfire" | "debrief" | "locking" | "done";
 
@@ -13,7 +14,8 @@ export interface LoopState {
   puzzle: string;
   phase: Phase;
   prediction: unknown;
-  answers: Record<string, string>;      // as typed on the slate (percent for shares)
+  answers: Record<string, string>;      // as typed on the slate (percent for shares; "id:lo" and "id:hi" for intervals)
+  candidate: Record<string, unknown>;
   hintsShown: number;
   workingShown: boolean;
   verdict: VerdictLite | null;
@@ -25,7 +27,8 @@ export interface VerdictLite {
 }
 
 export type Event =
-  | { type: "start"; puzzle: string }
+  | { type: "start"; puzzle: string; candidate?: Record<string, unknown> }
+  | { type: "set"; id: string; value: unknown }
   | { type: "toPredict" }
   | { type: "predict"; value: unknown }
   | { type: "commitPrediction" }
@@ -39,14 +42,17 @@ export type Event =
   | { type: "locked" }
   | { type: "error"; message: string };
 
-export function initial(puzzle: string): LoopState {
-  return { puzzle, phase: "brief", prediction: null, answers: {}, hintsShown: 0, workingShown: false, verdict: null, error: null };
+export function initial(puzzle: string, candidate: Record<string, unknown> = {}): LoopState {
+  return { puzzle, phase: "brief", prediction: null, answers: {}, candidate: { ...candidate }, hintsShown: 0, workingShown: false,
+    verdict: null, error: null };
 }
 
 export function reduce(s: LoopState, e: Event): LoopState {
   switch (e.type) {
     case "start":
-      return initial(e.puzzle);
+      return initial(e.puzzle, e.candidate);
+    case "set":
+      return s.phase === "design" ? { ...s, candidate: { ...s.candidate, [e.id]: e.value } } : s;
     case "toPredict":
       return s.phase === "brief" ? { ...s, phase: "predict" } : s;
     case "predict":
@@ -82,4 +88,12 @@ export function percentToFraction(text: string): number | null {
   if (!/^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(t)) return null;
   const v = Number(t);
   return Number.isFinite(v) ? v / 100 : null;
+}
+
+/** Parse a plain number typed on the slate; null when it is not a finite number. */
+export function parseNumber(text: string): number | null {
+  const t = text.trim().replace(",", ".");
+  if (!/^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(t)) return null;
+  const v = Number(t);
+  return Number.isFinite(v) ? v : null;
 }

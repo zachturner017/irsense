@@ -16,7 +16,7 @@ PUZZLE_TYPES = ("choose", "window", "optimize", "diagnose", "estimate", "trade",
 # Types the game design lists but whose grading needs engine work that is not done yet (game doc, "New physics needed").
 UNSUPPORTED_TYPES = {"diagnose": "needs the limiting-factor verdict", "map": "needs the 2D design-space sweep"}
 PREDICTION_KINDS = ("choice", "direction", "number")
-RESOLVE_KINDS = ("largest_answer", "nearest_hour")
+RESOLVE_KINDS = ("largest_answer", "nearest_hour", "reference_choice")
 OPS = (">=", "<=", ">", "<")
 
 # Metric vocabulary (technical doc, "Judge and grading"). scope: "step" is computed for each step's result,
