@@ -234,6 +234,22 @@ W23. **MVP order (owner, 2026-12-12).** After task 3 the owner asked for an MVP 
 W24. **Not in the MVP view.** The Lens toggle, plots, the `Controls` `allowKeys` prop, save-file upload and the share
     link in the UI are not built yet (1.1 has no controls or plots). The view is reached only at `/?view=wyrmsight`: no
     link was added to the imager or IRST top bars, so existing views are unchanged.
+W25. **Teaching principles and the Prologue (Zach, 2026-12-13) arrive after the design docs.** The docs have no
+    `teaches`/`needs`/`support` fields, no lessons, no Prologue and a free-text hint list. These are added as tasks T1–T3
+    below, before task 5, so that `solve`/`freeze` also freezes the numbers lessons and worked examples show.
+W26. **The Prologue has no Proving and grades nothing.** The loader rule "a chapter has exactly one Proving, and it comes
+    last" exempts a chapter marked `prologue: true`. Steps 0.2 and 0.3 use the puzzle schema (type `estimate`) with
+    `graded: false`: the engine checks the answer and shows the working, but there are no stars and no ledger lock.
+    Step 0.1 is the new `lesson` content type.
+W27. **Step 0.3 adds slices for the 250 K cold stone, not the drake.** If 0.3 used the drake at 305 K in 3–5 µm and
+    8–12 µm it would hand the player puzzle 1.1's answer. The method is the same; the numbers differ. Peak wavelengths
+    and slice tables come from the engine's Planck function (no typed-in constants beyond those in `irsense`).
+W28. **A wrong answer now shows the working (principle 7), which changes W23.** Under W23 a failed estimate showed only
+    "too high/too low". Now a failed estimate offers the working step by step; opening it counts as using the whole hint
+    ladder (no "no hints" insight star), so the star still rewards working it out unaided.
+W29. **Lessons for every new idea in Chapters 1–2 (principle 6).** The docs introduce crossover, atmospheric absorption,
+    haze and path length inside the puzzles. Each gets a short lesson before its first puzzle. The Prologue and 1.1 get
+    finished text in T1–T3; the other lessons get draft text there and are polished in task 10's story pass.
 
 ## Task list
 
@@ -781,18 +797,23 @@ recorded under Phase 4, with the AER notice and acknowledgement in `THIRD_PARTY.
 ## Wyrmsight slice one
 
 Chapters 1–2 of Wyrmsight (six puzzles, two Provings, one change request), built in the order of the technical doc's
-"Slice-one work breakdown". Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W16 above.
+"Slice-one work breakdown", with teaching tasks T1–T3 added before task 5 (Zach's teaching principles, 2026-12-13).
+Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W29 above. A fresh-reader check joins task 10's playtest.
 
 - [x] 1. Data model and loader (`model.py`, `loader.py`), `irsense wyrmsight check`; Ch 1–2 YAML with placeholders
 - [x] 2. Ledger (`ledger.py`): replay, reopen, save format, share-link encoding
 - [x] 3. IRST attribution in the engine (`irst_attribution.py`), confidence tag, layering test
 - [~] 4. Judge (`judge.py`): metrics, validity gate, stars (core done for the MVP; `crossover_hours`, economy rules pending)
+- [ ] T1. Teaching schema and content tests: story opening, `teaches`, `needs`, `support`, equations library,
+  four-tier hint ladder, `lesson` type, teach-before-test order check; Prologue and lesson data (W25, W26, W29)
+- [ ] T2. Prologue playable: engine spectrum endpoint, lesson view with explorable spectrum, steps 0.1–0.3 (W26, W27)
+- [ ] T3. Puzzle 1.1 reworked: slice table and plot in the prompt, new hint ladder, working shown on a wrong answer (W28)
 - [ ] 5. `solve` and `freeze` CLI; six puzzles and two Provings with engine-set values
 - [ ] 6. Change-request engine (`requests.py`) and the redeploy request
 - [~] 7. API router (`wyrmsight_api.py`) (campaign, puzzle, judge, lock; preview, replay, export and codex pending)
 - [~] 8. Frontend: view, reducer, panels, `Controls` `allowKeys` prop, Lens toggle (MVP view for estimate puzzles)
 - [ ] 9. Persistence: autosave, save file, replay and regrade
-- [ ] 10. End-to-end and latency tests; story text pass; three-person playtest
+- [ ] 10. End-to-end and latency tests; story text pass; three-person playtest with a fresh-reader check per chapter
 
 ### Task 1 results: data model, loader, check (2026-12-12)
 
