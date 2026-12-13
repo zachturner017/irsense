@@ -32,12 +32,20 @@ METRICS: dict[str, dict] = {
     # answer metrics (estimate and window puzzles)
     "band_emission_fraction": dict(scope="pure", pages=("irst", "imager"), unit="",
                                    args=("lambda_min_um", "lambda_max_um", "temperature_k")),
+    "peak_wavelength_um": dict(scope="pure", pages=("irst", "imager"), unit="µm", args=("temperature_k",)),
     "range_pd90_ratio": dict(scope="puzzle", pages=("irst", "imager"), unit="", args=("num", "den")),
     "crossover_hours": dict(scope="step", pages=("imager",), unit="h", args=()),
 }
 REQUIREMENT_METRICS = ("range_pd90_km", "range_pd50_km", "range_pd90_cum_km", "snr_at_km", "well_fill_max",
                        "false_alarms_per_hour", "revisit_s")
 ANSWER_KINDS = ("number", "interval")
+
+# Teaching (Zach's teaching principles, PLAN.md W25-W29).
+SUPPORT_KINDS = ("card", "derivation", "worked_example")       # how an equation a puzzle needs is given to the player
+HINT_TIERS = ("nudge", "equation", "worked_example", "first_step")   # the hint ladder, in the order it is climbed
+METHOD_KINDS = ("slice_table", "spectrum_plot", "page_plot")    # how an estimate is reached (principle 4)
+LESSON_SECTION_KINDS = ("text", "plot", "equation", "derivation")
+LESSON_PLOTS = ("spectrum",)                                    # plots a lesson can show (served by formulas.py)
 
 # Plot ids per page. Imager: the explorer's plot ids (the explain.py keys). IRST: the panels of web/src/Irst.tsx,
 # named after their components in web/src/plots/IrstPlots.tsx (tests/wyrmsight/test_content.py checks both).
@@ -163,6 +171,92 @@ class FairnessTest:
 
 
 @dataclass(frozen=True)
+class Concept:
+    id: str
+    name: str
+    text: Text
+
+
+@dataclass(frozen=True)
+class DerivationStep:
+    """One small step of a "work it through" sequence: what to do, and the one calculation it takes."""
+    text: Text
+    calc: str | None = None      # LaTeX of the step's calculation
+
+
+@dataclass(frozen=True)
+class WorkedExample:
+    """The equation used once with numbers other than the puzzle's; the result is computed by ``formula`` on display."""
+    given: dict                  # formula argument -> value
+    text: Text
+
+
+@dataclass(frozen=True)
+class Equation:
+    id: str
+    name: str
+    concept: str                 # the concept it belongs to (must be taught before a puzzle needs it)
+    formula: str                 # a formulas.FORMULAS id
+    latex: str
+    plain: str                   # the same equation in plain text (for screen readers and text-only views)
+    symbols: tuple[tuple[str, str], ...]     # (symbol, meaning)
+    card: Text | None = None
+    derivation: tuple[DerivationStep, ...] = ()
+    worked_example: WorkedExample | None = None
+
+    def supports(self) -> tuple[str, ...]:
+        """The support kinds this equation can give."""
+        return tuple(k for k, v in (("card", self.card), ("derivation", self.derivation),
+                                    ("worked_example", self.worked_example)) if v)
+
+
+@dataclass(frozen=True)
+class HintLadder:
+    """Hints in the order they are climbed: a nudge, an equation's card, a worked example with other numbers, then
+    the first step of this problem. ``equation`` and ``worked_example`` name equations the puzzle needs."""
+    nudge: Text | None = None
+    equation: str | None = None
+    worked_example: str | None = None
+    first_step: Text | None = None
+
+    def tiers(self) -> tuple[str, ...]:
+        return tuple(t for t in HINT_TIERS if getattr(self, t) is not None)
+
+    def __len__(self) -> int:
+        return len(self.tiers())
+
+
+@dataclass(frozen=True)
+class Method:
+    """What the player reasons from when estimating: a slice table, the spectrum plot, or one of the page's plots."""
+    kind: str
+    args: dict = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class LessonSection:
+    kind: str                    # LESSON_SECTION_KINDS
+    text: Text | None = None     # kind "text"
+    ref: str | None = None       # kind "plot": a LESSON_PLOTS id; "equation"/"derivation": an equation id
+    args: dict = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Lesson:
+    """A short story-led lesson that introduces a concept before the first puzzle that needs it. Not graded."""
+    id: str
+    chapter: int
+    title: str
+    mentor: str
+    story: Text
+    teaches: tuple[str, ...]
+    builds_on: tuple[str, ...]
+    sections: tuple[LessonSection, ...]
+    before: str                  # the puzzle it comes before
+    source: str
+
+
+@dataclass(frozen=True)
 class Puzzle:
     id: str
     chapter: int
@@ -183,9 +277,15 @@ class Puzzle:
     locks: tuple[str, ...]
     depends_on: tuple[str, ...]
     reopened_by: tuple[str, ...]
-    hints: tuple[Text, ...]
+    hints: HintLadder
     test: FairnessTest
     source: str                 # file:line where the puzzle is defined
+    story: Text = Text("")      # the opening: who needs the answer and why (principle 5)
+    teaches: tuple[str, ...] = ()            # concept ids this puzzle practises
+    needs: tuple[str, ...] = ()              # equation ids the player must use
+    support: dict = field(default_factory=dict)   # equation id -> tuple of SUPPORT_KINDS given
+    method: Method | None = None             # how an estimate is reached
+    graded: bool = True                      # False: a guided step (Prologue); checked, no stars, no ledger lock
 
     @property
     def is_proving(self) -> bool:
@@ -223,6 +323,9 @@ class Chapter:
     proving: str
     plots: dict                  # page -> tuple of plot ids unlocked in this chapter
     source: str
+    prologue: bool = False       # the Prologue: no Proving, nothing graded
+    lessons: tuple[str, ...] = ()
+    sequence: tuple[tuple[str, str], ...] = ()   # ("lesson" | "puzzle", id) in play order
 
 
 @dataclass(frozen=True)
@@ -292,9 +395,17 @@ class Campaign:
     regions: dict                # id -> Region
     lexicon: tuple[LexiconEntry, ...]
     content_hash: str
+    concepts: dict = field(default_factory=dict)     # id -> Concept
+    equations: dict = field(default_factory=dict)    # id -> Equation
+    lessons: dict = field(default_factory=dict)      # id -> Lesson
 
     def puzzle_order(self) -> list[str]:
-        return [pid for ch in self.chapters for pid in ch.puzzles]
+        """Graded puzzles in play order: the decisions the ledger records."""
+        return [pid for ch in self.chapters for pid in ch.puzzles if self.puzzles[pid].graded]
+
+    def sequence(self) -> list[tuple[str, str]]:
+        """Everything the player meets, in order: ("lesson" | "puzzle", id)."""
+        return [item for ch in self.chapters for item in ch.sequence]
 
     def placeholders(self) -> dict[str, list[str]]:
         return {pid: p.placeholders() for pid, p in self.puzzles.items() if p.placeholders()}

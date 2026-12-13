@@ -40,8 +40,10 @@ def puzzle_summary(p: M.Puzzle) -> dict:
                 gradeable=not [x for x in p.placeholders() if not x.startswith("test.")])
 
 
-def puzzle_public(p: M.Puzzle) -> dict:
+def puzzle_public(p: M.Puzzle, c: M.Campaign | None = None) -> dict:
     """What the player may see before judging (no misconception text, no prediction resolution, no fairness designs)."""
+    from irsense.wyrmsight import teaching as T
+    c = c or campaign()
     controls = page_controls(p.page)
     unlocked = []
     for u in p.unlocked:
@@ -55,8 +57,11 @@ def puzzle_public(p: M.Puzzle) -> dict:
                 answer=[dict(id=a.id, kind=a.kind, metric=a.metric, prompt=_text(a.prompt), unit=a.unit,
                              tolerance={k: v for k, v in (("rel", a.tolerance.rel), ("abs", a.tolerance.abs))
                                         if v is not None and not M.is_placeholder(v)}) for a in p.answer],
-                unlocked=unlocked, steps=[s.label for s in p.steps], hints=[_text(h) for h in p.hints],
-                locks=list(p.locks), placeholders=p.placeholders())
+                unlocked=unlocked, steps=[s.label for s in p.steps], locks=list(p.locks), placeholders=p.placeholders(),
+                story=_text(p.story), teaches=list(p.teaches), graded=p.graded,
+                hints=[h["text"] for h in T.hint_ladder(c, p)], hint_ladder=T.hint_ladder(c, p),
+                equations=[T.equation_card(c.equations[e]) | dict(support=list(p.support.get(e, ()))) for e in p.needs],
+                method=T.method(p.method))
 
 
 def make_router(json_body: Callable[[Request], Awaitable[dict]], compute: Callable[..., Awaitable[Any]],
@@ -92,8 +97,10 @@ def make_router(json_body: Callable[[Request], Awaitable[dict]], compute: Callab
     def get_campaign():
         c = campaign()
         return dict(id=c.id, version=c.version, title=c.title, content_hash=c.content_hash,
+                    # the Prologue is served once its view exists (task T2)
                     chapters=[dict(id=ch.id, number=ch.number, title=ch.title, beat=_text(ch.beat), proving=ch.proving,
-                                   puzzles=[puzzle_summary(c.puzzles[pid]) for pid in ch.puzzles]) for ch in c.chapters],
+                                   puzzles=[puzzle_summary(c.puzzles[pid]) for pid in ch.puzzles])
+                              for ch in c.chapters if not ch.prologue],
                     mentors={m.id: dict(name=m.name, role=m.role) for m in c.mentors.values()},
                     lexicon=[dict(term=e.term, real=e.real, key=e.key, preset=e.preset, output=e.output, page=e.page)
                              for e in c.lexicon],

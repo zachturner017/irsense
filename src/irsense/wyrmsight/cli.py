@@ -24,9 +24,11 @@ def main(argv=None) -> int:
         for i in errors + ([] if a.quiet else warnings):
             print(i, file=sys.stderr if i.level == "error" else sys.stdout)
         if campaign is not None:
-            n_p = sum(len(ch.puzzles) for ch in campaign.chapters)
+            ps = list(campaign.puzzles.values())
+            n_p = sum(p.graded for p in ps)
             print(f"{campaign.title} {campaign.version}: {len(campaign.chapters)} chapters, {n_p} puzzles "
-                  f"({sum(p.is_proving for p in campaign.puzzles.values())} Provings), {len(campaign.requests)} change requests, "
+                  f"({sum(p.is_proving for p in ps)} Provings), {len(ps) - n_p} guided steps, {len(campaign.lessons)} lessons, "
+                  f"{len(campaign.concepts)} concepts, {len(campaign.equations)} equations, {len(campaign.requests)} change requests, "
                   f"{len(campaign.lexicon)} lexicon terms; content {campaign.content_hash[:12]}")
         print(f"{len(errors)} error(s), {len(warnings)} placeholder warning(s)")
         return 1 if errors or campaign is None else 0

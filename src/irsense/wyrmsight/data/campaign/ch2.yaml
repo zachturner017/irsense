@@ -9,12 +9,66 @@ chapter:
   plots:
     irst: [budget]
 
+lessons:
+  - id: ch2-l1-thirsty-air
+    before: ch2-p1-thirsty
+    title: The Thirsty Sky
+    mentor: weather-scholar
+    story: >
+      The Weather-Scholar spreads out reports from the coast: the same instrument, the same drakes, half the reach.
+    teaches: [absorption]
+    builds_on: [spectrum, band-share]
+    sections:
+      - text: >
+          Air is not empty. Water vapour and other gases absorb heat-light at some wavelengths and let it through at
+          others. The longer and wetter the path, the more is drunk on the way.
+      - text: >
+          Warm air holds far more water vapour than cold air, so the same distance in the Steaming South costs more
+          heat-light than in the Frostmarch.
+  - id: ch2-l2-fog
+    before: ch2-p2-fog
+    title: Fog and Haze
+    mentor: weather-scholar
+    story: >
+      Dawn fog fills the valleys. The Weather-Scholar shows how fog steals light in a different way from vapour.
+    teaches: [scattering]
+    builds_on: [absorption]
+    sections:
+      - text: >
+          Fog is made of tiny droplets and haze of fine dust. They do not drink heat-light; they knock it aside, out of
+          the line of sight. Light that is knocked aside never reaches the instrument.
+      - text: >
+          Only the part of the path inside the fog is affected. A line of sight that crosses a shallow fog layer loses
+          less than one that runs along inside it.
+  - id: ch2-l3-path
+    before: ch2-p3-climb
+    title: Height and Path
+    mentor: old-rider
+    story: >
+      Old Rider Hask has flown high and low over the coast for thirty years, and has opinions.
+    teaches: [path-length]
+    builds_on: [absorption, scattering]
+    sections:
+      - text: >
+          Most of the air's water and haze sits close to the ground. Climbing puts some of it below the instrument
+          instead of between the instrument and the drake.
+      - text: >
+          But climbing also lengthens the slant path to a drake flying low. Which effect wins depends on the air and
+          the heights, so it has to be tested.
+
 puzzles:
   - id: ch2-p1-thirsty
     type: choose
     page: irst
     title: The Thirsty Sky
     mentor: weather-scholar
+    story: >
+      The riders posted to the Steaming South say the heat-glass that served them in the Frostmarch now goes blind in
+      the warm, wet coastal air. The Weather-Scholar needs a glow-colour that still meets the Marshal's reach there.
+    teaches: [absorption, band-preset]
+    hints:
+      nudge: Wet air drinks heat-light. Which glow-colour loses less of it on the way?
+      first_step: Test-fire one glow-colour in the Steaming South step and compare its reach with the Frostmarch step.
     brief: >
       The Aerie's riders fly the Steaming South. Choose the glow-colour that meets the reach in its warm, wet air.
     use: [breed:copper-drake]
@@ -40,6 +94,14 @@ puzzles:
     page: irst
     title: Valley Fog
     mentor: weather-scholar
+    story: >
+      A valley village under the morning fog asks whether the riders can still guard it at dawn. The Weather-Scholar
+      must tell them how much of the instrument's clear-air reach is left inside the fog.
+    teaches: [scattering]
+    method: {kind: page_plot, args: {plot: pd}}
+    hints:
+      nudge: Read the probability-of-detection curve for the clear step and for the fog step.
+      first_step: Find where each curve crosses 0.9 on the plot, then divide the fog reach by the clear reach.
     brief: >
       A drake hunts low in a valley under a 200 m fog layer. Estimate how much of the clear-air reach survives.
     use: [breed:copper-drake]
@@ -66,6 +128,13 @@ puzzles:
     page: irst
     title: Climb Above It
     mentor: old-rider
+    story: >
+      Old Rider Hask must choose a patrol height over the hazy coast. Higher patrols tire the mounts and the riders,
+      so he wants the lowest height at which the instrument still meets the reach.
+    teaches: [path-length]
+    hints:
+      nudge: Climbing changes how much wet air lies between the instrument and the drake.
+      first_step: Test-fire at the lowest and the highest allowed altitude to see which way the reach moves.
     brief: >
       Over the Steaming South the air is humid and hazy. Find the lowest patrol altitude that still meets the reach.
     use: [breed:copper-drake, region:steaming-south]
@@ -92,6 +161,10 @@ puzzles:
     page: irst
     title: "The Second Proving: Both Skies"
     mentor: wing-marshal
+    story: >
+      The Marshal will fly the instrument in both the Frostmarch and the Steaming South before she signs for it. Every
+      choice you have locked goes up with her.
+    teaches: [absorption, path-length]
     brief: >
       The Marshal flies the instrument in both the Frostmarch and the Steaming South, at your locked glow-colour and
       patrol altitude.

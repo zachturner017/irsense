@@ -31,15 +31,18 @@ def test_shipped_content_has_no_errors():
 
 
 def test_slice_one_shape(campaign):
-    """Chapters 1-2: six puzzles, two Provings, one change request (game design doc, "Slice one")."""
-    assert [ch.number for ch in campaign.chapters] == [1, 2]
-    ps = list(campaign.puzzles.values())
+    """Prologue plus Chapters 1-2: six puzzles, two Provings, one change request (game design doc, "Slice one"); the
+    Prologue's two guided steps are ungraded (PLAN.md W26)."""
+    assert [ch.number for ch in campaign.chapters] == [0, 1, 2]
+    assert campaign.chapters[0].prologue and not campaign.chapters[0].proving
+    ps = [p for p in campaign.puzzles.values() if p.graded]
+    assert [p.id for p in campaign.puzzles.values() if not p.graded] == ["ch0-p2-peak", "ch0-p3-slices"]
     assert sum(not p.is_proving for p in ps) == 6
     assert [p.id for p in ps if p.is_proving] == ["ch1-proving", "ch2-proving"]
     assert list(campaign.requests) == ["cr-steaming-south"]
-    for ch in campaign.chapters:
+    for ch in campaign.chapters[1:]:
         assert ch.puzzles[-1] == ch.proving
-    assert campaign.puzzle_order() == list(campaign.puzzles)
+    assert campaign.puzzle_order() == [p.id for p in ps]
 
 
 def test_unlocked_keys_and_presets_exist(campaign):
@@ -245,7 +248,7 @@ def test_missing_file(tmp_path):
 def test_cli_check_ok(capsys):
     assert wyrmsight_main(["check", "-q"]) == 0
     out = capsys.readouterr().out
-    assert "0 error(s)" in out and "8 puzzles (2 Provings)" in out
+    assert "0 error(s)" in out and "8 puzzles (2 Provings), 2 guided steps, 6 lessons" in out
 
 
 def test_cli_check_reports_errors(tmp_path, capsys):

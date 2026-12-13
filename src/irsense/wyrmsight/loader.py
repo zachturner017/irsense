@@ -8,6 +8,12 @@ change requests, mentors, breeds and regions; every unlocked key against the pag
 choice against ``bands.BAND_PRESETS``; every override block (base, steps, breeds, regions) by building the page
 config with it, so a value the explorer would refuse is refused here; puzzle limits inside the schema's hard limits;
 reference and must-fail designs as legal moves; plot ids, explainer keys and lexicon keys.
+
+Teaching rules (Zach's teaching principles, PLAN.md W25-W30): every puzzle and lesson has a story opening; every
+puzzle names the concepts it ``teaches`` and the equations it ``needs``, with a ``support`` entry the equation can give
+for each; hints form a ladder (nudge, equation, worked example, first step); an estimate names its method; in play
+order, a concept must be introduced by a lesson before any puzzle practises it. The Prologue (chapter 0) has no Proving
+and only ungraded steps.
 """
 from __future__ import annotations
 
@@ -320,10 +326,92 @@ def _read_lexicon(ctx: _Ctx, rel: str) -> tuple[M.LexiconEntry, ...]:
     return tuple(out)
 
 
+def _read_concepts(ctx: _Ctx, rel: str) -> dict:
+    data = ctx.read(rel)
+    out: dict = {}
+    if data is None:
+        return out
+    if not isinstance(data, dict) or set(data) != {"concepts"}:
+        ctx.error((), "expected a single top-level key 'concepts'")
+        return out
+    for i, c in enumerate(data["concepts"] or []):
+        path = ("concepts", i)
+        if _mapping(ctx, c, path, {"id", "name", "text"}, set()) is None:
+            continue
+        cid = _str(ctx, c, "id", path)
+        if cid in out:
+            ctx.error(path + ("id",), f"duplicate concept '{cid}'")
+        out[cid] = M.Concept(id=cid, name=_str(ctx, c, "name", path), text=_text(ctx, c.get("text"), path + ("text",)))
+    return out
+
+
+def _read_equations(ctx: _Ctx, rel: str, concepts: dict) -> dict:
+    from .formulas import FORMULAS
+    data = ctx.read(rel)
+    out: dict = {}
+    if data is None:
+        return out
+    if not isinstance(data, dict) or set(data) != {"equations"}:
+        ctx.error((), "expected a single top-level key 'equations'")
+        return out
+    for i, e in enumerate(data["equations"] or []):
+        path = ("equations", i)
+        if _mapping(ctx, e, path, {"id", "name", "concept", "formula", "latex", "plain", "symbols"},
+                    {"card", "derivation", "worked_example"}) is None:
+            continue
+        eid = _str(ctx, e, "id", path)
+        if eid in out:
+            ctx.error(path + ("id",), f"duplicate equation '{eid}'")
+        if e.get("concept") not in concepts:
+            ctx.error(path + ("concept",), f"unknown concept '{e.get('concept')}'")
+        formula = e.get("formula")
+        if formula not in FORMULAS:
+            ctx.error(path + ("formula",), f"'{formula}' is not a formula in formulas.py ({sorted(FORMULAS)})")
+        sy = e.get("symbols")
+        if not isinstance(sy, dict) or not sy or not all(isinstance(k, str) and isinstance(v, str) for k, v in sy.items()):
+            ctx.error(path + ("symbols",), "expected a mapping of symbol to its meaning")
+            sy = {}
+        card = _text(ctx, e["card"], path + ("card",)) if "card" in e else None
+        steps = []
+        der = e.get("derivation") or []
+        if not isinstance(der, list):
+            ctx.error(path + ("derivation",), "expected a list of steps")
+            der = []
+        for j, st in enumerate(der):
+            sp = path + ("derivation", j)
+            if _mapping(ctx, st, sp, {"text"}, {"calc"}) is not None:
+                steps.append(M.DerivationStep(text=_text(ctx, st.get("text"), sp + ("text",)), calc=st.get("calc")))
+        we = None
+        if "worked_example" in e:
+            wp = path + ("worked_example",)
+            w = e["worked_example"]
+            if _mapping(ctx, w, wp, {"given", "text"}, set()) is not None:
+                given = w.get("given")
+                names = set(FORMULAS[formula][1]) if formula in FORMULAS else set()
+                if not isinstance(given, dict) or set(given) != names or not all(
+                        isinstance(v, (int, float)) and not isinstance(v, bool) for v in given.values()):
+                    ctx.error(wp + ("given",), f"give a number for each argument of {formula}: {sorted(names)}")
+                    given = {}
+                else:
+                    from .formulas import evaluate
+                    try:
+                        evaluate(formula, given)
+                    except (ValueError, ZeroDivisionError) as err:
+                        ctx.error(wp + ("given",), f"the worked example cannot be evaluated: {err}")
+                we = M.WorkedExample(given=dict(given), text=_text(ctx, w.get("text"), wp + ("text",)))
+        out[eid] = M.Equation(id=eid, name=_str(ctx, e, "name", path), concept=e.get("concept"), formula=formula,
+                              latex=_str(ctx, e, "latex", path), plain=_str(ctx, e, "plain", path),
+                              symbols=tuple(sy.items()), card=card,
+                              derivation=tuple(steps), worked_example=we)
+        if not out[eid].supports():
+            ctx.error(path, "an equation needs at least one of card, derivation or worked_example")
+    return out
+
+
 # ----------------------------------------------------------------------------- puzzles
-_PUZZLE_REQUIRED = {"id", "type", "page", "title", "mentor", "brief", "predict"}
+_PUZZLE_REQUIRED = {"id", "type", "page", "title", "mentor", "story", "brief", "teaches"}
 _PUZZLE_OPTIONAL = {"use", "base", "unlocked", "steps", "answer", "requirement", "stars", "debrief", "locks",
-                    "depends_on", "reopened_by", "hints", "test"}
+                    "depends_on", "reopened_by", "hints", "test", "predict", "needs", "support", "method", "graded"}
 
 
 def _resolve_uses(ctx, lib, page, uses, path) -> dict:
@@ -480,6 +568,123 @@ def _read_prediction(ctx, raw, path, answer_ids=()) -> M.Prediction:
                         choices=tuple(choices) if choices else None, unit=raw.get("unit"), resolve=resolve)
 
 
+def _read_support(ctx, raw, path, needs) -> dict:
+    """``support: {equation id: [card | derivation | worked_example, ...]}``; availability is checked in :func:`check`."""
+    if raw is None:
+        raw = {}
+    if not isinstance(raw, dict):
+        ctx.error(path, "expected a mapping of equation id to support kinds")
+        return {}
+    out = {}
+    for eq, kinds in raw.items():
+        if eq not in needs:
+            ctx.error(path + (eq,), f"'{eq}' is supported but not in needs")
+        if isinstance(kinds, str):
+            kinds = [kinds]
+        if not isinstance(kinds, list) or not kinds or not all(k in M.SUPPORT_KINDS for k in kinds):
+            ctx.error(path + (eq,), f"expected one or more of {M.SUPPORT_KINDS}")
+            continue
+        out[eq] = tuple(kinds)
+    for eq in needs:
+        if eq not in out:
+            ctx.error(path, f"the puzzle needs '{eq}' but gives no support for it (a card, derivation or worked example), principle 2")
+    return out
+
+
+def _read_hints(ctx, raw, path, needs, ptype) -> M.HintLadder:
+    """The hint ladder (principle 3): nudge, equation, worked example, first step."""
+    if raw is None:
+        if ptype != "proving":
+            ctx.error(path, "a puzzle needs a hint ladder (at least a nudge and a first step)")
+        return M.HintLadder()
+    if _mapping(ctx, raw, path, set(), set(M.HINT_TIERS)) is None:
+        return M.HintLadder()
+    nudge = _text(ctx, raw["nudge"], path + ("nudge",)) if "nudge" in raw else None
+    first = _text(ctx, raw["first_step"], path + ("first_step",)) if "first_step" in raw else None
+    eq, we = raw.get("equation"), raw.get("worked_example")
+    if nudge is None or first is None:
+        ctx.error(path, "the ladder starts with a nudge and ends with the first step of this problem")
+    if needs:
+        if eq is None or we is None:
+            ctx.error(path, "a puzzle that needs an equation climbs all four tiers: nudge, equation, worked_example, first_step")
+    for tier, v in (("equation", eq), ("worked_example", we)):
+        if v is not None and v not in needs:
+            ctx.error(path + (tier,), f"'{v}' must be an equation this puzzle needs ({list(needs)})")
+    return M.HintLadder(nudge=nudge, equation=eq, worked_example=we, first_step=first)
+
+
+def _num(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _read_method(ctx, raw, path, page) -> M.Method | None:
+    if raw is None:
+        return None
+    if _mapping(ctx, raw, path, {"kind"}, {"args"}) is None:
+        return None
+    kind, args = raw.get("kind"), raw.get("args") or {}
+    if kind not in M.METHOD_KINDS:
+        ctx.error(path + ("kind",), f"kind must be one of {M.METHOD_KINDS}")
+        return None
+    ap = path + ("args",)
+    if kind == "slice_table":
+        need = {"temperature_k", "from_um", "to_um", "step_um"}
+        if not isinstance(args, dict) or set(args) != need or not all(_num(v) for v in args.values()):
+            ctx.error(ap, f"a slice table takes numbers {sorted(need)}")
+        else:
+            from .formulas import emission_slices
+            try:
+                emission_slices(**{k: float(v) for k, v in args.items()})
+            except ValueError as e:
+                ctx.error(ap, str(e))
+    elif kind == "spectrum_plot":
+        t = args.get("temperatures_k") if isinstance(args, dict) else None
+        if set(args) != {"temperatures_k"} or not isinstance(t, list) or not t or not all(_num(x) and x > 0 for x in t):
+            ctx.error(ap, "a spectrum plot takes temperatures_k: a list of positive temperatures")
+    elif kind == "page_plot":
+        if not isinstance(args, dict) or set(args) != {"plot"} or args.get("plot") not in M.PLOT_IDS[page]:
+            ctx.error(ap, f"a page plot takes plot: one of {list(M.PLOT_IDS[page])}")
+    return M.Method(kind=kind, args=dict(args) if isinstance(args, dict) else {})
+
+
+def _read_lesson(ctx, raw, path, chapter_no, mentors) -> M.Lesson | None:
+    if _mapping(ctx, raw, path, {"id", "title", "mentor", "story", "teaches", "before", "sections"}, {"builds_on"}) is None:
+        return None
+    mentor = raw.get("mentor")
+    if mentor not in mentors:
+        ctx.error(path + ("mentor",), f"unknown mentor '{mentor}'")
+    teaches = _str_list(ctx, raw, "teaches", path)
+    if not teaches:
+        ctx.error(path + ("teaches",), "a lesson introduces at least one concept")
+    sections = []
+    if not isinstance(raw.get("sections"), list) or not raw["sections"]:
+        ctx.error(path + ("sections",), "expected a non-empty list of sections")
+    for j, sec in enumerate(raw.get("sections") or []):
+        sp = path + ("sections", j)
+        if not isinstance(sec, dict) or len(set(sec) & set(M.LESSON_SECTION_KINDS)) != 1:
+            ctx.error(sp, f"a section is one of {M.LESSON_SECTION_KINDS}")
+            continue
+        kind = next(k for k in M.LESSON_SECTION_KINDS if k in sec)
+        extra = set(sec) - {kind, "args"}
+        if extra:
+            ctx.error(sp, f"unknown keys {sorted(extra)}")
+        if kind == "text":
+            sections.append(M.LessonSection(kind="text", text=_text(ctx, sec["text"], sp + ("text",))))
+            continue
+        ref, args = sec[kind], sec.get("args") or {}
+        if kind == "plot":
+            if ref not in M.LESSON_PLOTS:
+                ctx.error(sp + ("plot",), f"'{ref}' is not a lesson plot ({list(M.LESSON_PLOTS)})")
+            t = args.get("temperatures_k") if isinstance(args, dict) else None
+            if not isinstance(t, list) or not t or not all(_num(x) and x > 0 for x in t):
+                ctx.error(sp + ("args",), "a spectrum plot takes temperatures_k: a list of positive temperatures")
+        sections.append(M.LessonSection(kind=kind, ref=ref, args=dict(args) if isinstance(args, dict) else {}))
+    return M.Lesson(id=_str(ctx, raw, "id", path), chapter=chapter_no, title=_str(ctx, raw, "title", path), mentor=mentor,
+                    story=_text(ctx, raw.get("story"), path + ("story",)), teaches=teaches,
+                    builds_on=_str_list(ctx, raw, "builds_on", path), sections=tuple(sections),
+                    before=raw.get("before"), source=ctx.where(path))
+
+
 def _read_puzzle(ctx, lib, raw, path, chapter_no, mentors) -> M.Puzzle | None:
     if _mapping(ctx, raw, path, _PUZZLE_REQUIRED, _PUZZLE_OPTIONAL) is None:
         return None
@@ -590,7 +795,16 @@ def _read_puzzle(ctx, lib, raw, path, chapter_no, mentors) -> M.Puzzle | None:
 
     db = raw.get("debrief") or {}
     dp = path + ("debrief",)
-    predict = _read_prediction(ctx, raw.get("predict"), path + ("predict",), answer_ids=aids)
+    graded = raw.get("graded", True)
+    if not isinstance(graded, bool):
+        ctx.error(path + ("graded",), "expected true or false")
+        graded = True
+    if "predict" in raw:
+        predict = _read_prediction(ctx, raw.get("predict"), path + ("predict",), answer_ids=aids)
+    else:
+        if graded:
+            ctx.error(path, "missing key 'predict' (a graded puzzle asks for a prediction first)")
+        predict = M.Prediction("choice", M.Text(""))
     debrief = M.Debrief()
     if _mapping(ctx, db, dp, set(), {"explain", "misconceptions"}) is not None:
         explain = _str_list(ctx, db, "explain", dp)
@@ -612,9 +826,13 @@ def _read_puzzle(ctx, lib, raw, path, chapter_no, mentors) -> M.Puzzle | None:
             mis.append(M.Misconception(id=_str(ctx, m, "id", mp), text=_text(ctx, m.get("text"), mp + ("text",)), when=when))
         debrief = M.Debrief(explain=explain, misconceptions=tuple(mis))
 
-    hints = tuple(_text(ctx, h, path + ("hints", i)) for i, h in enumerate(raw.get("hints") or []))
-    if len(hints) > 3:
-        ctx.error(path + ("hints",), "at most three hint tiers")
+    teaches = _str_list(ctx, raw, "teaches", path)
+    if not teaches:
+        ctx.error(path + ("teaches",), "a puzzle names at least one concept it teaches")
+    needs = _str_list(ctx, raw, "needs", path)
+    support = _read_support(ctx, raw.get("support"), path + ("support",), needs)
+    hints = _read_hints(ctx, raw.get("hints"), path + ("hints",), needs, ptype)
+    method = _read_method(ctx, raw.get("method"), path + ("method",), page)
 
     locks = _str_list(ctx, raw, "locks", path)
     uids = {u.id for u in unlocked}
@@ -645,14 +863,22 @@ def _read_puzzle(ctx, lib, raw, path, chapter_no, mentors) -> M.Puzzle | None:
                  brief=_text(ctx, raw.get("brief"), path + ("brief",)), uses=uses, base=base, unlocked=unlocked, steps=steps,
                  predict=predict, answer=tuple(answers), requirement=tuple(reqs), stars=stars, debrief=debrief, locks=locks,
                  depends_on=_str_list(ctx, raw, "depends_on", path), reopened_by=_str_list(ctx, raw, "reopened_by", path),
-                 hints=hints, test=test, source=ctx.where(path))
+                 hints=hints, test=test, source=ctx.where(path), story=_text(ctx, raw.get("story"), path + ("story",)),
+                 teaches=teaches, needs=needs, support=support, method=method, graded=graded)
 
     # rules by type
+    if not graded:
+        if ptype != "estimate":
+            ctx.error(path + ("graded",), "only an estimate can be an ungraded guided step")
+        if reqs or locks or raw.get("stars"):
+            ctx.error(path + ("graded",), "an ungraded step has no requirement, locks or stars")
     if ptype == "estimate":
         if unlocked:
             ctx.error(path + ("unlocked",), "an estimate puzzle unlocks no controls (the slate only)")
         if not answers:
             ctx.error(path, "an estimate puzzle needs an answer block")
+        if method is None:
+            ctx.error(path + ("method",), "an estimate gives the player a method (a slice table or a plot to read), principle 4")
     elif ptype in ("choose", "optimize", "trade", "proving") and not reqs:
         ctx.error(path, f"a {ptype} puzzle needs a requirement")
     elif ptype == "window" and not (reqs or answers):
@@ -683,17 +909,21 @@ def _read_puzzle(ctx, lib, raw, path, chapter_no, mentors) -> M.Puzzle | None:
 
 
 # ----------------------------------------------------------------------------- chapters and requests
-def _read_chapter(ctx, lib, rel, mentors) -> tuple[M.Chapter | None, list[M.Puzzle]]:
+def _read_chapter(ctx, lib, rel, mentors) -> tuple[M.Chapter | None, list[M.Puzzle], list[M.Lesson]]:
     data = ctx.read(rel)
-    if data is None or _mapping(ctx, data, (), {"chapter", "puzzles"}, set()) is None:
-        return None, []
+    if data is None or _mapping(ctx, data, (), {"chapter", "puzzles"}, {"lessons"}) is None:
+        return None, [], []
     ch = data["chapter"]
-    if _mapping(ctx, ch, ("chapter",), {"id", "number", "title", "beat"}, {"plots"}) is None:
-        return None, []
+    if _mapping(ctx, ch, ("chapter",), {"id", "number", "title", "beat"}, {"plots", "prologue"}) is None:
+        return None, [], []
+    prologue = ch.get("prologue", False)
+    if not isinstance(prologue, bool):
+        ctx.error(("chapter", "prologue"), "expected true or false")
+        prologue = False
     number = ch.get("number")
-    if not isinstance(number, int) or isinstance(number, bool) or number < 1:
-        ctx.error(("chapter", "number"), "expected a positive integer")
-        number = 0
+    if not isinstance(number, int) or isinstance(number, bool) or number < 0 or (number == 0) != prologue:
+        ctx.error(("chapter", "number"), "expected a positive integer (0 for the Prologue, and only for it)")
+        number = -1
     plots = ch.get("plots") or {}
     if not isinstance(plots, dict) or not set(plots) <= set(M.PAGES):
         ctx.error(("chapter", "plots"), f"expected plot ids per page ({', '.join(M.PAGES)})")
@@ -711,13 +941,90 @@ def _read_chapter(ctx, lib, rel, mentors) -> tuple[M.Chapter | None, list[M.Puzz
             if p is not None:
                 puzzles.append(p)
     provings = [p for p in puzzles if p.type == "proving"]
-    if len(provings) != 1 or (puzzles and puzzles[-1].type != "proving"):
-        ctx.error(("puzzles",), "a chapter has exactly one Proving, and it comes last")
+    if prologue:
+        if provings:
+            ctx.error(("puzzles",), "the Prologue has no Proving (PLAN.md W26)")
+        for i, p in enumerate(puzzles):
+            if p.graded:
+                ctx.error(("puzzles", i, "graded"), "every Prologue step is ungraded (graded: false)")
+    else:
+        if len(provings) != 1 or (puzzles and puzzles[-1].type != "proving"):
+            ctx.error(("puzzles",), "a chapter has exactly one Proving, and it comes last")
+        for i, p in enumerate(puzzles):
+            if not p.graded:
+                ctx.error(("puzzles", i, "graded"), "only Prologue steps are ungraded")
+    lessons = []
+    if data.get("lessons") is not None and not isinstance(data["lessons"], list):
+        ctx.error(("lessons",), "expected a list of lessons")
+    for i, raw in enumerate(data.get("lessons") or []):
+        ls = _read_lesson(ctx, raw, ("lessons", i), number, mentors)
+        if ls is None:
+            continue
+        if ls.before not in {p.id for p in puzzles}:
+            ctx.error(("lessons", i, "before"), f"'{ls.before}' is not a puzzle of this chapter")
+        lessons.append(ls)
+    sequence = []
+    for p in puzzles:
+        sequence += [("lesson", ls.id) for ls in lessons if ls.before == p.id]
+        sequence.append(("puzzle", p.id))
     chapter = M.Chapter(id=_str(ctx, ch, "id", ("chapter",)), number=number, title=_str(ctx, ch, "title", ("chapter",)),
                         beat=_text(ctx, ch.get("beat"), ("chapter", "beat")), puzzles=tuple(p.id for p in puzzles),
                         proving=provings[0].id if provings else "", plots={k: tuple(v or ()) for k, v in plots.items()},
-                        source=rel)
-    return chapter, puzzles
+                        source=rel, prologue=prologue, lessons=tuple(ls.id for ls in lessons), sequence=tuple(sequence))
+    return chapter, puzzles, lessons
+
+
+def _check_teaching(ctx_issues: list, campaign_parts: dict) -> None:
+    """Teach before testing (principles 1, 2, 6): walk everything in play order; a concept must be introduced by a
+    lesson before a puzzle practises it, and an equation's concept before a puzzle needs it; every support kind a
+    puzzle claims must exist on the equation; a hint's worked example must exist."""
+    concepts, equations = campaign_parts["concepts"], campaign_parts["equations"]
+    lessons, puzzles, sequence = campaign_parts["lessons"], campaign_parts["puzzles"], campaign_parts["sequence"]
+
+    def err(src, path, msg):
+        file, line = (src.rsplit(":", 1) + [None])[:2]
+        ctx_issues.append(Issue("error", file, int(line) if line and line.isdigit() else None, path, msg))
+
+    introduced: set[str] = set()
+    for kind, xid in sequence:
+        if kind == "lesson":
+            ls = lessons[xid]
+            for c in ls.teaches + ls.builds_on:
+                if c not in concepts:
+                    err(ls.source, f"{xid}.teaches", f"unknown concept '{c}'")
+            for c in ls.builds_on:
+                if c in concepts and c not in introduced:
+                    err(ls.source, f"{xid}.builds_on", f"'{c}' is not introduced before this lesson")
+            for sec in ls.sections:
+                if sec.kind in ("equation", "derivation"):
+                    eq = equations.get(sec.ref)
+                    if eq is None:
+                        err(ls.source, f"{xid}.sections", f"unknown equation '{sec.ref}'")
+                    elif sec.kind == "derivation" and not eq.derivation:
+                        err(ls.source, f"{xid}.sections", f"equation '{sec.ref}' has no derivation")
+                    elif eq.concept not in introduced | set(ls.teaches):
+                        err(ls.source, f"{xid}.sections", f"equation '{sec.ref}' belongs to '{eq.concept}', not introduced yet")
+            introduced |= set(ls.teaches)
+            continue
+        p = puzzles[xid]
+        for c in p.teaches:
+            if c not in concepts:
+                err(p.source, f"{xid}.teaches", f"unknown concept '{c}'")
+            elif c not in introduced:
+                err(p.source, f"{xid}.teaches", f"'{c}' is tested before any lesson introduces it (principles 1 and 6)")
+        for e in p.needs:
+            eq = equations.get(e)
+            if eq is None:
+                err(p.source, f"{xid}.needs", f"unknown equation '{e}'")
+                continue
+            if eq.concept not in introduced:
+                err(p.source, f"{xid}.needs", f"'{e}' belongs to '{eq.concept}', which no earlier lesson introduces")
+            for k in p.support.get(e, ()):
+                if k not in eq.supports():
+                    err(p.source, f"{xid}.support.{e}", f"equation '{e}' has no {k}")
+        we = p.hints.worked_example
+        if we in equations and equations[we].worked_example is None:
+            err(p.source, f"{xid}.hints.worked_example", f"equation '{we}' has no worked example")
 
 
 def _read_requests(ctx, lib, rel, puzzles: dict, mentors) -> dict:
@@ -792,7 +1099,7 @@ def check(data_dir: str | Path | None = None) -> tuple[M.Campaign | None, list[I
     ctx = _Ctx(data_dir)
     top = ctx.read(CAMPAIGN_FILE)
     if top is None or _mapping(ctx, top, (), {"id", "version", "title", "chapters", "requests", "lexicon", "breeds",
-                                               "regions", "mentors"}, set()) is None:
+                                               "regions", "mentors", "concepts", "equations"}, set()) is None:
         return None, ctx.issues
     mentors = {}
     for i, m in enumerate(top.get("mentors") or []):
@@ -802,24 +1109,34 @@ def check(data_dir: str | Path | None = None) -> tuple[M.Campaign | None, list[I
             mentors[m["id"]] = M.Mentor(id=m["id"], name=m["name"], role=m["role"])
     chapter_files = top.get("chapters") or []
     ident = dict(id=_str(ctx, top, "id", ()), version=str(top.get("version")), title=_str(ctx, top, "title", ()))
-    libs = {k: top.get(k) for k in ("requests", "lexicon", "breeds", "regions")}
+    libs = {k: top.get(k) for k in ("requests", "lexicon", "breeds", "regions", "concepts", "equations")}
 
     lib = dict(breed=_read_library(ctx, libs["breeds"], "breeds", M.Breed),
                region=_read_library(ctx, libs["regions"], "regions", M.Region))
     lexicon = _read_lexicon(ctx, libs["lexicon"])
-    chapters, puzzles = [], {}
+    concepts = _read_concepts(ctx, libs["concepts"])
+    equations = _read_equations(ctx, libs["equations"], concepts)
+    chapters, puzzles, lessons = [], {}, {}
     for rel in chapter_files:
-        ch, ps = _read_chapter(ctx, lib, rel, mentors)
+        ch, ps, ls = _read_chapter(ctx, lib, rel, mentors)
         if ch is None:
             continue
         chapters.append(ch)
         for p in ps:
-            if p.id in puzzles:
-                ctx.issues.append(Issue("error", rel, None, p.id, f"duplicate puzzle id (also at {puzzles[p.id].source})"))
+            if p.id in puzzles or p.id in lessons:
+                ctx.issues.append(Issue("error", rel, None, p.id, "duplicate puzzle id (ids are shared with lessons)"))
             puzzles[p.id] = p
+        for x in ls:
+            if x.id in puzzles or x.id in lessons:
+                ctx.issues.append(Issue("error", rel, None, x.id, "duplicate lesson id (ids are shared with puzzles)"))
+            lessons[x.id] = x
     nums = [c.number for c in chapters]
-    if nums != list(range(1, len(nums) + 1)):
-        ctx.issues.append(Issue("error", CAMPAIGN_FILE, None, "chapters", f"chapters must be numbered 1, 2, ... in order (got {nums})"))
+    first = 0 if chapters and chapters[0].prologue else 1
+    if nums != list(range(first, first + len(nums))):
+        ctx.issues.append(Issue("error", CAMPAIGN_FILE, None, "chapters",
+                                f"chapters must be numbered 1, 2, ... in order, after an optional Prologue 0 (got {nums})"))
+    _check_teaching(ctx.issues, dict(concepts=concepts, equations=equations, lessons=lessons, puzzles=puzzles,
+                                     sequence=[it for ch in chapters for it in ch.sequence]))
     requests = _read_requests(ctx, lib, libs["requests"], puzzles, mentors)
 
     # cross references that need every puzzle
@@ -838,7 +1155,8 @@ def check(data_dir: str | Path | None = None) -> tuple[M.Campaign | None, list[I
                 ctx.issues.append(Issue("error", file, int(line) if line else None, f"{p.id}.reopened_by", f"'{r}' does not reopen '{p.id}'"))
 
     campaign = M.Campaign(**ident, chapters=tuple(chapters), puzzles=puzzles, requests=requests, mentors=mentors,
-                          breeds=lib["breed"], regions=lib["region"], lexicon=lexicon, content_hash=content_hash(data_dir))
+                          breeds=lib["breed"], regions=lib["region"], lexicon=lexicon, content_hash=content_hash(data_dir),
+                          concepts=concepts, equations=equations, lessons=lessons)
     return campaign, ctx.issues
 
 

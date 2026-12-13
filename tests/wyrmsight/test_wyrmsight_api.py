@@ -39,7 +39,9 @@ def test_puzzle_hides_the_answers(client):
     p = client.get("/api/wyrmsight/puzzle/ch1-p1-heat-seen").json()
     assert p["predict"]["choices"] == [MW, LW] and "resolve" not in p["predict"]
     assert [a["id"] for a in p["answer"]] == ["mwir-share", "lwir-share"]
-    assert p["answer"][0]["tolerance"] == {"rel": 0.25} and len(p["hints"]) == 3
+    assert p["answer"][0]["tolerance"] == {"rel": 0.25} and len(p["hints"]) == 4
+    assert [h["tier"] for h in p["hint_ladder"]] == ["nudge", "equation", "worked_example", "first_step"]
+    assert p["story"] and p["method"]["kind"] == "slice_table" and len(p["method"]["slices"]) == 19
     text = str(p)
     assert "misconception" not in text and "hot-means-short" not in text and "reference_solution" not in text
     assert client.get("/api/wyrmsight/puzzle/nope").status_code == 404

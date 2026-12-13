@@ -1,0 +1,36 @@
+# Concepts the game teaches (Zach's teaching principles, PLAN.md W25). A puzzle may only practise a concept that a
+# lesson has introduced earlier in play order; `irsense wyrmsight check` enforces this.
+concepts:
+  - id: emission
+    name: Everything warm glows
+    text: Every object warmer than absolute zero gives off heat-light. A dragon, a forge and a cold stone all glow.
+  - id: spectrum
+    name: The spectrum of the glow
+    text: The glow is spread over many wavelengths. A spectrum plots how much glow there is at each wavelength.
+  - id: peak-wavelength
+    name: Where the glow peaks
+    text: Each temperature's spectrum has a peak. The hotter the body, the shorter the wavelength of the peak.
+  - id: band-share
+    name: How much glow falls in a band
+    text: A heat-glass sees only a band of wavelengths. The share of the glow it can see is the area of the spectrum inside that band.
+  - id: detection-range
+    name: Reach
+    text: The reach of an instrument is the distance at which it sees a target nine times in ten.
+  - id: band-preset
+    name: A glow-colour is a whole crystal
+    text: Choosing a glow-colour changes the filter and the crystal that turns heat-light into a signal, together.
+  - id: thermal-contrast
+    name: Contrast against the background
+    text: A target is seen by how much its glow differs from the glow behind it, not by how bright it is.
+  - id: crossover
+    name: Crossover
+    text: When the sun warms rock and the rock cools at dusk, there are hours when rock and drake glow alike and the contrast nearly vanishes.
+  - id: absorption
+    name: The thirsty sky
+    text: Water vapour and other gases drink some of the heat-light on its way to the instrument, and more on a longer or wetter path.
+  - id: scattering
+    name: Fog and haze
+    text: Droplets and dust scatter heat-light out of the line of sight, so less of it reaches the instrument.
+  - id: path-length
+    name: The length and height of the path
+    text: Flying higher changes how much air, and how much wet air, lies between the instrument and the target.

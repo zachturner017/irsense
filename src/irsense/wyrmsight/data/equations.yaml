@@ -1,0 +1,46 @@
+# Equations a puzzle may need (principle 2). Every number shown with them comes from irsense.wyrmsight.formulas,
+# which uses the engine's Planck function; "{result}" and "{b}" in text are filled in by the game on display.
+equations:
+  - id: wien-peak
+    name: Where the glow peaks
+    concept: peak-wavelength
+    formula: peak_wavelength_um
+    latex: '\lambda_{peak} = \frac{b}{T}'
+    plain: "λ_peak = b / T"
+    symbols:
+      "λ_peak": wavelength where the glow is strongest, in µm
+      T: temperature of the body, in kelvin
+      b: "a constant, {b} µm·K"
+    card: >
+      Divide the constant b by the temperature in kelvin to get the wavelength where the glow peaks. Hotter bodies peak
+      at shorter wavelengths.
+    derivation:
+      - text: On the spectrum plot, read the peak wavelength of the 305 K curve.
+        calc: '\lambda_{305}'
+      - text: Multiply it by 305. Write the product down.
+        calc: '\lambda_{305} \times 305'
+      - text: Do the same for the 1500 K curve.
+        calc: '\lambda_{1500} \times 1500'
+      - text: The two products are the same number. Call it b. So the peak is b divided by the temperature.
+        calc: '\lambda_{peak} \, T = b \;\Rightarrow\; \lambda_{peak} = b / T'
+    worked_example:
+      given: {temperature_k: 1000.0}
+      text: A kiln at 1000 K peaks at {b} µm·K ÷ 1000 K = {result} µm.
+
+  - id: band-share-sum
+    name: Adding up the slices
+    concept: band-share
+    formula: band_emission_fraction
+    latex: 'f_{band} = \sum_{\text{slices in band}} f_{slice}'
+    plain: "f_band = sum of f_slice over the slices in the band"
+    symbols:
+      "f_band": share of all the glow that falls in the band
+      "f_slice": share of all the glow in one slice of the table
+    card: >
+      The table splits the glow into slices one micron wide, each with its share of the total. The share in a band is
+      the sum of the slices inside it.
+    worked_example:
+      given: {lambda_min_um: 3.0, lambda_max_um: 5.0, temperature_k: 1500.0}
+      text: >
+        For a 1500 K forge, the 3–4 µm and 4–5 µm slices together hold {result} of its glow, so a 3–5 µm heat-glass sees
+        that share.

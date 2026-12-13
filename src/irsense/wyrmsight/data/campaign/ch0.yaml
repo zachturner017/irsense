@@ -1,0 +1,105 @@
+# Prologue: The Aerie Calls (Zach's brief, 2026-12-13). A story and a short guided lesson, about 15 minutes. Nothing
+# here is graded: steps 0.2 and 0.3 are checked by the engine and show their working, but give no stars and are not
+# recorded in the ledger (PLAN.md W26). Answer tolerances here are game rules, not engine numbers (PLAN.md W30).
+chapter:
+  id: ch0
+  number: 0
+  prologue: true
+  title: The Aerie Calls
+  beat: Riders lose a wild wyrm in the haze, and the guild is asked to build a better heat-glass.
+
+lessons:
+  - id: ch0-l1-everything-glows
+    before: ch0-p2-peak
+    title: "0.1 Everything Glows"
+    mentor: artificer
+    story: {story: prologue-aerie-calls}
+    teaches: [emission, spectrum, peak-wavelength, band-share]
+    sections:
+      - text: >
+          Everything warmer than the coldest cold gives off heat-light. Our eyes see a narrow band of light, from violet
+          to red. Heat-light lies beyond the red, at longer wavelengths, measured in microns (µm), millionths of a metre.
+      - text: >
+          The plot below is a spectrum: how much glow a body gives off at each wavelength. Move the temperature and
+          watch. A hotter body glows more at every wavelength, and its peak moves to shorter wavelengths.
+      - plot: spectrum
+        args: {temperatures_k: [305.0, 1500.0, 250.0]}
+      - text: >
+          The three curves are a copper drake at 305 K, a forge at 1500 K and a cold stone at 250 K (kelvin count up from
+          the coldest possible cold: water freezes at 273 K). Shade a band on the plot: the shaded area, as a share of the
+          whole curve, is how much of the glow a heat-glass for that band can see.
+      - text: Where does the peak sit for each? You can work out the rule yourself.
+      - derivation: wien-peak
+
+puzzles:
+  - id: ch0-p2-peak
+    type: estimate
+    page: irst
+    graded: false
+    title: "0.2 Where the Glow Peaks"
+    mentor: artificer
+    story: >
+      The Artificer wants to know where each glow is strongest before choosing which crystals to try in the new glass.
+      A glass tuned near the peak catches the most light.
+    brief: >
+      Use the peak equation to find where the glow peaks for the drake, the forge and the cold stone.
+    teaches: [peak-wavelength]
+    needs: [wien-peak]
+    support: {wien-peak: [card, derivation, worked_example]}
+    method: {kind: spectrum_plot, args: {temperatures_k: [305.0, 1500.0, 250.0]}}
+    answer:
+      - id: peak-drake
+        kind: number
+        metric: peak_wavelength_um
+        args: {temperature_k: 305.0}
+        prompt: Peak wavelength of a 305 K drake
+        unit: µm
+        tolerance: {rel: 0.05}      # game rule (PLAN.md W30): allows a rounded b and rounding to 0.1 µm
+      - id: peak-forge
+        kind: number
+        metric: peak_wavelength_um
+        args: {temperature_k: 1500.0}
+        prompt: Peak wavelength of a 1500 K forge
+        unit: µm
+        tolerance: {rel: 0.05}
+      - id: peak-stone
+        kind: number
+        metric: peak_wavelength_um
+        args: {temperature_k: 250.0}
+        prompt: Peak wavelength of a 250 K cold stone
+        unit: µm
+        tolerance: {rel: 0.05}
+    hints:
+      nudge: On the plot, the hottest curve peaks furthest to the left. Your three answers should be in that order.
+      equation: wien-peak
+      worked_example: wien-peak
+      first_step: For the drake, divide b by 305.
+
+  - id: ch0-p3-slices
+    type: estimate
+    page: irst
+    graded: false
+    title: "0.3 How Much Glow"
+    mentor: artificer
+    story: >
+      The old heat-glass sees from 8 to 12 µm. The Artificer asks how much of a cold stone's glow it can see, because
+      the stones of the ledge are the background every dragon is seen against.
+    brief: >
+      The table gives the share of the stone's glow in each one-micron slice. Add the slices from 8 to 12 µm, then
+      compare your sum with the shaded area on the plot.
+    teaches: [band-share]
+    needs: [band-share-sum]
+    support: {band-share-sum: [card, worked_example]}
+    method: {kind: slice_table, args: {temperature_k: 250.0, from_um: 1.0, to_um: 20.0, step_um: 1.0}}
+    answer:
+      - id: stone-8-12
+        kind: number
+        metric: band_emission_fraction
+        args: {lambda_min_um: 8.0, lambda_max_um: 12.0, temperature_k: 250.0}
+        prompt: Share of a 250 K stone's glow between 8 and 12 µm
+        tolerance: {rel: 0.05}      # game rule (PLAN.md W30): the table's slices add up exactly; this allows rounding
+    hints:
+      nudge: A band from 8 to 12 µm covers four slices of the table.
+      equation: band-share-sum
+      worked_example: band-share-sum
+      first_step: Start with the 8–9 µm slice, then add the 9–10 µm slice to it.

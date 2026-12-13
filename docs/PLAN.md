@@ -250,6 +250,9 @@ W28. **A wrong answer now shows the working (principle 7), which changes W23.** 
 W29. **Lessons for every new idea in Chapters 1–2 (principle 6).** The docs introduce crossover, atmospheric absorption,
     haze and path length inside the puzzles. Each gets a short lesson before its first puzzle. The Prologue and 1.1 get
     finished text in T1–T3; the other lessons get draft text there and are polished in task 10's story pass.
+W30. **Prologue answer tolerances are game rules.** Steps 0.2 and 0.3 accept answers within 5 % of the engine's value.
+    That is not an engine number: it lets a player use b rounded to 2898 µm·K, or round a slice sum, and still match.
+    The steps are ungraded, so the tolerance decides only whether the working is shown as confirmation or correction.
 
 ## Task list
 
@@ -798,13 +801,13 @@ recorded under Phase 4, with the AER notice and acknowledgement in `THIRD_PARTY.
 
 Chapters 1–2 of Wyrmsight (six puzzles, two Provings, one change request), built in the order of the technical doc's
 "Slice-one work breakdown", with teaching tasks T1–T3 added before task 5 (Zach's teaching principles, 2026-12-13).
-Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W29 above. A fresh-reader check joins task 10's playtest.
+Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W30 above. A fresh-reader check joins task 10's playtest.
 
 - [x] 1. Data model and loader (`model.py`, `loader.py`), `irsense wyrmsight check`; Ch 1–2 YAML with placeholders
 - [x] 2. Ledger (`ledger.py`): replay, reopen, save format, share-link encoding
 - [x] 3. IRST attribution in the engine (`irst_attribution.py`), confidence tag, layering test
 - [~] 4. Judge (`judge.py`): metrics, validity gate, stars (core done for the MVP; `crossover_hours`, economy rules pending)
-- [ ] T1. Teaching schema and content tests: story opening, `teaches`, `needs`, `support`, equations library,
+- [x] T1. Teaching schema and content tests: story opening, `teaches`, `needs`, `support`, equations library,
   four-tier hint ladder, `lesson` type, teach-before-test order check; Prologue and lesson data (W25, W26, W29)
 - [ ] T2. Prologue playable: engine spectrum endpoint, lesson view with explorable spectrum, steps 0.1–0.3 (W26, W27)
 - [ ] T3. Puzzle 1.1 reworked: slice table and plot in the prompt, new hint ladder, working shown on a wrong answer (W28)
@@ -918,3 +921,53 @@ Asked for by the owner after task 3 (W23). Open `irsense serve`, then `http://12
 Existing views: the full Playwright suite passes (35 tests, including the imager and IRST latency and axe checks); the CSP
 and dependencies are unchanged; `web/dist/` rebuilt and committed. Full pytest: 652 passed, 5 skipped.
 
+
+### Task T1 results: teaching schema and content tests (2026-12-13)
+
+What was built:
+- **Schema** (`model.py`, `loader.py`). Every puzzle now has a required `story` (who needs the answer and why) and
+  `teaches` (concept ids). It may also have `needs` (equation ids), `support` (for each needed equation: `card`,
+  `derivation` and/or `worked_example`), a `method` (`slice_table`, `spectrum_plot` or `page_plot`; required for every
+  estimate) and `graded` (false only in the Prologue). Hints are now a typed ladder: `nudge`, `equation`,
+  `worked_example`, `first_step`. A new `lesson` content type (story, teaches, builds_on, sections of text, a spectrum
+  plot, an equation card or a derivation) sits in a chapter's `lessons:` list and is placed by `before: <puzzle>`.
+  A chapter may be the Prologue (`prologue: true`, number 0).
+- **Libraries.** `data/concepts.yaml` holds 11 concepts. `data/equations.yaml` holds `wien-peak` and `band-share-sum`,
+  each with a card, a worked example at numbers other than any puzzle's, and (for Wien) a four-step derivation in
+  which each step is one small calculation.
+- **Engine-derived numbers** (`formulas.py`, new, pure). These are the band share (moved from `judge.py`), B_λ, the
+  peak wavelength found by maximising the engine's Planck curve, the Wien constant measured the same way
+  (2897.77 µm·K, equal to hc/(x·k) to 1e-6), and slice tables. `judge.py` no longer types in 2897.77, and it grades a
+  new pure metric, `peak_wavelength_um`. `teaching.py` (new) fills `{b}` and `{result}` in content text from these
+  functions and renders the hint ladder, equation cards and slice tables for the API.
+- **Data.**
+  - The Prologue is `campaign/ch0.yaml` plus `story/prologue-aerie-calls.md`. It has lesson 0.1 and ungraded steps 0.2
+    (three peaks) and 0.3 (adding the 8–12 µm slices for a 250 K stone).
+  - There are six draft lessons for Chapters 1–2: reach and the whole crystal; crossover; the thirsty sky; fog;
+    height and path.
+  - Every puzzle has a story opening and draft hint ladders.
+  - Puzzle 1.1 now needs both equations. Its method is a 305 K slice table and its ladder is the one in Zach's brief.
+  - A Master Artificer mentor was added.
+- **Checks** (`irsense wyrmsight check`), each reported with its file and line:
+  - a needed equation without support;
+  - support the equation cannot give;
+  - a missing story;
+  - a missing or partial ladder, where a puzzle that needs an equation must climb all four tiers;
+  - an estimate without a method;
+  - a concept tested before a lesson introduces it;
+  - a lesson building on an idea not yet introduced;
+  - Prologue rules.
+- **API.** `/puzzle/{id}` now also returns `story`, `teaches`, `graded`, `hint_ladder`, the needed `equations` (with
+  cards and worked examples filled in) and the `method` (with the slice table). `hints` stays a list of plain strings,
+  so the MVP view works unchanged. `/campaign` leaves out the Prologue until its view exists (T2).
+  `Campaign.puzzle_order()` lists graded puzzles only (the ledger's decisions), so a new save still starts at 1.1.
+  `Campaign.sequence()` lists everything in play order.
+
+Checks run: 37 new tests in `tests/wyrmsight/test_teaching.py`: 13 on the shipped content and the engine numbers, 24
+broken-content cases. Full pytest: 689 passed, 5 skipped (652 before). Existing tests were updated for the Prologue chapter and the four-tier ladder.
+`irsense wyrmsight check`: 0 errors, 20 placeholder warnings. The Wyrmsight Playwright tests pass (3/3); no other
+frontend file changed.
+
+Not done here: the Prologue view and the spectrum endpoint (T2); rendering the ladder, equation cards, slice table and
+working on a wrong answer in the 1.1 view (T3); judging ungraded steps without a prediction (T2). Lesson text other
+than the Prologue's is a draft for task 10's story pass.

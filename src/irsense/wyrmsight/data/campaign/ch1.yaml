@@ -10,15 +10,57 @@ chapter:
     irst: [pd, spectrum, shootout]
     imager: [diurnal, pd]
 
+lessons:
+  - id: ch1-l1-reach
+    before: ch1-p2-brightest
+    title: Reach, and the Whole Crystal
+    mentor: wing-marshal
+    story: >
+      The Marshal does not care how bright a picture is. She cares how far away a rider can be sure of a drake.
+    teaches: [detection-range, band-preset]
+    builds_on: [band-share]
+    sections:
+      - text: >
+          The instrument's reach is the distance at which it sees a drake nine times in ten. Further than that, the
+          drake's glow is too faint against the noise of the crystal, and sightings become chance.
+      - text: >
+          A glow-colour is not only a filter. Each one comes with its own crystal, which turns heat-light into a signal
+          with its own noise. Choosing the glow-colour changes both together, so the band with the most glow is not
+          always the band with the most reach.
+  - id: ch1-l2-crossover
+    before: ch1-p3-roosting
+    title: When Rock and Drake Glow Alike
+    mentor: weather-scholar
+    story: >
+      The herders say a roosting drake is easy to see at some hours and almost invisible at others. The Weather-Scholar
+      explains why.
+    teaches: [thermal-contrast, crossover]
+    builds_on: [emission]
+    sections:
+      - text: >
+          The instrument sees a drake by the difference between its glow and the glow of what lies behind it. A warm
+          drake on a cold rock stands out; a warm drake on a warm rock does not.
+      - text: >
+          The sun heats the rock through the day and the rock cools through the night, while the drake stays near the
+          same temperature. Twice a day the rock passes the drake's temperature, and for a while the two glow alike.
+          Those hours are the crossover.
+
 puzzles:
   - id: ch1-p1-heat-seen
     type: estimate
     page: irst
     title: Can Heat Be Seen?
     mentor: alchemist
+    story: >
+      The Alchemist has crystals that see the Middle Glow and crystals that see the Far Glow, and can afford to grow
+      only one kind this season. She needs to know which glow carries more of a drake's heat-light before she starts.
+    teaches: [band-share, peak-wavelength]
+    needs: [wien-peak, band-share-sum]
+    support: {wien-peak: [card, worked_example], band-share-sum: [card, worked_example]}
+    method: {kind: slice_table, args: {temperature_k: 305.0, from_um: 1.0, to_um: 20.0, step_um: 1.0}}
     brief: >
-      A copper drake's scales sit at about 305 K. Before the guild grinds a single lens, estimate on the slate how much
-      of its heat-light falls in the Middle Glow (3–5 µm) and how much in the Far Glow (8–12 µm).
+      A copper drake's scales sit at about 305 K. Using the slice table for a 305 K body, work out how much of its
+      heat-light falls in the Middle Glow (3–5 µm) and how much in the Far Glow (8–12 µm).
     predict:
       kind: choice
       prompt: Which glow holds more of the drake's heat-light?
@@ -47,15 +89,23 @@ puzzles:
             The Middle Glow is where hot things shine, like a forge or a flame. A drake at 305 K is only warm: its
             emission peaks near 9.5 µm, in the Far Glow, and the 3–5 µm band catches only the short-wave tail of the curve.
     hints:
-      - The emission curve of a warm body peaks where Wien's law puts it.
-      - Look at the spectrum plot.
-      - "Wien's law: λ_peak = 2898 µm·K / T."
+      nudge: Look at where the drake's curve peaks. Is the peak inside the Middle Glow, the Far Glow, or neither?
+      equation: wien-peak
+      worked_example: band-share-sum
+      first_step: From the table, add the 3–4 µm slice and the 4–5 µm slice. That sum is the Middle Glow's share.
 
   - id: ch1-p2-brightest
     type: choose
     page: irst
     title: Brightest Is Not Best
     mentor: weather-scholar
+    story: >
+      Old Rider Hask flies the noon patrol and wants to spot drakes before they spot him. The Weather-Scholar must tell
+      the guild which glow-colour to build for clear noon skies, because a wrong choice costs a season of work.
+    teaches: [band-preset, detection-range]
+    hints:
+      nudge: The reach depends on the whole crystal, not only on how much glow falls in the band.
+      first_step: Test-fire one glow-colour, note its reach, then test-fire the other.
     brief: >
       A copper drake crosses clear sky at noon, nose-on. Choose the glow-colour that sees it furthest. The whole crystal
       changes with the glow, not just the filter.
@@ -81,6 +131,13 @@ puzzles:
     page: imager
     title: The Roosting Drake
     mentor: weather-scholar
+    story: >
+      Drakes roost on the sunlit ledges above the Aerie's grazing fields. The herders need to know at which hours a
+      roosting drake is hardest to pick out, so they can keep their flocks close at those times.
+    teaches: [thermal-contrast, crossover]
+    hints:
+      nudge: The drake is seen by how its glow differs from the rock's, not by how bright it is.
+      first_step: Scrub to noon and to midnight and compare the reach at each before searching in between.
     brief: >
       A copper drake roosts on a sunlit rock ledge through a summer day. Scrub through the hours and mark when it is
       hardest to see against the rock.
@@ -112,6 +169,10 @@ puzzles:
     page: irst
     title: "The First Proving: Choose the Glow"
     mentor: wing-marshal
+    story: >
+      Wing Marshal Kade must equip the riders who patrol from noon until dusk. She asks the guild to commit to one
+      glow-colour and put its reasons in writing, because the riders will trust their lives to it.
+    teaches: [band-preset, crossover]
     brief: >
       Riders patrol from noon until dusk. Lock the glow-colour that holds the drake at reach at both ends of the patrol,
       and write down why.

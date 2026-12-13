@@ -31,12 +31,12 @@ import numpy as np
 from .. import __version__
 from ..cache import stable_hash
 from ..guided import merge
-from ..radiometry import SIGMA, planck_nu
+from ..radiometry import SIGMA
 from . import model as M
+from .formulas import BAND_FRACTION_STEP_CM, band_emission_fraction, peak_wavelength_um, wien_constant_um_k  # noqa: F401
 from .ledger import Ledger
 from .loader import candidate_overrides, candidate_problems, page_config
 
-BAND_FRACTION_STEP_CM = 0.25        # wavenumber step of the band-emission integral (converged to < 1e-6 relative)
 
 
 class JudgeError(ValueError):
@@ -44,18 +44,6 @@ class JudgeError(ValueError):
 
 
 # ----------------------------------------------------------------------------- engine numbers
-def band_emission_fraction(lambda_min_um: float, lambda_max_um: float, temperature_k: float) -> float:
-    """Share of a blackbody's total emission between two wavelengths: ∫ B_ν dν over the band / (σ T⁴ / π).
-
-    ``radiometry.planck_nu`` integrated with Simpson's rule on a 0.25 cm⁻¹ grid; the total is Stefan-Boltzmann.
-    """
-    from scipy.integrate import simpson
-    lo, hi = 1e4 / lambda_max_um, 1e4 / lambda_min_um
-    n = max(int(math.ceil((hi - lo) / BAND_FRACTION_STEP_CM)), 2) | 1      # odd number of samples
-    nu = np.linspace(lo, hi, n)
-    return float(simpson(planck_nu(nu, temperature_k), x=nu) / (SIGMA * temperature_k ** 4 / math.pi))
-
-
 def _interp_log(r, y, at_km):
     r, y = np.asarray(r, float), np.asarray(y, float)
     ok = np.isfinite(y)
@@ -252,6 +240,8 @@ def _check_prediction(puzzle: M.Puzzle, prediction) -> None:
 def _answer_reference(a: M.AnswerItem, steps: dict):
     if a.metric == "band_emission_fraction":
         return band_emission_fraction(a.args["lambda_min_um"], a.args["lambda_max_um"], a.args["temperature_k"])
+    if a.metric == "peak_wavelength_um":
+        return peak_wavelength_um(a.args["temperature_k"])
     if a.metric == "range_pd90_ratio":
         num, den = steps[a.args["num"]]["range_pd90_km"], steps[a.args["den"]]["range_pd90_km"]
         if num["status"] != "within" or den["status"] != "within":
@@ -282,9 +272,15 @@ def _working(a: M.AnswerItem, ref: float) -> dict:
             steps=[f"Band {lo:g}–{hi:g} µm is {1e4 / hi:.1f}–{1e4 / lo:.1f} cm⁻¹.",
                    f"Planck radiance B_ν(T) at T = {T:g} K integrated over that band (radiometry.planck_nu, Simpson's rule).",
                    f"Total radiance of a blackbody: σT⁴/π = {SIGMA * T ** 4 / math.pi:.2f} W m⁻² sr⁻¹ (Stefan–Boltzmann).",
-                   f"Wien peak: 2897.8 µm·K / {T:g} K = {2897.77 / T:.2f} µm.",
+                   f"Wien peak: {wien_constant_um_k():.1f} µm·K / {T:g} K = {wien_constant_um_k() / T:.2f} µm.",
                    f"Share in band: {ref * 100:.2f} %."],
-            functions=["irsense.radiometry.planck_nu", "irsense.wyrmsight.judge.band_emission_fraction"])
+            functions=["irsense.radiometry.planck_nu", "irsense.wyrmsight.formulas.band_emission_fraction"])
+    if a.metric == "peak_wavelength_um":
+        T, b = a.args["temperature_k"], wien_constant_um_k()
+        return dict(equation=r"\lambda_{peak} = \frac{b}{T}",
+                    steps=[f"b = {b:.1f} µm·K (the peak of the engine's Planck curve, which is the same for every T).",
+                           f"λ_peak = {b:.1f} µm·K / {T:g} K = {ref:.2f} µm."],
+                    functions=["irsense.wyrmsight.formulas.peak_wavelength_um"])
     return {}
 
 

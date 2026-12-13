@@ -195,7 +195,7 @@ def new_save(campaign: M.Campaign) -> M.SaveGame:
     first = campaign.puzzle_order()[0]
     return M.SaveGame(campaign=dict(id=campaign.id, version=campaign.version, content_hash=campaign.content_hash),
                       engine=engine_provenance(), ledger=(),
-                      position=dict(chapter=campaign.chapters[0].number, puzzle=first, state="brief"))
+                      position=dict(chapter=campaign.puzzles[first].chapter, puzzle=first, state="brief"))
 
 
 def save_to_dict(save: M.SaveGame) -> dict:

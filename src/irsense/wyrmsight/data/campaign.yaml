@@ -4,13 +4,17 @@ id: wyrmsight
 version: 0.1.0
 title: Wyrmsight
 chapters:
+  - campaign/ch0.yaml
   - campaign/ch1.yaml
   - campaign/ch2.yaml
 requests: campaign/requests.yaml
 lexicon: lexicon.yaml
 breeds: breeds.yaml
 regions: regions.yaml
+concepts: concepts.yaml
+equations: equations.yaml
 mentors:   # names are placeholders (game design doc, "Cast")
+  - {id: artificer, name: Master Artificer Wenna Orrel, role: "Head of the guild; the Prologue"}
   - {id: wing-marshal, name: Wing Marshal Ysolde Kade, role: "The customer; requirements, change requests and the Provings"}
   - {id: quartermaster, name: Quartermaster Bram Tollock, role: "SWaP-C budget and margin"}
   - {id: weather-scholar, name: Weather-Scholar Isaura Venn, role: "Atmosphere"}
