@@ -6,7 +6,7 @@ it. Grading runs through the IRST page's compute slots (two at a time, then a sh
     GET  /api/wyrmsight/campaign        chapters and puzzle summaries, mentors, lexicon, content hash, a new save
     GET  /api/wyrmsight/puzzle/{id}     brief, prediction form, slate answers, unlocked controls, hint tiers
     POST /api/wyrmsight/judge           {save, puzzle, candidate?, answers?, prediction, hints_used?} -> verdict
-    POST /api/wyrmsight/lock            same body plus rationale [, reopened_by] -> {save, verdict, requests}; refused unless
+    POST /api/wyrmsight/lock            same body [, rationale] [, reopened_by] -> {save, verdict, requests}; refused unless
                                         it passes
     GET  /api/wyrmsight/lesson/{id}     a lesson: story, sections, equation cards with engine numbers filled in
     GET  /api/wyrmsight/spectrum        ?t=305&t=1500[&lo=8&hi=12]: blackbody curves, peaks and band shares (engine Planck)
@@ -186,9 +186,12 @@ def make_router(json_body: Callable[[Request], Awaitable[dict]], compute: Callab
         kw = parse_common(body)
         if not campaign().puzzles[body["puzzle"]].graded:
             raise api_error("a guided step is not recorded in the ledger")
-        rationale = body.get("rationale")
-        if not isinstance(rationale, str) or not rationale.strip():
-            raise api_error("a one-line rationale is required to lock a decision")
+        # optional since the ledger left the screen (Zach, 2026-12-13): the game sends the prediction's reason, if any
+        rationale = body.get("rationale", "")
+        if rationale is None:
+            rationale = ""
+        if not isinstance(rationale, str):
+            raise api_error("rationale must be a string")
         if len(rationale) > MAX_RATIONALE:
             raise api_error(f"rationale over {MAX_RATIONALE} characters")
         pid = body["puzzle"]

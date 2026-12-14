@@ -85,7 +85,7 @@ def test_judge_refusals(client, save, kw, status, msg):
 
 
 def test_lock_refusals(client, save):
-    r = client.post("/api/wyrmsight/lock", json=body(save))
+    r = client.post("/api/wyrmsight/lock", json=body(save, rationale=7))
     assert r.status_code == 422 and "rationale" in r.json()["detail"]
     r = client.post("/api/wyrmsight/lock", json=body(save, answers={"mwir-share": 0.5, "lwir-share": 0.5}, rationale="x"))
     assert r.status_code == 422 and "passes" in r.json()["detail"]
@@ -174,3 +174,10 @@ def test_reasons_offered_without_notes_and_kept_on_lock(client, save):
     assert client.post("/api/wyrmsight/judge", json=body(save, reason={"id": "nope"})).status_code == 422
     fog = client.get("/api/wyrmsight/puzzle/ch2-p2-fog").json()
     assert fog["predict"]["kind"] == "none" and fog["predict"]["reasons"] == []
+
+
+def test_lock_needs_no_rationale(client, save):
+    """The ledger left the screen (Zach, 2026-12-13): a pass locks without a reason; the entry keeps an empty one."""
+    r = client.post("/api/wyrmsight/lock", json=body(save))
+    assert r.status_code == 200, r.text
+    assert r.json()["save"]["ledger"][0]["rationale"] == ""

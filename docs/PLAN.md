@@ -357,6 +357,12 @@ W49. **The empty-ledger note does not say "you can reopen it later".** The UX br
     reads: "No decisions locked yet. Each decision you lock is recorded here with your reason. If a later request
     changes what is needed, the guild reopens it for you."
 
+W50. **The ledger is off the screen (Zach's playtest, 2026-12-13).** It repeated the prediction and the choice. The
+    ledger stays in the save, where it drives grading, replay, change requests and the trade study, but the game no
+    longer shows a ledger panel and no longer asks for a reason at lock. The lock sends the prediction's reason, which
+    may be empty, so `/lock` accepts a missing rationale. A change request that reopens a choice now says what you chose
+    there. This replaces W49, whose empty-ledger note is gone.
+
 ## Task list
 
 - [x] Phase 0: read code, golden snapshots, profile, this plan
@@ -904,7 +910,7 @@ recorded under Phase 4, with the AER notice and acknowledgement in `THIRD_PARTY.
 
 Chapters 1–2 of Wyrmsight (six puzzles, two Provings, one change request), built in the order of the technical doc's
 "Slice-one work breakdown", with teaching tasks T1–T3 added before task 5 (Zach's teaching principles, 2026-12-13).
-Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W49 above. A fresh-reader check joins task 10's playtest.
+Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W50 above. A fresh-reader check joins task 10's playtest.
 
 - [x] 1. Data model and loader (`model.py`, `loader.py`), `irsense wyrmsight check`; Ch 1–2 YAML with placeholders
 - [x] 2. Ledger (`ledger.py`): replay, reopen, save format, share-link encoding
@@ -1570,3 +1576,18 @@ outside Chapter 1's 1.0 (its screens are unchecked and its predictions have no `
   - The working's "Computed by irsense.engine…" line shows only under the real-terms lens.
 - Test: Playwright "plain words" reads the landing page, the Prologue, the menu, and 1.1 with a wrong answer and every
   section open. It fails if "engine" appears.
+
+### Playtest fixes: ledger off the screen, 1.3's prediction note (2026-12-13)
+
+- Ledger: W50. There is no ledger panel; the game page is one column throughout. Lock is one button, "Lock it in and
+  go on". The chapter end lists each puzzle with the choice made and its stars. Start over counts the locked-in
+  puzzles.
+- The prediction note no longer promises "the table" on every puzzle. It names what opens: the table (1.1), the plot,
+  or the controls and their plots (1.2, 1.3, the Proving). It says "what you have learned so far" instead of "what
+  the Prologue taught".
+- Tests:
+  - API: `test_lock_needs_no_rationale`.
+  - Playwright 1.1: no ledger and no reason box; the save keeps the prediction's reason; the prediction note names
+    the table. Chapter 1: 1.3's note names the controls, and the chapter end lists the choices.
+  - Playwright: 55 of 57 passed, then the 2 failures (old expectations) passed after the fix. pytest (api) passed 22.
+

@@ -63,6 +63,7 @@ test("puzzle 1.1: predict, miss, revise, pass, lock, resume after reload", async
   await fresh(page);
   await expect(page.getByTestId("ws-position")).toContainText("Can Heat Be Seen?");
   await page.getByTestId("ws-to-predict").click();
+  await expect(page.getByTestId("ws-predict-note")).toContainText("The table opens once you commit.");
   await expect(page.getByTestId("ws-commit")).toBeDisabled();
   await page.getByLabel("Far Glow 8–12 µm").check();
   await giveReason(page);
@@ -96,15 +97,15 @@ test("puzzle 1.1: predict, miss, revise, pass, lock, resume after reload", async
   const res = await new AxeBuilder({ page }).withTags(AXE).analyze();
   expect(res.violations.map((v) => `${v.id}: ${v.nodes[0]?.target?.join(" ")}`)).toEqual([]);
 
-  await expect(page.getByTestId("ws-lock")).toBeDisabled();
-  await page.getByTestId("ws-rationale").fill("A warm drake glows mostly in the Far Glow.");
+  await expect(page.getByTestId("ws-ledger")).toHaveCount(0);                // no ledger on screen (Zach, 2026-12-13)
+  await expect(page.getByTestId("ws-rationale")).toHaveCount(0);             // and no reason asked to lock
   await page.getByTestId("ws-lock").click();
-  await expect(page.getByTestId("ws-ledger")).toContainText("Can Heat Be Seen?");
   await expect(page.getByTestId("ws-position")).toContainText("Brightest Is Not Best");
+  const kept = await page.evaluate(() => JSON.parse(localStorage.getItem("wyrmsight.save.v1") ?? "{}").ledger[0].rationale);
+  expect(kept).toContain("warm bodies glow at long wavelengths");             // the prediction's reason is kept in the save
 
   await page.reload();                                                        // autosave: resumes at the next puzzle
   await expect(page.getByTestId("ws-position")).toContainText("Brightest Is Not Best");
-  await expect(page.getByTestId("ws-ledger")).toContainText("A warm drake glows mostly in the Far Glow.");
   await page.getByTestId("ws-menu").click();
   await page.getByTestId("ws-restart").click();
   await page.getByTestId("ws-confirm-yes").click();
@@ -204,7 +205,7 @@ test("Prologue: lesson, peaks with a wrong answer that teaches, slices, then Cha
   await expect(page.getByTestId("ws-slice-table")).toBeVisible();
   await page.getByTestId("ws-begin").click();
   await expect(page.getByTestId("ws-brief")).toContainText("305 K");
-  await expect(page.getByTestId("ws-ledger")).toContainText("No decisions locked yet");
+  await expect(page.getByTestId("ws-position")).toContainText("Can Heat Be Seen?");
   await page.reload();
   await expect(page.getByTestId("ws-brief")).toContainText("305 K");
   await page.getByTestId("ws-menu").click();
@@ -261,8 +262,7 @@ async function predictAndDesign(page: Page, prediction: string) {
   await expect(page.getByTestId("ws-design")).toBeVisible();
 }
 
-async function lockWith(page: Page, why: string) {
-  await page.getByTestId("ws-rationale").fill(why);
+async function lockWith(page: Page) {
   await page.getByTestId("ws-lock").click();
 }
 
@@ -285,11 +285,15 @@ test("Chapter 1: band choice, roosting hours, First Proving, redeploy report, ch
   await expect(page.getByTestId("ws-debrief")).toContainText("The design holds");
   await expect(page.getByTestId("ws-prediction-result")).toContainText("(right)");
   await axe(page);
-  await lockWith(page, "At noon the Middle Glow reaches further.");
+  await lockWith(page);
 
   // 1.3: scrub the hour, read where the curves cross, mark a window
   await expect(page.getByTestId("ws-position")).toContainText("The Roosting Drake");
-  await predictAndDesign(page, "dawn");
+  await page.getByTestId("ws-to-predict").click();                              // 1.3 has no table to promise
+  await expect(page.getByTestId("ws-predict-note")).toHaveText(/what you have learned so far\. The controls and their plots open once you commit\./);
+  await page.getByTestId("ws-predict-dawn").check();
+  await giveReason(page);
+  await page.getByTestId("ws-commit").click();
   await expect(page.getByTestId("ws-diurnal-plot")).toBeVisible({ timeout: 20_000 });
   await page.getByTestId("ws-u-site.local_hour").fill("6");
   await expect(page.getByTestId("ws-u-site.local_hour-value")).toHaveText("06:00");
@@ -299,7 +303,7 @@ test("Chapter 1: band choice, roosting hours, First Proving, redeploy report, ch
   await page.getByTestId("ws-fire").click();
   await expect(page.getByTestId("ws-debrief")).toContainText("The estimate holds");
   await expect(page.getByTestId("ws-ref-hardest-hours")).toHaveText("06:06 and 17:17");
-  await lockWith(page, "The drake and the rock cross just after dawn.");
+  await lockWith(page);
 
   // the First Proving: noon and dusk, with the reach split by stage between them
   await expect(page.getByTestId("ws-position")).toContainText("The First Proving");
@@ -316,7 +320,7 @@ test("Chapter 1: band choice, roosting hours, First Proving, redeploy report, ch
   await page.getByTestId("ws-menu").click();
   await page.getByTestId("ws-lens-guild").click();
   await expect(page.getByTestId("ws-u-band-LWIR").locator("..")).toContainText("Far Glow");
-  await lockWith(page, "The Far Glow holds the reach at dusk.");
+  await lockWith(page);
 
   // the redeploy request fires on the First Proving's lock; the Far Glow still holds
   await expect(page.getByTestId("ws-request")).toContainText("The Aerie redeploys to the Steaming South", { timeout: 30_000 });
@@ -326,13 +330,14 @@ test("Chapter 1: band choice, roosting hours, First Proving, redeploy report, ch
   await page.getByTestId("ws-request-continue").click();
 
   await expect(page.getByTestId("ws-chapter-end")).toContainText("Chapter 1 complete");
-  await expect(page.getByTestId("ws-chapter-end")).toContainText("The Far Glow holds the reach at dusk.");
+  await expect(page.getByTestId("ws-chapter-end")).toContainText("Choose the Glow · Far Glow");
   await axe(page);
   await page.getByTestId("ws-chapter-continue").click();
   await expect(page.getByTestId("ws-position")).toContainText("Chapter 2");
   await page.reload();
   await expect(page.getByTestId("ws-position")).toContainText("The Thirsty Sky");
-  await expect(page.getByTestId("ws-ledger")).toContainText("The First Proving");
+  await page.getByTestId("ws-position").click();
+  await expect(page.getByTestId("ws-map-ch1")).toContainText("locked in");
 });
 
 test("saving: a reload resumes mid-puzzle, a save file loads, and an engine change regrades", async ({ page }) => {
@@ -351,7 +356,6 @@ test("saving: a reload resumes mid-puzzle, a save file loads, and an engine chan
   await expect(page.getByTestId("ws-hint-nudge")).toBeVisible();
   await page.getByTestId("ws-answer-lwir-share").fill("27");
   await page.getByTestId("ws-fire").click();
-  await page.getByTestId("ws-rationale").fill("A warm drake glows mostly in the Far Glow.");
   await page.getByTestId("ws-lock").click();
   await expect(page.getByTestId("ws-position")).toContainText("Brightest Is Not Best");
 
@@ -364,11 +368,11 @@ test("saving: a reload resumes mid-puzzle, a save file loads, and an engine chan
   await page.getByTestId("ws-menu").click();
   await page.getByTestId("ws-restart").click();
   await page.getByTestId("ws-confirm-yes").click();
-  await expect(page.getByTestId("ws-ledger")).toContainText("No decisions locked yet");
+  await expect(page.getByTestId("ws-position")).toContainText("Can Heat Be Seen?");
   await page.getByTestId("ws-menu").click();
   await page.getByTestId("ws-upload").setInputFiles({ name: "game.wyrmsight.json", mimeType: "application/json", buffer: Buffer.from(text) });
   await expect(page.getByTestId("ws-save-note")).toContainText("Loaded game.wyrmsight.json");
-  await expect(page.getByTestId("ws-ledger")).toContainText("Can Heat Be Seen?");
+  await expect(page.getByTestId("ws-position")).toContainText("Brightest Is Not Best");
   await page.getByTestId("ws-menu").click();
   await page.getByTestId("ws-upload").setInputFiles({ name: "junk.json", mimeType: "application/json", buffer: Buffer.from("{nope") });
   await expect(page.getByTestId("ws-save-note")).toContainText("not a save file");
@@ -645,14 +649,14 @@ test("UX 6: a first-time visitor reaches Wyrmsight in one click; the engine page
 
 test("UX 7: a chapter map from the title, a ledger that explains itself, a Start over that asks first, buttons that say why", async ({ page }) => {
   await newcomer(page);
-  await expect(page.getByTestId("ws-ledger")).toHaveCount(0);                          // no ledger in the Prologue
+  await expect(page.getByTestId("ws-ledger")).toHaveCount(0);                          // no ledger on screen
   await page.evaluate(() => localStorage.setItem("wyrmsight.prologue.v1", JSON.stringify({ step: 1, done: false })));
   await page.reload();                                                                  // 0.2: three answers to check
   await expect(page.getByTestId("ws-check")).toBeDisabled();
   await expect(page.getByTestId("ws-check-why")).toContainText("Fill in all three answers to check.");
   await expect(page.getByTestId("ws-ledger")).toHaveCount(0);
   await fresh(page);
-  await expect(page.getByTestId("ws-ledger-empty")).toContainText("Each decision you lock is recorded here");
+  await expect(page.getByTestId("ws-ledger")).toHaveCount(0);
   // the map, from the title bar
   await page.getByTestId("ws-position").click();
   const map = page.getByTestId("ws-map");
@@ -675,24 +679,22 @@ test("UX 7: a chapter map from the title, a ledger that explains itself, a Start
   await page.getByTestId("ws-answer-lwir-share").fill("26.7");
   await expect(page.getByTestId("ws-fire-why")).toHaveCount(0);
   await page.getByTestId("ws-fire").click();
-  await expect(page.getByTestId("ws-lock-why")).toContainText("Write your reason");
-  await page.getByTestId("ws-rationale").fill("Far Glow carries most of it.");
+  await expect(page.getByTestId("ws-lock")).toBeEnabled();                 // nothing more to write before locking
   await page.getByTestId("ws-lock").click();
   await expect(page.getByTestId("ws-position")).toContainText("Brightest Is Not Best");
   // Start over: asks first, names what is lost, offers a download, and Cancel keeps everything
   await page.getByTestId("ws-menu").click();
   await page.getByTestId("ws-restart").click();
   const ask = page.getByTestId("ws-confirm-restart");
-  await expect(ask).toContainText("1 locked decision");
+  await expect(ask).toContainText("1 locked-in puzzle");
   await expect(ask).toContainText("Your Prologue progress stays");
   const [dl] = await Promise.all([page.waitForEvent("download"), page.getByTestId("ws-confirm-download").click()]);
   expect(dl.suggestedFilename()).toBe("game.wyrmsight.json");
   await page.getByTestId("ws-confirm-cancel").click();
-  await expect(page.getByTestId("ws-ledger")).toContainText("Can Heat Be Seen?");
+  await expect(page.getByTestId("ws-position")).toContainText("Brightest Is Not Best");
   await page.getByTestId("ws-menu").click();
   await page.getByTestId("ws-restart").click();
   await page.getByTestId("ws-confirm-yes").click();
-  await expect(page.getByTestId("ws-ledger-empty")).toBeVisible();
   await expect(page.getByTestId("ws-position")).toContainText("Can Heat Be Seen?");
 });
 

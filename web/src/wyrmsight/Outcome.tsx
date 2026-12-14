@@ -171,7 +171,12 @@ export function RequestPanel({ requests, campaign, onDismiss, lens }: {
           ) : (
             <div className="ws-debrief fail" data-testid="ws-request-fail">
               <p>{r.proving_title} no longer holds: {r.failing.map((f) => `${f.step} ${f.value ? reachText(f.value) : ""}${f.required ? ` against ${f.required} km` : ""}`).join("; ")}.</p>
-              {r.reopens.length ? <p>Reopened: {r.reopens.map((c) => c.title).join(" and ")}. Your previous design is filled in.</p> : null}
+              {r.reopens.length ? (
+                <p data-testid="ws-request-reopens">This reopens {r.reopens.map((c) => {
+                  const chose = Object.values(c.design).map((v) => choiceLabel(v, lens)).join(", ");
+                  return `${c.title}${chose ? `, where you chose ${chose}` : ""}`;
+                }).join(", and ")}. Your earlier choice is filled in for you to change.</p>
+              ) : null}
               {r.offer_reference ? <p>The guild offers its reference design for {Object.keys(r.offer_reference.designs).map((k) => titleOf(campaign, k)).join(", ")}.</p> : null}
               {r.waived ? <p>The guild accepts the shortfall for now.</p> : null}
             </div>
@@ -190,8 +195,8 @@ export function RequestPanel({ requests, campaign, onDismiss, lens }: {
   );
 }
 
-/** The chapter's end: every decision in it, with the player's reasons and stars. */
-export function ChapterEnd({ campaign, save, chapter, onContinue }: { campaign: Campaign; save: SaveGame; chapter: number; onContinue: () => void }) {
+/** The chapter's end: every puzzle in it, with the choice made and the stars. */
+export function ChapterEnd({ campaign, save, chapter, lens, onContinue }: { campaign: Campaign; save: SaveGame; chapter: number; lens: Lens; onContinue: () => void }) {
   const ch = campaign.chapters.find((c) => c.number === chapter)!;
   const ids = new Set(ch.puzzles.map((p) => p.id));
   const dead = new Set(save.ledger.map((e) => e.supersedes).filter((x) => x !== null && x !== undefined));
@@ -202,16 +207,17 @@ export function ChapterEnd({ campaign, save, chapter, onContinue }: { campaign: 
   return (
     <article className="ws-card" aria-labelledby="ws-end-h" data-testid="ws-chapter-end">
       <h2 id="ws-end-h">Chapter {ch.number} complete: {ch.title}</h2>
-      <p>The Wing Marshal signs for the guild's work. Your ledger for this chapter:</p>
+      <p>The Wing Marshal signs for the guild's work. Your work this chapter:</p>
       <ol>
         {entries.map((e) => (
-          <li key={e.seq}><strong>{titles[e.puzzle]}</strong>: “{e.rationale}” {"★".repeat(e.result?.stars?.insight ?? 0)}</li>
+          <li key={e.seq}><strong>{titles[e.puzzle]}</strong>{Object.keys(e.diff).length ? ` · ${Object.values(e.design).map((v) => choiceLabel(v, lens)).join(", ")}` : ""}{" "}
+            {"★".repeat(e.result?.stars?.insight ?? 0)}</li>
         ))}
       </ol>
       <p data-testid="ws-chapter-stars">Insight stars: {stars} of {entries.length * 3}.</p>
       <div className="ws-nav">
         <button type="button" className="primary" onClick={onContinue} data-testid="ws-chapter-continue">
-          {next ? `On to Chapter ${next.number}: ${next.title}` : "Back to the ledger"}
+          {next ? `On to Chapter ${next.number}: ${next.title}` : "Back to the guild"}
         </button>
       </div>
     </article>

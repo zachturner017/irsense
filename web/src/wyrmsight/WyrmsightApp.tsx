@@ -1,5 +1,5 @@
 // Wyrmsight view (/?view=wyrmsight). The puzzle loop for every graded puzzle: brief, predict, design (the unlocked
-// controls with the engine's preview) and the slate, test-fire, debrief, lock with a reason; then any change request the
+// controls with the engine's preview) and the slate, test-fire, debrief, lock; then any change request the
 // lock fired, the chapter's end, and the next puzzle. A reopened decision starts with its old design filled in.
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -70,7 +70,6 @@ export function WyrmsightApp() {
   const [lastMiss, setLastMiss] = useState<Verdict | null>(null);     // kept beside the slate after Try again
   const [tries, setTries] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [rationale, setRationale] = useState("");
   const [loop, dispatch] = useReducer(reduce, initial(""));
   const [inPrologue, setInPrologue] = useState(false);
   const [showMap, setShowMap] = useState(false);           // the chapter map (UX item 7)
@@ -127,7 +126,6 @@ export function WyrmsightApp() {
       if (!live) return;
       setPuzzle(p);
       setVerdict(null);
-      setRationale("");
       dispatch({ type: "start", puzzle: p.id, candidate: startDesign(p, save) });
       const d = loadStoredSave()?.position.draft;                 // resume a puzzle left mid-way
       if (d && d.puzzle === p.id) dispatch({ type: "resume", draft: d, none: p.predict.kind === "none" });
@@ -212,10 +210,12 @@ export function WyrmsightApp() {
 
   const doLock = async () => {
     const j = judging();
-    if (!j || !save || !puzzle || !rationale.trim()) return;
+    if (!j || !save || !puzzle) return;
     dispatch({ type: "lock" });
     try {
-      const out = await lock(save, j, rationale.trim(), pendingFor(save, puzzle.id)?.id ?? null);
+      // no reason is asked at lock (Zach, 2026-12-13); the save keeps the prediction's reason for the trade study
+      const why = hasReason(loop.reason) ? reasonText(puzzle, loop.reason).replace(/[“”]/g, "") : "";
+      const out = await lock(save, j, why, pendingFor(save, puzzle.id)?.id ?? null);
       const next = { ...out.save, pending_requests: out.save.pending_requests ?? [] };
       storeSave(next);
       dispatch({ type: "locked" });
@@ -268,7 +268,7 @@ export function WyrmsightApp() {
   };
 
   if (loadError) return <div className="ws"><p className="banner error" role="alert">Could not load the game: {loadError}</p></div>;
-  if (!campaign || !save) return <div className="ws"><p role="status">Loading the guild's ledger…</p></div>;
+  if (!campaign || !save) return <div className="ws"><p role="status">Loading your game…</p></div>;
 
   const chapter = campaign.chapters.find((c) => c.puzzles.some((p) => p.id === position))
     ?? campaign.chapters[campaign.chapters.length - 1];
@@ -315,7 +315,7 @@ export function WyrmsightApp() {
       </header>
 
       {saveNote ? <p className="banner ws-save-note" role="status" data-testid="ws-save-note">{saveNote}</p> : null}
-      <main className={inPrologue && !showMap && !confirmRestart ? "ws-main ws-main-solo" : "ws-main"}>
+      <main className="ws-main ws-main-solo">
         {confirmRestart ? (
           <StartOver save={save} onDownload={download} onCancel={() => setConfirmRestart(false)}
             onConfirm={() => { setConfirmRestart(false); restart(); }} />
@@ -332,9 +332,9 @@ export function WyrmsightApp() {
         ) : requests ? (
           <RequestPanel requests={requests} campaign={campaign} lens={lens} onDismiss={() => setRequests(null)} />
         ) : chapterEnd !== null ? (
-          <ChapterEnd campaign={campaign} save={save} chapter={chapterEnd} onContinue={() => setChapterEnd(null)} />
+          <ChapterEnd campaign={campaign} save={save} chapter={chapterEnd} lens={lens} onContinue={() => setChapterEnd(null)} />
         ) : !puzzle ? (
-          <NotYet campaign={campaign} save={save} position={position} />
+          <NotYet campaign={campaign} position={position} />
         ) : (
           <article className="ws-card" aria-labelledby="ws-title">
             <h2 id="ws-title">{puzzle.title}</h2>
@@ -377,7 +377,7 @@ export function WyrmsightApp() {
                       onChange={() => dispatch({ type: "predict", value: c })} data-testid={`ws-predict-${c}`} /> {choiceLabel(c, lens)}
                   </label>
                 ))}
-                <p className="ws-note">Go by the story and what the Prologue taught. The table and the working open once you commit.</p>
+                <p className="ws-note" data-testid="ws-predict-note">Go by the story and what you have learned so far. {opensOnCommit(puzzle)}</p>
                 <fieldset className="ws-reason" data-testid="ws-reason">
                   <legend>What makes you think so?</legend>
                   {(puzzle.predict.reasons ?? []).map((r) => (
@@ -465,20 +465,13 @@ export function WyrmsightApp() {
 
             {(loop.phase === "debrief" || loop.phase === "locking") && verdict?.passed ? (
               <div className="ws-lock">
-                <label>
-                  Your reason, in one line, for the guild's ledger
-                  <input type="text" value={rationale} maxLength={500} onChange={(e) => setRationale(e.target.value)} data-testid="ws-rationale" />
-                </label>
-                <button type="button" className="primary" disabled={!rationale.trim() || loop.phase === "locking"} onClick={doLock}
-                  aria-describedby={!rationale.trim() ? "ws-lock-why" : undefined} data-testid="ws-lock">
-                  {loop.phase === "locking" ? "Locking…" : "Lock into the ledger"}
+                <button type="button" className="primary" disabled={loop.phase === "locking"} onClick={doLock} data-testid="ws-lock">
+                  {loop.phase === "locking" ? "Locking…" : "Lock it in and go on"}
                 </button>
-                {!rationale.trim() ? <span id="ws-lock-why" className="ws-note" data-testid="ws-lock-why"> Write your reason in one line to lock.</span> : null}
               </div>
             ) : null}
           </article>
         )}
-        {inPrologue && !showMap && !confirmRestart ? null : <Ledger save={save} campaign={campaign} lens={lens} />}
       </main>
     </div>
   );
@@ -622,6 +615,15 @@ function ChapterMap({ campaign, save, position, inPrologue, onPrologue, onClose 
 }
 
 /** Start over, asked first (UX item 7): what is lost, a download first, or cancel. */
+/** What the prediction is keeping back, named for this puzzle (it was "the table" everywhere, which 1.3 has none of). */
+function opensOnCommit(p: Puzzle): string {
+  const m = p.method?.kind;
+  if (m === "slice_table") return "The table opens once you commit.";
+  if (m === "spectrum_plot" || m === "page_plot") return "The plot opens once you commit.";
+  if (p.unlocked.length) return "The controls and their plots open once you commit.";
+  return "The rest opens once you commit.";
+}
+
 function StartOver({ save, onDownload, onCancel, onConfirm }: {
   save: SaveGame; onDownload: () => void; onCancel: () => void; onConfirm: () => void;
 }) {
@@ -636,7 +638,7 @@ function StartOver({ save, onDownload, onCancel, onConfirm }: {
       <div id="ws-confirm-what">
         <p>This clears, in this browser:</p>
         <ul>
-          <li data-testid="ws-confirm-ledger">{n === 0 ? "your design ledger (it is empty)" : `your design ledger: ${n} locked decision${n === 1 ? "" : "s"} and their reasons`}</li>
+          <li data-testid="ws-confirm-ledger">{n === 0 ? "nothing locked in yet" : `${n} locked-in puzzle${n === 1 ? "" : "s"} and their stars`}</li>
           <li>{draft ? "your work on the puzzle in progress (prediction, answers and hints)" : "your place in the chapters"}</li>
           {save.pending_requests.length ? <li>{save.pending_requests.length} open change request(s)</li> : null}
         </ul>
@@ -651,7 +653,7 @@ function StartOver({ save, onDownload, onCancel, onConfirm }: {
   );
 }
 
-function NotYet({ campaign, save, position }: { campaign: Campaign; save: SaveGame; position: string | null }) {
+function NotYet({ campaign, position }: { campaign: Campaign; position: string | null }) {
   const next = campaign.chapters.flatMap((c) => c.puzzles).find((p) => p.id === position);
   return (
     <article className="ws-card" data-testid="ws-not-yet">
@@ -659,34 +661,10 @@ function NotYet({ campaign, save, position }: { campaign: Campaign; save: SaveGa
         <>
           <h2>Next: {next.title}</h2>
           <p>This puzzle's targets are still being set, so it cannot be graded yet.{" "}
-            Your ledger is saved in this browser.</p>
+            Your progress is saved in this browser.</p>
         </>
       ) : <h2>The campaign so far is complete.</h2>}
-      <p className="ws-note">{save.ledger.length} decision(s) in the ledger.</p>
     </article>
   );
 }
 
-function Ledger({ save, campaign, lens }: { save: SaveGame; campaign: Campaign; lens: Lens }) {
-  const titles = Object.fromEntries(campaign.chapters.flatMap((c) => c.puzzles).map((p) => [p.id, p.title]));
-  return (
-    <aside className="ws-ledger" aria-labelledby="ws-ledger-h" data-testid="ws-ledger">
-      <h3 id="ws-ledger-h">Design ledger</h3>
-      {save.ledger.length === 0 ? (
-        <p className="ws-note" data-testid="ws-ledger-empty">No decisions locked yet. Each decision you lock is recorded here with your
-          reason. If a later request changes what is needed, the guild reopens it for you.</p>
-      ) : (
-        <ol>
-          {save.ledger.map((e) => (
-            <li key={e.seq}>
-              <strong>{titles[e.puzzle] ?? e.puzzle}</strong>
-              {Object.keys(e.diff).length ? <span> · {Object.values(e.design).map((v) => choiceLabel(v, lens)).join(", ")}</span> : null}
-              {e.supersedes !== null && e.supersedes !== undefined ? <span className="ws-note"> (reopened)</span> : null}
-              <div className="ws-note">“{e.rationale}”</div>
-            </li>
-          ))}
-        </ol>
-      )}
-    </aside>
-  );
-}
