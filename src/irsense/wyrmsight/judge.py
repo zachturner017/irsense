@@ -464,7 +464,7 @@ def _working(a: M.AnswerItem, ref: float) -> dict:
     if a.metric == "peak_wavelength_um":
         T, b = a.args["temperature_k"], wien_constant_um_k()
         return dict(equation=r"\lambda_{peak} = \frac{b}{T}",
-                    steps=[f"b = {b:.1f} µm·K (the peak of the engine's Planck curve, which is the same for every T).",
+                    steps=[f"b = {b:.1f} µm·K (found from the exact glow curve; it is the same for every T).",
                            f"λ_peak = {b:.1f} µm·K / {T:g} K = {ref:.2f} µm."],
                     functions=["irsense.wyrmsight.formulas.peak_wavelength_um"])
     return {}

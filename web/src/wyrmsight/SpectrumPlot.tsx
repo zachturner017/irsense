@@ -252,7 +252,7 @@ export function SpectrumPlot({ temperatures, explore = true, initialBand = null,
       ) : null}
       {spec && table && (peak || spec.band) ? (
         <table className="ws-table" data-testid={`ws-spectrum-table-${id}`}>
-          <caption className="ws-note">Computed from the engine's Planck function.</caption>
+          <caption className="ws-note">Worked out exactly from the glow curve.</caption>
           <thead>
             <tr><th scope="col">Body</th>{peak ? <th scope="col">Peak</th> : null}{spec.band ? <th scope="col">Share in {spec.band[0]}–{spec.band[1]} µm</th> : null}</tr>
           </thead>

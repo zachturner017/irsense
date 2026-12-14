@@ -78,8 +78,8 @@ function Landing() {
             time, from the first idea. Start here if you are new.</span>
         </a>
         <div className="landing-choice" data-testid="landing-explore">
-          <span className="landing-title">Explore the engine</span>
-          <span className="landing-sub">The engine's own pages, with every control and no story.</span>
+          <span className="landing-title">Explore the simulator</span>
+          <span className="landing-sub">The full sensor simulator, with every control and no story.</span>
           <span className="landing-links">
             <a href="?view=imager" data-testid="landing-imager">Imager</a>
             <a href="?view=irst" data-testid="landing-irst">IRST</a>

@@ -204,7 +204,7 @@ function GuidedStep({ id, campaign }: { id: string; campaign: Campaign }) {
               <div key={a.id} className="ws-answer-check">
                 <p>
                   {spec.prompt}: you said {a.given === null ? "nothing" : shown(spec, a.given)}
-                  {a.reference !== null ? <> · the engine says <strong data-testid={`ws-ref-${a.id}`}>{shown(spec, a.reference)}</strong></> : null}
+                  {a.reference !== null ? <> · the exact answer is <strong data-testid={`ws-ref-${a.id}`}>{shown(spec, a.reference)}</strong></> : null}
                   {a.passed ? " ✓" : a.off ? ` · too ${a.off}` : ""}
                 </p>
                 {a.slip ? <p className="ws-slip" data-testid={`ws-slip-${a.id}`}>{a.slip}</p> : null}

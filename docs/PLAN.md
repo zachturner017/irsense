@@ -1558,3 +1558,15 @@ outside Chapter 1's 1.0 (its screens are unchecked and its predictions have no `
   done. The lesson text points at the list, because since UX item 3 the default relative view hides "a hotter body
   glows more". The table shows the peak of the learner's own body (the story bodies' peaks are still 0.2's question).
 - Test: Playwright "Prologue 0.1" fails on the old slider and passes now. pytest (wyrmsight) passed, and Playwright passed 56/56.
+
+### Fix: no "engine" in what a player reads (2026-12-13, Zach's playtest)
+
+- Player-facing text no longer says "engine". The changes:
+  - "the engine says" became "the exact answer is".
+  - "The engine found" became "What the working found".
+  - The spectrum table's caption became "Worked out exactly from the glow curve".
+  - "The engine is working…" became "Working it out…".
+  - The landing page and the menu now say "the simulator".
+  - The working's "Computed by irsense.engine…" line shows only under the real-terms lens.
+- Test: Playwright "plain words" reads the landing page, the Prologue, the menu, and 1.1 with a wrong answer and every
+  section open. It fails if "engine" appears.

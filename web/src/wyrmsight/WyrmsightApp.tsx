@@ -305,7 +305,7 @@ export function WyrmsightApp() {
               <button type="button" onClick={() => { close(); setShowMap(false); setConfirmRestart(true); }} data-testid="ws-restart">Start over</button>
               <nav className="ws-expert" aria-label="Expert tools">
                 <span className="ws-menu-head">Expert tools</span>
-                <span className="ws-note ws-expert-note">The engine's own pages, with every control and no story. Your game stays saved here.</span>
+                <span className="ws-note ws-expert-note">The full simulator, with every control and no story. Your game stays saved here.</span>
                 <a href="?view=imager" data-testid="ws-expert-imager">Imager</a>
                 <a href="?view=irst" data-testid="ws-expert-irst">IRST</a>
               </nav>
@@ -532,7 +532,7 @@ function Workbench(props: {
           {props.beside}
           {puzzle.answer.map((a) => a.kind === "interval" ? (
             <fieldset key={a.id} className="ws-answer ws-interval" disabled={!props.editable}>
-              <legend>{a.prompt} (within {a.tolerance.abs ?? 0} {a.unit ?? ""} of the engine; at most 3 h wide)</legend>
+              <legend>{a.prompt} (within {a.tolerance.abs ?? 0} {a.unit ?? ""} of the exact answer; at most 3 h wide)</legend>
               <label>From <input type="text" inputMode="decimal" value={props.answers[`${a.id}:lo`] ?? ""}
                 onChange={(e) => props.onAnswer(`${a.id}:lo`, e.target.value)} data-testid={`ws-answer-${a.id}-lo`} /> h</label>
               <label>to <input type="text" inputMode="decimal" value={props.answers[`${a.id}:hi`] ?? ""}
@@ -658,7 +658,7 @@ function NotYet({ campaign, save, position }: { campaign: Campaign; save: SaveGa
       {next ? (
         <>
           <h2>Next: {next.title}</h2>
-          <p>This puzzle's requirement values are still being set from engine runs, so it cannot be graded yet.{" "}
+          <p>This puzzle's targets are still being set, so it cannot be graded yet.{" "}
             Your ledger is saved in this browser.</p>
         </>
       ) : <h2>The campaign so far is complete.</h2>}

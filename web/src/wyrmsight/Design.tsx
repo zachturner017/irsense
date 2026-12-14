@@ -86,7 +86,7 @@ export function PreviewView({ p, busy, error, showDiurnal, lens }: {
     <section className="ws-preview" aria-labelledby="ws-preview-h" data-testid="ws-preview" aria-busy={busy}>
       <h3 id="ws-preview-h">{lens === "guild" ? "The glass on the bench" : "Preview"}</h3>
       {error ? <p className="banner error" role="alert">{error}</p> : null}
-      {!p ? <p role="status" className="ws-note">{busy ? "The engine is working…" : "Set every control to see the preview."}</p> : (
+      {!p ? <p role="status" className="ws-note">{busy ? "Working it out…" : "Set every control to see the preview."}</p> : (
         <>
           <table className="ws-table" data-testid="ws-preview-table">
             <caption>{lens === "guild" ? "Sighting reach" : "Detection range at Pd 0.9"} by step (no grade until you test-fire)</caption>

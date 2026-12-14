@@ -84,7 +84,7 @@ export function Debrief({ verdict, puzzle, lens }: { verdict: Verdict; puzzle: P
           {verdict.answers.map((a) => (
             <li key={a.id}>
               {prompts[a.id]}: you said {answerText(metrics[a.id], a.given)}
-              {a.reference !== null ? <> · the engine says <strong data-testid={`ws-ref-${a.id}`}>{refText(metrics[a.id], a.reference)}</strong></> : null}
+              {a.reference !== null ? <> · the exact answer is <strong data-testid={`ws-ref-${a.id}`}>{refText(metrics[a.id], a.reference)}</strong></> : null}
               {a.off ? <> · <strong>too {metrics[a.id] === "crossover_hours" ? (a.off === "high" ? "late" : "early") : a.off}</strong></> : null}
               {a.slip ? <div className="ws-slip" data-testid={`ws-slip-${a.id}`}>{a.slip}</div> : null}
             </li>
@@ -103,7 +103,7 @@ export function Debrief({ verdict, puzzle, lens }: { verdict: Verdict; puzzle: P
           <summary>{verdict.passed ? "Real physics" : "How to get there"}: {prompts[a.id]}</summary>
           <Tex tex={a.working.equation} />
           <ol>{a.working.steps.map((s, j) => <li key={j}>{s}</li>)}</ol>
-          <p className="ws-note">Computed by {a.working.functions.join(", ")}.</p>
+          {lens === "guild" ? null : <p className="ws-note">Computed by {a.working.functions.join(", ")}.</p>}
         </details>
       ) : null)}
     </section>
@@ -259,7 +259,7 @@ function PredictionVsResult({ verdict, lens }: { verdict: Verdict; lens: Lens })
   const p = verdict.prediction;
   const r = p.reason;
   // until the estimate holds the engine's answer stays hidden, right or wrong, so the result cannot give it away (W41)
-  const found = p.correct !== null && p.answer === null ? <>The engine's answer shows once your estimate holds.</>
+  const found = p.correct !== null && p.answer === null ? <>The answer shows once your estimate holds.</>
     : p.correct === true ? <><strong>{choiceLabel(p.value, lens)}</strong> (right).</>
     : p.correct === false && p.answer ? <><strong>{p.answer.split(" or ").map((x) => choiceLabel(x, lens)).join(" or ")}</strong>.</>
       : <>See the result above.</>;
@@ -271,7 +271,7 @@ function PredictionVsResult({ verdict, lens }: { verdict: Verdict; lens: Lens })
           {r ? <>, because {[r.text ? `“${r.text.replace(/\.$/, "")}”` : null, r.own ? `“${r.own}”` : null].filter(Boolean).join(" and ")}</> : null}.</p>
       </div>
       <div>
-        <h4>The engine found</h4>
+        <h4>What the working found</h4>
         <p>{found}</p>
       </div>
       {r?.note ? (

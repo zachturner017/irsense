@@ -456,7 +456,7 @@ test("UX 2: the table is not in the page until the prediction is committed, with
   await expect(page.getByTestId("ws-prediction-result")).toContainText("You predicted");
   await expect(page.getByTestId("ws-prediction-result")).toContainText("the drake is barely warm");
   await expect(page.getByTestId("ws-reason-note")).toContainText("Once your estimate holds");
-  await expect(page.getByTestId("ws-prediction-result")).toContainText("The engine's answer shows once your estimate holds");
+  await expect(page.getByTestId("ws-prediction-result")).toContainText("The answer shows once your estimate holds");
   await expect(page.getByTestId("ws-prediction-result")).not.toContainText("(right)");    // a right guess is not confirmed early
   await page.getByTestId("ws-revise").click();
   await page.getByTestId("ws-answer-mwir-share").fill("1.4");
@@ -623,14 +623,14 @@ test("UX 6: a first-time visitor reaches Wyrmsight in one click; the engine page
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await expect(page.getByTestId("landing-learn")).toBeFocused();                     // the default
-  await expect(page.getByTestId("landing-explore")).toContainText("Explore the engine");
+  await expect(page.getByTestId("landing-explore")).toContainText("Explore the simulator");
   await page.getByTestId("landing-learn").click();                                    // one click
   await expect(page.getByTestId("ws-prologue")).toBeVisible();
   expect(new URL(page.url()).search).toBe("?view=wyrmsight");
   // the engine pages: off the Wyrmsight header, under Expert tools in the menu, with a note
   await expect(page.locator(".ws-top a")).toHaveCount(0);
   await page.getByTestId("ws-menu").click();
-  await expect(page.getByTestId("ws-menu-panel")).toContainText("The engine's own pages");
+  await expect(page.getByTestId("ws-menu-panel")).toContainText("The full simulator");
   await expect(page.getByTestId("ws-expert-imager")).toHaveAttribute("href", "?view=imager");
   await expect(page.getByTestId("ws-expert-irst")).toHaveAttribute("href", "?view=irst");
   // the old addresses keep working
@@ -749,4 +749,26 @@ test("Prologue 0.1: the plot answers what the learner does, and a Try it list sa
   await expect(page.getByTestId("ws-try")).toContainText("Try it (3 of 3)");
   await expect(page.getByTestId("ws-try")).toContainText("That is the whole spectrum");
   await axe(page);
+});
+
+test("plain words: a player never reads \"engine\" (landing, Prologue, 1.1 and its debrief)", async ({ page }) => {
+  const noEngine = async () => expect(await page.locator("body").innerText()).not.toMatch(/engine/i);
+  await page.goto("/");
+  await noEngine();
+  await newcomer(page);
+  await noEngine();
+  await fresh(page);
+  await page.getByTestId("ws-menu").click();
+  await noEngine();
+  await page.getByTestId("ws-menu").click();
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByLabel("Far Glow 8–12 µm").check();
+  await giveReason(page);
+  await page.getByTestId("ws-commit").click();
+  await page.getByTestId("ws-answer-mwir-share").fill("0.24");
+  await page.getByTestId("ws-answer-lwir-share").fill("26.7");
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toBeVisible();
+  await page.locator("details").evaluateAll((ds) => ds.forEach((d) => ((d as HTMLDetailsElement).open = true)));
+  await noEngine();
 });
