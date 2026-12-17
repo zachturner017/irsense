@@ -35,7 +35,7 @@ export function LastTry({ verdict, puzzle }: { verdict: Verdict; puzzle: Puzzle 
           </li>
         ))}
       </ul>
-      {missed.map((a) => a.working ? (
+      {missed.map((a) => a.working?.steps ? (
         <details key={a.id} open className="ws-physics">
           <summary>How to get there: {prompts[a.id]}</summary>
           <Tex tex={a.working.equation} />
@@ -98,7 +98,7 @@ export function Debrief({ verdict, puzzle, lens }: { verdict: Verdict; puzzle: P
           <span className="ws-note">{verdict.learning ? " (finishing and a right prediction; hints and the working are free in this chapter)"
             : " (finishing, a right prediction, no hints)"}</span></p>
       ) : null}
-      {withWorking.map((a, i) => a.working ? (
+      {withWorking.map((a, i) => a.working?.steps ? (
         <details key={a.id} open={i === 0 || !a.passed} className="ws-physics" data-testid={`ws-working-${a.id}`}>
           <summary>{verdict.passed ? "Real physics" : "How to get there"}: {prompts[a.id]}</summary>
           <Tex tex={a.working.equation} />

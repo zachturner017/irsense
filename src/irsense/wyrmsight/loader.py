@@ -606,6 +606,30 @@ def _read_prediction(ctx, raw, path, answer_ids=()) -> M.Prediction:
                 ctx.error(rp + ("reference_choice",), "reference_choice names an unlocked control id")
             else:
                 resolve = dict(kind="reference_choice", control=uid)
+        elif next(iter(rv)) == "best_at_step":
+            # {best_at_step: {control: <unlocked id>, step: <label>}}: the right choice is the control's choice with the
+            # longest reach (Pd 0.9) at that step; checked against the unlocked controls and steps by the puzzle reader
+            spec = rv["best_at_step"]
+            if not isinstance(spec, dict) or set(spec) != {"control", "step"} or not all(isinstance(v, str) for v in spec.values()):
+                ctx.error(rp + ("best_at_step",), "best_at_step takes control: <unlocked id> and step: <step label>")
+            else:
+                resolve = dict(kind="best_at_step", **spec)
+        elif next(iter(rv)) == "trend":
+            # {trend: {control: <unlocked id>, same_within: <fraction>}}: a direction prediction, decided by the reach at
+            # the control's lowest and highest allowed values; same_within is a game rule for "about the same"
+            spec = rv["trend"]
+            if (kind != "direction" or not isinstance(spec, dict) or set(spec) != {"control", "same_within"}
+                    or not isinstance(spec.get("control"), str) or not (_num(spec.get("same_within")) and 0 < spec["same_within"] < 1)):
+                ctx.error(rp + ("trend",), "trend takes control: <unlocked id> and same_within: a fraction, on a direction prediction")
+            else:
+                resolve = dict(kind="trend", control=spec["control"], same_within=float(spec["same_within"]))
+        elif next(iter(rv)) == "verdict":
+            # {verdict: {pass: <choice>, fail: <choice>}}: the right choice is whether the design under test holds
+            spec = rv["verdict"]
+            if not isinstance(spec, dict) or set(spec) != {"pass", "fail"} or not set(spec.values()) <= set(choices or ()):
+                ctx.error(rp + ("verdict",), "verdict takes pass: <choice> and fail: <choice>")
+            else:
+                resolve = dict(kind="verdict", **{k: str(v) for k, v in spec.items()})
         else:
             rkind, mp = next(iter(rv.items()))
             if not isinstance(mp, dict) or set(mp) != set(choices or ()):
@@ -907,6 +931,15 @@ def _read_puzzle(ctx, lib, raw, path, chapter_no, mentors) -> M.Puzzle | None:
             if u is None or not u.choices or set(u.choices) != set(predict.choices or ()):
                 ctx.error(path + ("predict", "resolve", "reference_choice"),
                           "reference_choice names an unlocked control whose choices are the prediction's choices")
+        if rs is not None and rs["kind"] in ("best_at_step", "trend"):
+            u = next((x for x in unlocked if x.id == rs["control"]), None)
+            if rs["kind"] == "best_at_step" and (u is None or not u.choices or set(u.choices) != set(predict.choices or ())):
+                ctx.error(path + ("predict", "resolve", "best_at_step"),
+                          "best_at_step names an unlocked control whose choices are the prediction's choices")
+            elif rs["kind"] == "best_at_step" and rs["step"] not in {s.label for s in steps}:
+                ctx.error(path + ("predict", "resolve", "best_at_step"), f"step '{rs['step']}' is not one of this puzzle's steps")
+            elif rs["kind"] == "trend" and (u is None or u.min is None or u.max is None):
+                ctx.error(path + ("predict", "resolve", "trend"), "trend names an unlocked control with min and max")
     else:
         if graded:
             ctx.error(path, "missing key 'predict' (a graded puzzle asks for a prediction first)")

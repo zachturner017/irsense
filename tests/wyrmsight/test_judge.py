@@ -180,20 +180,20 @@ def test_requirement_verdict_and_validity_gate(camp):
     outside = M.Step(label="Steaming South", uses=(), overrides={**camp.puzzles[pid].steps[0].overrides,
                      "geometry": {"sensor_altitude_m": 8000.0, "source_altitude_m": 8000.0, "range_stop_km": 200.0}})
     c = _with_numbers(camp, pid, 1.0, steps=(outside,))
-    v = J.judge(c, Ledger(), pid, candidate={"band": "MWIR"}, prediction="yes")
+    v = J.judge(c, Ledger(), pid, candidate={"band": "MWIR"}, prediction="MWIR")
     assert all(r["passed"] for r in v["requirements"]) and v["validity_gate"] and not v["passed"]
     c = _with_numbers(camp, pid, 1.0)
-    v = J.judge(c, Ledger(), pid, candidate={"band": "MWIR"}, prediction="yes")
+    v = J.judge(c, Ledger(), pid, candidate={"band": "MWIR"}, prediction="MWIR")
     assert v["validity_gate"] == [], v["validity_gate"]
     r = v["requirements"][0]
     assert v["passed"] and r["passed"] and v["margin"] == pytest.approx(r["ratio"])
     rng = v["steps"]["Steaming South"]["range_pd90_km"]
     assert r["ratio"] == pytest.approx(rng["value_km"] / 1.0)
     assert v["stars"]["margin"] == 3
-    v2 = J.judge(c, Ledger(), pid, candidate={"band": "MWIR"}, prediction="yes")
+    v2 = J.judge(c, Ledger(), pid, candidate={"band": "MWIR"}, prediction="MWIR")
     assert v2 == v                                                     # deterministic with the engine in the loop
     high = _with_numbers(camp, pid, 1e4)
-    assert not J.judge(high, Ledger(), pid, candidate={"band": "MWIR"}, prediction="yes")["passed"]
+    assert not J.judge(high, Ledger(), pid, candidate={"band": "MWIR"}, prediction="MWIR")["passed"]
 
 
 def test_crossover_window_answers(camp):
@@ -343,3 +343,65 @@ def test_stars_rule_is_noted_once_before_it_first_applies(camp):
     shown = {k: v for k, v in notes.items() if v}
     assert list(shown) == [P11, "ch2-p1-thirsty"]
     assert "free" in shown[P11] and "hints count" in shown["ch2-p1-thirsty"]
+
+
+# ----------------------------------------------------------------------------- Chapter 2 (PLAN.md W51-W52)
+def test_ch2_predictions_are_decided_by_the_engine(camp):
+    """2.1 (best glow-colour in the Frostmarch), 2.3 (which way the reach moves as the patrol climbs) and the Second
+    Proving (does your design hold) are resolved by engine runs."""
+    from irsense.wyrmsight.solve import reference_ledger
+    led = reference_ledger(camp, "ch2-p1-thirsty")
+    v = J.judge(camp, led, "ch2-p1-thirsty", candidate={"band": "MWIR"}, prediction="MWIR")
+    assert v["passed"] and v["prediction"]["correct"] is False and v["prediction"]["answer"] == "LWIR"
+    v = J.judge(camp, led, "ch2-p1-thirsty", candidate={"band": "LWIR"}, prediction="LWIR")
+    assert not v["passed"] and v["prediction"]["correct"] is True      # a design puzzle has no estimate to hide it behind
+    led = reference_ledger(camp, "ch2-p3-climb")
+    v = J.judge(camp, led, "ch2-p3-climb", candidate={"geometry.sensor_altitude_m": 6000.0}, prediction="up")
+    assert v["passed"] and v["prediction"]["correct"] is True and v["stars"]["insight"] == 3
+    led = reference_ledger(camp, "ch2-proving")
+    v = J.judge(camp, led, "ch2-proving", prediction="no")
+    assert v["passed"] and v["prediction"]["correct"] is False and v["prediction"]["answer"] == "yes"
+
+
+def test_ch2_reason_claims(camp):
+    """The Chapter 2 reason notes' numbers and mechanisms, checked against the engine."""
+    from irsense.irst_attribution import attribute
+    from irsense.wyrmsight.judge import puzzle_config
+    from irsense.wyrmsight.loader import page_config
+    from irsense.wyrmsight.solve import reference_ledger
+    led = reference_ledger(camp, "ch2-p1-thirsty")
+    pv = {b: J.preview(camp, led, "ch2-p1-thirsty", candidate={"band": b})["steps"] for b in ("MWIR", "LWIR")}
+    r = lambda b, s: pv[b][s]["range_pd90_km"]                                    # noqa: E731
+    assert f"{r('MWIR', 'Steaming South')['value_km']:.1f}" == "26.8" and f"{r('LWIR', 'Steaming South')['value_km']:.1f}" == "19.2"
+    assert f"{r('MWIR', 'Frostmarch')['value_km']:.1f}" == "51.7"
+    assert r("LWIR", "Frostmarch")["status"] == "beyond" and r("LWIR", "Frostmarch")["value_km"] == pytest.approx(55.0)
+    sa = J.step_attribution(camp, led, "ch2-p1-thirsty", {"band": "LWIR"})["comparisons"][0]["stages"]
+    assert max(sa, key=lambda s: abs(s["effect"]))["stage"] == "transmission"             # "most of the gain is sky-drink"
+    led = reference_ledger(camp, "ch2-p3-climb")
+    p = camp.puzzles["ch2-p3-climb"]
+    reach = {a: J.preview(camp, led, p.id, candidate={"geometry.sensor_altitude_m": a})["steps"]["humid haze"]["range_pd90_km"]["value_km"]
+             for a in (3000.0, 12000.0)}
+    assert f"{reach[3000.0]:.1f}" == "24.1" and f"{reach[12000.0]:.1f}" == "40.6"
+    cfg = lambda a: page_config("irst", puzzle_config(camp, led, p, {"geometry.sensor_altitude_m": a}))   # noqa: E731
+    st = attribute(cfg(3000.0), cfg(12000.0))["stages"]
+    assert max(st, key=lambda s: abs(s["effect"]))["stage"] == "transmission"
+    # the Proving: the Steaming South is the harder sky for the reference design
+    v = J.judge(camp, reference_ledger(camp, "ch2-proving"), "ch2-proving", prediction="yes")
+    assert v["steps"]["Frostmarch"]["range_pd90_km"]["value_km"] > v["steps"]["Steaming South"]["range_pd90_km"]["value_km"]
+
+
+def test_every_graded_prediction_offers_reasons(camp):
+    for p in camp.puzzles.values():
+        if p.graded and p.predict.kind != "none":
+            assert 2 <= len(p.predict.reasons) <= 4, p.id
+            assert p.predict.resolve is not None, p.id
+
+
+def test_valley_fog_shows_its_working(camp):
+    from irsense.wyrmsight.solve import reference_ledger
+    v = J.judge(camp, reference_ledger(camp, "ch2-p2-fog"), "ch2-p2-fog", answers={"surviving-share": 0.19})
+    w = v["answers"][0]["working"]
+    assert v["passed"] and len(w["steps"]) == 3 and "27.9 km" in w["steps"][0] and "5.2 km" in w["steps"][1]
+    assert "pd" not in v["steps"]["fog"]                                          # curves stay out of the verdict
+    p = J.preview(camp, reference_ledger(camp, "ch2-p2-fog"), "ch2-p2-fog")
+    assert len(p["steps"]["fog"]["pd"]) == len(p["steps"]["fog"]["ranges_km"])

@@ -254,6 +254,13 @@ async function afterOneOne(page: Page) {
   await expect(page.getByTestId("ws-position")).toContainText("Brightest Is Not Best");
 }
 
+/** A chapter lesson stands before its puzzle until it is read. */
+async function readLesson(page: Page, title: string) {
+  await expect(page.getByTestId("ws-chapter-lesson")).toContainText(title);
+  await page.getByTestId("ws-lesson-continue").click();
+  await expect(page.getByTestId("ws-brief")).toBeVisible();
+}
+
 async function predictAndDesign(page: Page, prediction: string) {
   await page.getByTestId("ws-to-predict").click();
   await page.getByTestId(`ws-predict-${prediction}`).check();
@@ -269,6 +276,9 @@ async function lockWith(page: Page) {
 test("Chapter 1: band choice, roosting hours, First Proving, redeploy report, chapter end", async ({ page }) => {
   test.setTimeout(120_000);
   await afterOneOne(page);
+
+  // the chapter's lesson comes before 1.2, once (PLAN.md W53)
+  await readLesson(page, "Reach, and the Whole Crystal");
 
   // 1.2: the brighter-looking choice falls short; the other holds
   await predictAndDesign(page, "MWIR");
@@ -289,6 +299,7 @@ test("Chapter 1: band choice, roosting hours, First Proving, redeploy report, ch
 
   // 1.3: scrub the hour, read where the curves cross, mark a window
   await expect(page.getByTestId("ws-position")).toContainText("The Roosting Drake");
+  await readLesson(page, "When Rock and Drake Glow Alike");
   await page.getByTestId("ws-to-predict").click();                              // 1.3 has no table to promise
   await expect(page.getByTestId("ws-predict-note")).toHaveText(/what you have learned so far\. The controls and their plots open once you commit\./);
   await page.getByTestId("ws-predict-dawn").check();
@@ -773,4 +784,98 @@ test("plain words: a player never reads \"engine\" (landing, Prologue, 1.1 and i
   await expect(page.getByTestId("ws-debrief")).toBeVisible();
   await page.locator("details").evaluateAll((ds) => ds.forEach((d) => ((d as HTMLDetailsElement).open = true)));
   await noEngine();
+});
+
+/** Chapter 1 locked at the guild's reference designs, through the API; the game opens on Chapter 2. */
+async function afterChapterOne(page: Page) {
+  await fresh(page);
+  const ok = await page.evaluate(async () => {
+    const c = await (await fetch("api/wyrmsight/campaign")).json();
+    let save = c.new_save;
+    const steps: [string, Record<string, unknown>][] = [
+      ["ch1-p1-heat-seen", { answers: { "mwir-share": 0.0143, "lwir-share": 0.267 }, prediction: "Far Glow 8–12 µm" }],
+      ["ch1-p2-brightest", { candidate: { band: "MWIR" }, prediction: "MWIR" }],
+      ["ch1-p3-roosting", { candidate: { "site.local_hour": 6.0 }, answers: { "hardest-hours": [6.0, 6.2] }, prediction: "dawn" }],
+      ["ch1-proving", { candidate: { band: "LWIR" }, prediction: "LWIR" }],
+    ];
+    for (const [pid, j] of steps) {
+      const r = await fetch("api/wyrmsight/lock", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ save, puzzle: pid, hints_used: 0, ...j }) });
+      if (!r.ok) return `${pid}: ${await r.text()}`;
+      save = (await r.json()).save;
+    }
+    localStorage.setItem("wyrmsight.save.v1", JSON.stringify(save));
+    return "ok";
+  });
+  expect(ok).toBe("ok");
+  await page.reload();
+  await expect(page.getByTestId("ws-position")).toContainText("Chapter 2");
+}
+
+test("Chapter 2: lessons first, engine-decided predictions with reasons, the fog plot, the Second Proving", async ({ page }) => {
+  test.setTimeout(180_000);
+  await afterChapterOne(page);
+
+  // the lesson stands before 2.1, once; it can be read again from the brief
+  await readLesson(page, "The Thirsty Sky");
+  await page.reload();
+  await expect(page.getByTestId("ws-chapter-lesson")).toHaveCount(0);
+  await page.getByTestId("ws-reread-lesson").click();
+  await expect(page.getByTestId("ws-chapter-lesson")).toContainText("Water vapour");
+  await page.getByTestId("ws-lesson-continue").click();
+
+  // 2.1: which colour reaches further in the Frostmarch? The engine says the Far Glow, though the Middle Glow wins here
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByTestId("ws-predict-MWIR").check();
+  await page.getByTestId("ws-reason-same-everywhere").check();
+  await page.getByTestId("ws-commit").click();
+  await page.getByTestId("ws-u-band-MWIR").check();
+  await expect(page.getByTestId("ws-reach-Frostmarch")).toContainText("km", { timeout: 30_000 });
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The design holds", { timeout: 30_000 });
+  await expect(page.getByTestId("ws-prediction-result")).toContainText("Far Glow");
+  await expect(page.getByTestId("ws-debrief")).toContainText("Which glow-colour wins depends on the air");
+  await expect(page.getByTestId("ws-stars")).toContainText("★★☆");
+  await axe(page);
+  await lockWith(page);
+
+  // 2.2: read the two Pd curves, divide; the working shows both reaches
+  await readLesson(page, "Fog and Haze");
+  await page.getByTestId("ws-to-predict").click();                              // nothing to predict: straight to the work
+  await expect(page.getByTestId("ws-pd-plot")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("ws-answer-surviving-share").fill("0.19");
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The estimate holds", { timeout: 30_000 });
+  await expect(page.getByTestId("ws-working-surviving-share")).toContainText("27.9 km");
+  await axe(page);
+  await lockWith(page);
+
+  // 2.3: the reach grows with height (decided by the lowest and highest patrol)
+  await readLesson(page, "Height and Path");
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByTestId("ws-predict-up").check();
+  await page.getByTestId("ws-reason-above-the-wet").check();
+  await page.getByTestId("ws-commit").click();
+  await page.getByTestId("ws-u-geometry.sensor_altitude_m").fill("6000");
+  await expect(page.getByTestId("ws-reach-humid haze")).toContainText("km", { timeout: 30_000 });
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The design holds", { timeout: 30_000 });
+  await expect(page.getByTestId("ws-prediction-result")).toContainText("(right)");
+  await expect(page.getByTestId("ws-debrief")).toContainText("24.1 km at 3 km up to 40.6 km");
+  await expect(page.getByTestId("ws-stars")).toContainText("★★★");
+  await lockWith(page);
+
+  // the Second Proving: your locked colour and height in both skies
+  await expect(page.getByTestId("ws-position")).toContainText("The Second Proving");
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByTestId("ws-predict-yes").check();
+  await page.getByTestId("ws-reason-dry-is-easier").check();
+  await page.getByTestId("ws-commit").click();
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The design holds", { timeout: 60_000 });
+  await expect(page.getByTestId("ws-prediction-result")).toContainText("(right)");
+  await lockWith(page);
+  await expect(page.getByTestId("ws-chapter-end")).toContainText("Chapter 2 complete", { timeout: 30_000 });
+  await expect(page.getByTestId("ws-chapter-end")).toContainText("The Thirsty Sky · Middle Glow");
+  await axe(page);
 });

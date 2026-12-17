@@ -183,3 +183,7 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 .ws-try li { margin: 4px 0; }
 .ws-try li.done { color: var(--text-secondary); }
 .ws-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Chapter lessons: the "read it again" link under the brief */
+.ws-linkish { background: none; border: none; padding: 0 0 8px; min-height: 44px; color: var(--accent-text); text-decoration: underline; cursor: pointer; font: inherit; text-align: left; }
+.ws-control .ws-choice { margin-right: 20px; }

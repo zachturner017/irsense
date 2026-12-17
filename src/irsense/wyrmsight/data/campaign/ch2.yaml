@@ -78,9 +78,28 @@ puzzles:
     unlocked:
       - {preset: band, choices: [MWIR, LWIR]}
     predict:
+      # PLAN.md W52: was "will the winner also hold the reach in the Frostmarch?", which the engine answers yes for
+      # either colour; this asks the question the chapter teaches (the best band depends on the air)
       kind: choice
-      prompt: Will the glow-colour that wins in the Steaming South also hold the reach in the Frostmarch?
-      choices: ["yes", "no"]
+      prompt: Which glow-colour will reach further in the dry, cold Frostmarch?
+      choices: [MWIR, LWIR]
+      resolve: {best_at_step: {control: band, step: Frostmarch}}
+      reasons:
+        - id: same-everywhere
+          text: The glow-colour that wins in wet air wins everywhere.
+          note: >
+            Not here. The Middle Glow wins in the Steaming South (26.8 km against 19.2 km), but in the dry Frostmarch the
+            Far Glow reaches further (beyond 55 km against 51.7 km). Which glow-colour wins depends on the air.
+        - id: wet-air-far-glow
+          text: Wet air drinks more of the Far Glow, so in dry air the Far Glow gets its reach back.
+          note: >
+            That is what the working shows. From the Steaming South to the Frostmarch the Far Glow's reach grows from
+            19.2 km to beyond 55 km, and most of the gain is sky-drink.
+        - id: cold-place
+          text: In a cold place everything glows at long wavelengths, so the Far Glow sees better.
+          note: >
+            The drake is the same warm drake in both places, so its own glow does not change. What changes most is the
+            air: dry air lets more of the Far Glow through (most of the gain is sky-drink).
     requirement:
       - {metric: range_pd90_km, op: ">=", value: 22.7, steps: [Steaming South]}
     solve: {rule: split, frozen_with: "0.2.0.dev0"}
@@ -150,6 +169,24 @@ puzzles:
     predict:
       kind: direction
       prompt: As the patrol climbs, does the reach grow or shrink?
+      # the reach at the lowest and highest allowed patrol; within 5 % counts as "about the same" (a game rule)
+      resolve: {trend: {control: geometry.sensor_altitude_m, same_within: 0.05}}
+      reasons:
+        - id: above-the-wet
+          text: Climbing puts the wettest, haziest air below the patrol.
+          note: >
+            That is what the working shows. The reach grows from 24.1 km at 3 km up to 40.6 km at 12 km, and most of
+            the gain is sky-drink: less of the sight line runs through the wet air near the ground.
+        - id: longer-path
+          text: Climbing lengthens the slant path to a low drake, so the reach shrinks.
+          note: >
+            The path does get longer, but here the drier air on it matters more: the reach grows from 24.1 km at 3 km
+            up to 40.6 km at 12 km.
+        - id: same-drake
+          text: The drake is the same size at any height, so the reach stays about the same.
+          note: >
+            The drake is the same, but the air between it and the glass is not: the reach grows from 24.1 km at 3 km
+            up to 40.6 km at 12 km.
     requirement:
       - {metric: range_pd90_km, op: ">=", value: 31.3}
     # authoring input: the reach is what the glass gives at 6 km; the sweep finds the lowest patrol that matches it
@@ -181,6 +218,23 @@ puzzles:
       kind: choice
       prompt: Will your design meet the reach in both skies?
       choices: ["yes", "no"]
+      resolve: {verdict: {pass: "yes", fail: "no"}}     # decided by your own design's test-fire
+      reasons:
+        - id: locked-held
+          text: Each choice I locked already met its own reach.
+          note: >
+            That is why it holds. The patrol height was chosen to meet the reach in the humid haze of the Steaming
+            South, and that is the harder of the two skies.
+        - id: dry-is-easier
+          text: Dry air is easier, so if the Steaming South holds, the Frostmarch holds too.
+          note: >
+            Right for this design: the Frostmarch's dry air drinks less of the glow, so the Steaming South decides the
+            Proving.
+        - id: twice-the-risk
+          text: Two skies are two chances to fall short.
+          note: >
+            Each sky is its own test, but they are not equally hard. The Steaming South's wet air is the one that
+            limits the reach.
     requirement:
       - {metric: range_pd90_km, op: ">=", value: 31.0}
     solve: {rule: reference, frozen_with: "0.2.0.dev0"}

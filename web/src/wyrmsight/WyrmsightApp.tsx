@@ -3,14 +3,14 @@
 // lock fired, the chapter's end, and the next puzzle. A reopened decision starts with its old design filled in.
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { clearStoredSave, fetchCampaign, fetchPuzzle, judge, loadPrologue, loadStoredSave, lock, replay, storeSave, warm } from "./api";
+import { clearLessonsRead, clearStoredSave, fetchCampaign, fetchPuzzle, judge, loadLessonsRead, loadPrologue, loadStoredSave, lock, replay, storeLessonsRead, storeSave, warm } from "./api";
 import type { Campaign, ChangeRequest, Judging, PendingRequest, Puzzle, Regrade, SaveGame, Verdict } from "./api";
 import { hasReason, initial, parseNumber, percentToFraction, reduce, toDraft } from "./state";
 import { calc } from "./calc";
-import { Prologue } from "./Prologue";
+import { LessonView, Prologue } from "./Prologue";
 import { HintLadder, MethodView, EquationCardView, Paragraphs } from "./Teaching";
 import { SpectrumPlot } from "./SpectrumPlot";
-import { DesignControls, PreviewView, usePreview } from "./Design";
+import { DesignControls, PdPlot, PreviewView, usePreview } from "./Design";
 import { ChapterEnd, Debrief, LastTry, reasonText, RegradePanel, RequestPanel, StepWhy } from "./Outcome";
 import { choiceLabel, type Lens } from "./lens";
 import "./wyrmsight.css";
@@ -73,6 +73,8 @@ export function WyrmsightApp() {
   const [loop, dispatch] = useReducer(reduce, initial(""));
   const [inPrologue, setInPrologue] = useState(false);
   const [showMap, setShowMap] = useState(false);           // the chapter map (UX item 7)
+  const [lessonsRead, setLessonsRead] = useState<Set<string>>(() => loadLessonsRead());   // chapter lessons (PLAN.md W53)
+  const [rereading, setRereading] = useState(false);
   const [confirmRestart, setConfirmRestart] = useState(false);
   const [requests, setRequests] = useState<ChangeRequest[] | null>(null);
   const [chapterEnd, setChapterEnd] = useState<number | null>(null);
@@ -152,6 +154,8 @@ export function WyrmsightApp() {
   const designReady = !!puzzle && puzzle.unlocked.every((u) => loop.candidate[u.id] !== undefined);
   const designing = ["design", "testfire", "debrief", "locking", "done"].includes(loop.phase);
   const pv = usePreview(save, puzzle, loop.candidate, designing && designReady && puzzle?.page !== undefined);
+  // a page plot as the estimate's method (Valley Fog reads the Pd curves): the puzzle's own steps, nothing to design
+  const pagePlot = usePreview(save, puzzle, {}, puzzle?.method?.kind === "page_plot" && !puzzle.unlocked.length);
 
   const judging = useCallback((): Judging | null => {
     if (!puzzle || !designReady) return null;
@@ -238,6 +242,8 @@ export function WyrmsightApp() {
   const restart = () => {
     if (!campaign) return;
     clearStoredSave();
+    clearLessonsRead();
+    setLessonsRead(new Set());
     setRequests(null);
     setChapterEnd(null);
     setRegrade(null);
@@ -274,6 +280,13 @@ export function WyrmsightApp() {
     ?? campaign.chapters[campaign.chapters.length - 1];
   const prologue = campaign.chapters.find((c) => c.prologue);
   const mentor = puzzle ? campaign.mentors[puzzle.mentor] : null;
+  // the chapter lesson that comes just before this puzzle in its chapter's sequence (lesson.before), read once first
+  const lessonFor = (() => {
+    if (!puzzle) return null;
+    const seq = campaign.chapters.find((c) => c.puzzles.some((p) => p.id === puzzle.id))?.sequence ?? [];
+    const i = seq.findIndex((x) => x.kind === "puzzle" && x.id === puzzle.id);
+    return i > 0 && seq[i - 1].kind === "lesson" ? seq[i - 1] : null;
+  })();
   const reopening = puzzle ? pendingFor(save, puzzle.id) : null;
   const hasSlate = !!puzzle && (puzzle.answer.length > 0 || puzzle.method !== null || puzzle.equations.length > 0);
 
@@ -335,6 +348,20 @@ export function WyrmsightApp() {
           <ChapterEnd campaign={campaign} save={save} chapter={chapterEnd} lens={lens} onContinue={() => setChapterEnd(null)} />
         ) : !puzzle ? (
           <NotYet campaign={campaign} position={position} />
+        ) : lessonFor && (!lessonsRead.has(lessonFor.id) || rereading) ? (
+          <article className="ws-card" aria-labelledby="ws-lesson-h" data-testid="ws-chapter-lesson">
+            <p className="ws-note">Before {puzzle.title}: a lesson</p>
+            <h2 id="ws-lesson-h">{lessonFor.title}</h2>
+            <LessonView key={lessonFor.id} id={lessonFor.id} campaign={campaign} />
+            <div className="ws-nav">
+              <button type="button" className="primary" data-testid="ws-lesson-continue" onClick={() => {
+                const next = new Set(lessonsRead).add(lessonFor.id);
+                storeLessonsRead(next);
+                setLessonsRead(next);
+                setRereading(false);
+              }}>{rereading ? "Back to the puzzle" : `On to ${puzzle.title}`}</button>
+            </div>
+          </article>
         ) : (
           <article className="ws-card" aria-labelledby="ws-title">
             <h2 id="ws-title">{puzzle.title}</h2>
@@ -342,6 +369,8 @@ export function WyrmsightApp() {
             {reopening ? <p className="banner" role="note" data-testid="ws-reopened">Reopened by a change request. Your previous design is filled in; lock it again when it holds.</p> : null}
             {puzzle.story ? <Paragraphs text={puzzle.story} testId="ws-story" /> : null}
             <p className="ws-brief" data-testid="ws-brief"><strong>{puzzle.brief}</strong></p>
+            {lessonFor ? <button type="button" className="ws-linkish" onClick={() => setRereading(true)} data-testid="ws-reread-lesson">
+              Read the lesson again: {lessonFor.title}</button> : null}
             {puzzle.requirement.length ? (
               <p className="ws-needed" data-testid="ws-needed">
                 {lens === "guild" ? "The Marshal needs" : "Requirement"}: {puzzle.requirement.map((r) =>
@@ -414,6 +443,9 @@ export function WyrmsightApp() {
                 ) : null}
                 {hasSlate ? (
                   <Workbench puzzle={puzzle} answers={loop.answers} editable={loop.phase === "design"}
+                    method={puzzle.method?.kind === "page_plot"
+                      ? (pagePlot.preview ? <PdPlot p={pagePlot.preview} lens={lens} />
+                        : <p role="status" className="ws-note">{pagePlot.error ?? "Drawing the curves…"}</p>) : undefined}
                     onAnswer={(id, text) => dispatch({ type: "answer", id, text })} scrollTo={loop.phase === "design"} scrollKey={tries}
                     beside={loop.phase === "design" && lastMiss ? <LastTry verdict={lastMiss} puzzle={puzzle} /> : null}>
                     <HintLadder puzzle={puzzle} shown={loop.hintsShown} onHint={() => dispatch({ type: "hint", max: puzzle.hint_ladder.length })}
@@ -482,6 +514,8 @@ export function WyrmsightApp() {
 function Workbench(props: {
   puzzle: Puzzle; answers: Record<string, string>; editable: boolean; onAnswer: (id: string, text: string) => void;
   scrollTo: boolean; children: ReactNode;
+  /** what to work from when the method is a page plot (rendered by the caller, which has the preview) */
+  method?: ReactNode;
   /** scrolls the work back into view when it changes (Try again) */
   scrollKey?: number;
   /** shown at the top of the slate: the last try's feedback and working (UX item 4) */
@@ -518,7 +552,7 @@ function Workbench(props: {
       <div className="ws-work" ref={ref} data-testid="ws-work">
         <div className="ws-work-material" data-testid="ws-work-material">
           {inUse.map((eq) => <EquationCardView key={eq.id} eq={eq} />)}
-          {puzzle.method ? <MethodView method={puzzle.method} bands={bands} /> : null}
+          {props.method ?? (puzzle.method ? <MethodView method={puzzle.method} bands={bands} /> : null)}
         </div>
         <section className="ws-slate" aria-labelledby="ws-slate-h">
           <h3 id="ws-slate-h">The guild's slate</h3>
