@@ -877,5 +877,6 @@ test("Chapter 2: lessons first, engine-decided predictions with reasons, the fog
   await lockWith(page);
   await expect(page.getByTestId("ws-chapter-end")).toContainText("Chapter 2 complete", { timeout: 30_000 });
   await expect(page.getByTestId("ws-chapter-end")).toContainText("The Thirsty Sky · Middle Glow");
+  await expect(page.getByTestId("ws-chapter-end")).toContainText("Climb Above It · 6000 m");      // with its unit
   await axe(page);
 });

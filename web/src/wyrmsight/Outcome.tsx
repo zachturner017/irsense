@@ -2,7 +2,7 @@
 // changes between steps), the change requests a lock fires, and the chapter's end.
 import { useEffect, useRef, useState } from "react";
 import { stepAttribution, type Attribution, type Campaign, type ChangeRequest, type Puzzle, type Regrade, type SaveGame, type StepAttribution, type Verdict } from "./api";
-import { choiceLabel, clock, reachText, stageLabel, type Lens } from "./lens";
+import { choiceLabel, clock, designText, reachText, stageLabel, type Lens } from "./lens";
 import { Tex } from "./Tex";
 
 const pct = (x: number) => `${(x * 100).toPrecision(3)} %`;
@@ -173,7 +173,8 @@ export function RequestPanel({ requests, campaign, onDismiss, lens }: {
               <p>{r.proving_title} no longer holds: {r.failing.map((f) => `${f.step} ${f.value ? reachText(f.value) : ""}${f.required ? ` against ${f.required} km` : ""}`).join("; ")}.</p>
               {r.reopens.length ? (
                 <p data-testid="ws-request-reopens">This reopens {r.reopens.map((c) => {
-                  const chose = Object.values(c.design).map((v) => choiceLabel(v, lens)).join(", ");
+                  const units = campaign.chapters.flatMap((ch) => ch.puzzles).find((p) => p.id === c.puzzle)?.units;
+                  const chose = designText(c.design, units, lens);
                   return `${c.title}${chose ? `, where you chose ${chose}` : ""}`;
                 }).join(", and ")}. Your earlier choice is filled in for you to change.</p>
               ) : null}
@@ -210,7 +211,7 @@ export function ChapterEnd({ campaign, save, chapter, lens, onContinue }: { camp
       <p>The Wing Marshal signs for the guild's work. Your work this chapter:</p>
       <ol>
         {entries.map((e) => (
-          <li key={e.seq}><strong>{titles[e.puzzle]}</strong>{Object.keys(e.diff).length ? ` · ${Object.values(e.design).map((v) => choiceLabel(v, lens)).join(", ")}` : ""}{" "}
+          <li key={e.seq}><strong>{titles[e.puzzle]}</strong>{Object.keys(e.diff).length ? ` · ${designText(e.design, ch.puzzles.find((p) => p.id === e.puzzle)?.units, lens)}` : ""}{" "}
             {"★".repeat(e.result?.stars?.insight ?? 0)}</li>
         ))}
       </ol>

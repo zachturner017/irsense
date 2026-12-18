@@ -50,6 +50,8 @@ export interface PuzzleSummary {
   mentor: string;
   graded: boolean;
   gradeable: boolean;
+  /** unit of each unlocked control ("m", "h"), so a locked choice reads "6000 m" */
+  units?: Record<string, string | null>;
 }
 
 export interface Campaign {
