@@ -78,6 +78,7 @@ test("puzzle 1.1: predict, miss, revise, pass, lock, resume after reload", async
   await expect(page.getByTestId("ws-predict")).toContainText("Far Glow 8–12 µm"); // the prediction is frozen
   await expect(page.getByLabel("Far Glow 8–12 µm")).toHaveCount(0);
 
+  await expect(page.getByTestId("ws-board")).toContainText("The guild's slate");   // art U4: the slate frame
   // the calculator
   await page.getByTestId("ws-calc").fill("2897.8/305");
   await expect(page.getByTestId("ws-calc-out")).toHaveText("9.50098");
@@ -330,6 +331,7 @@ test("Chapter 1: band choice, roosting hours, First Proving, redeploy report, ch
   await page.getByTestId("ws-u-band-LWIR").check();
   await page.getByTestId("ws-fire").click();
   await expect(page.getByTestId("ws-debrief")).toContainText("The design holds");
+  await expect(page.getByTestId("ws-proving-seal")).toContainText("The First Proving");   // art U2: the guild's seal
   await expect(page.getByTestId("ws-attr-dusk")).toContainText("heat-mark", { timeout: 20_000 });
   await page.getByTestId("ws-menu").click();
   await page.getByTestId("ws-lens-real").click();                              // the Lens: same numbers, real terms
@@ -350,6 +352,7 @@ test("Chapter 1: band choice, roosting hours, First Proving, redeploy report, ch
   await expect(page.getByTestId("ws-chapter-end")).toContainText("Chapter 1 complete");
   await expect(page.getByTestId("ws-chapter-end")).toContainText("Choose the Glow · Far Glow");
   await expect(page.getByTestId("ws-drake-wings-raised")).toBeVisible();        // art: the drake raises its wings
+  await expect(page.getByTestId("ws-medal-end")).toBeVisible();
   await axe(page);
   await page.getByTestId("ws-chapter-continue").click();
   await expect(page.getByTestId("ws-position")).toContainText("Chapter 2");
@@ -357,6 +360,7 @@ test("Chapter 1: band choice, roosting hours, First Proving, redeploy report, ch
   await expect(page.getByTestId("ws-position")).toContainText("The Thirsty Sky");
   await page.getByTestId("ws-position").click();
   await expect(page.getByTestId("ws-map-ch1")).toContainText("locked in");
+  await expect(page.getByTestId("ws-map-ch1").getByRole("img", { name: "Proving passed" })).toBeVisible();
 });
 
 test("saving: a reload resumes mid-puzzle, a save file loads, and an engine change regrades", async ({ page }) => {

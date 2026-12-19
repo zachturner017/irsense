@@ -14,6 +14,7 @@ import { HintLadder, MethodView, EquationCardView, Paragraphs } from "./Teaching
 import { SpectrumPlot } from "./SpectrumPlot";
 import { DesignControls, PdPlot, PreviewView, usePreview } from "./Design";
 import { Coin } from "./Economy";
+import { ProvingMedal } from "./Props";
 import { ChapterEnd, Debrief, LastTry, reasonText, RegradePanel, RequestPanel, StepWhy } from "./Outcome";
 import { choiceLabel, type Lens } from "./lens";
 import { liveEntry, Recap } from "./Recap";
@@ -603,7 +604,8 @@ export function WyrmsightApp() {
 
             {verdict && ["debrief", "locking", "done"].includes(loop.phase) ? (
               <>
-                <Debrief verdict={verdict} puzzle={puzzle} lens={lens} />
+                <Debrief verdict={verdict} puzzle={puzzle} lens={lens}
+                  proving={!!campaign?.chapters.some((c) => c.proving === puzzle.id)} />
                 {puzzle.steps.length > 1 ? <StepWhy save={save} puzzle={puzzle} candidate={loop.candidate} lens={lens} /> : null}
               </>
             ) : null}
@@ -689,9 +691,9 @@ function Workbench(props: {
           {inUse.map((eq) => <EquationCardView key={eq.id} eq={eq} />)}
           {props.method ?? (puzzle.method ? <MethodView method={puzzle.method} bands={bands} /> : null)}
         </div>
-        <section className="ws-slate" aria-labelledby="ws-slate-h">
+        <section className="ws-slate ws-slate-framed" aria-labelledby="ws-slate-h">
+          <div className="ws-board" data-testid="ws-board">
           <h3 id="ws-slate-h">The guild's slate</h3>
-          {props.beside}
           {puzzle.answer.map((a) => a.kind === "interval" ? (
             <fieldset key={a.id} className="ws-answer ws-interval" disabled={!props.editable}>
               <legend>{a.prompt} (within {a.tolerance.abs ?? 0} {a.unit ?? ""} of the exact answer; at most 3 h wide)</legend>
@@ -712,6 +714,8 @@ function Workbench(props: {
             </label>
           ))}
           {percent ? <span id="ws-unit" className="ws-note">Enter shares in percent.</span> : null}
+          </div>
+          {props.beside}
           {puzzle.answer.some((a) => a.kind !== "interval") ? (
             <>
               <label className="ws-calc">
@@ -775,7 +779,8 @@ function ChapterMap({ campaign, save, position, inPrologue, onPrologue, onClose,
           return (
             <li key={c.id} className={`${open ? "ws-map-open" : "ws-map-locked"}${inPlace.has(c.number) ? " ws-map-sel" : ""}`}
               data-chapter={c.number} data-testid={`ws-map-ch${c.number}`}>
-              <h3>{c.prologue ? `Prologue: ${c.title}` : `Chapter ${c.number}: ${c.title}`}{open ? null : <span className="ws-note"> (locked)</span>}</h3>
+              <h3>{c.prologue ? `Prologue: ${c.title}` : `Chapter ${c.number}: ${c.title}`}{open ? null : <span className="ws-note"> (locked)</span>}
+                {!c.prologue && done.has(c.proving) ? <> <ProvingMedal size="mark" label="Proving passed" /></> : null}</h3>
               <p className="ws-note">{c.beat}</p>
               {titleCardFor(c.number) ? <TitleCardImg card={titleCardFor(c.number)!} className="ws-map-chapter-art"
                 sizes="(max-width: 600px) 92vw, 480px" /> : null}

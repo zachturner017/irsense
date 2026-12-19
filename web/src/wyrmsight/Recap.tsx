@@ -72,7 +72,7 @@ export function Recap({ campaign, save, pid, lens, onBack }: {
             {Object.keys(entry.diff).length && puzzle ? <> · your choice: <strong>{designText(entry.design, puzzle.units, lens)}</strong></> : null}.</p>
           {puzzle ? <p className="ws-brief"><strong>{puzzle.brief}</strong></p> : null}
           {error ? <p className="banner error" role="alert">Could not show the debrief: {error}</p>
-            : verdict && puzzle ? <Debrief verdict={verdict} puzzle={puzzle} lens={lens} still />
+            : verdict && puzzle ? <Debrief verdict={verdict} puzzle={puzzle} lens={lens} still proving={chapter?.proving === pid} />
               : <p role="status" className="ws-note ws-loading">Fetching your debrief…</p>}
         </>
       )}

@@ -474,3 +474,58 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
     background-size: auto, auto, 512px 512px; }
 }
 .ws-lesson-text p { margin: 0; }
+
+/* The guild's slate (art U4) around the estimate's answers. The frame is one painting used as a nine-slice border
+   image, sized to the slate's width so the brass crest at the top never stretches sideways; only the plain rails
+   stretch to the slate's height. The writing area is a flat dark slate (a calmed crop of the painting's own surface)
+   under fixed chalk-white text: 15:1 on the slate and 11:1 on its lightest fleck (notes 11:1 and 8:1). Numbers are in the
+   master's pixels (1918 wide): the frame's inner edge (324 top, 281 right, 130 bottom, 279 left) and the slices
+   (496, 283, 148, 281; halved in the shipped 959 px file). The board bleeds 12 px past the slate's column each side. */
+.ws-slate.ws-slate-framed { border: 0; border-radius: 0; padding: 0; container-type: inline-size; }
+.ws-board {
+  --ws-slate-w: calc(100cqw + 24px);
+  position: relative; margin: 0 -12px 12px; padding: 6px 12px 10px;
+  border-style: solid; border-color: transparent;
+  border-width: calc(var(--ws-slate-w) * 324 / 1918) calc(var(--ws-slate-w) * 281 / 1918)
+    calc(var(--ws-slate-w) * 130 / 1918) calc(var(--ws-slate-w) * 279 / 1918);
+  color: #f1ecdf; background-color: #1c2021;
+  background-image: linear-gradient(rgba(16, 19, 20, 0.62), rgba(16, 19, 20, 0.62)), url("/wyrmsight/art/props/guild-slate-surface-640.webp");
+  background-size: auto, cover; background-position: center; background-clip: padding-box; background-origin: padding-box;
+}
+.ws-board::before {
+  content: ""; position: absolute; pointer-events: none;
+  inset: calc(var(--ws-slate-w) * -324 / 1918) calc(var(--ws-slate-w) * -281 / 1918)
+    calc(var(--ws-slate-w) * -130 / 1918) calc(var(--ws-slate-w) * -279 / 1918);
+  border-style: solid;
+  border-width: calc(var(--ws-slate-w) * 496 / 1918) calc(var(--ws-slate-w) * 283 / 1918)
+    calc(var(--ws-slate-w) * 148 / 1918) calc(var(--ws-slate-w) * 281 / 1918);
+  border-image: url("/wyrmsight/art/props/guild-slate-frame-960.webp") 248 141.5 74 140.5 stretch;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+  animation: ws-fade var(--ws-slow) var(--ws-ease) both;
+}
+.ws .ws-board h3 { margin: 0 0 4px; font: 600 16px/1.3 Georgia, "Times New Roman", serif; letter-spacing: 0.03em; color: #f6f1e4; }
+.ws-board .ws-note { color: #d4ccb9; }
+.ws-board .ws-answer { flex-wrap: wrap; row-gap: 4px; }
+.ws-board .ws-answer > span:first-child { flex: 1 1 9rem; }
+.ws-board .ws-interval { border: 1px solid rgba(241, 236, 223, 0.35); border-radius: 4px; }
+.ws-board .ws-interval label { display: inline-flex; align-items: center; gap: 4px; margin: 2px 10px 2px 0; }
+.ws .ws-board input[type="text"] { background: rgba(8, 10, 11, 0.6); color: #f6f1e4; border: 1px solid rgba(241, 236, 223, 0.6);
+  font-size: 15px; font-variant-numeric: tabular-nums; }
+.ws .ws-board input[type="text"]:disabled { opacity: 0.75; }
+.ws .ws-board :focus-visible { outline-color: #f2c98e; }
+@media (forced-colors: active) { .ws-board::before { display: none; } .ws-board { border-color: CanvasText; border-width: 1px; } }
+
+/* The Proving medal (art U2): the seal on a passed Proving, the head of the chapter's end, a mark on the map. */
+.ws .ws-medal { display: block; height: auto; max-width: none; opacity: 0; transition: opacity var(--ws-slow) var(--ws-ease); }
+.ws .ws-medal[data-loaded="true"] { opacity: 1; }
+.ws .ws-medal-seal { width: 52px; flex: none; }
+.ws .ws-medal-end { width: 64px; flex: none; }
+.ws .ws-medal-mark { display: inline-block; width: 14px; vertical-align: -6px; margin-left: 2px; }
+.ws-seal { display: flex; align-items: center; gap: 12px; margin: 4px 0 10px; animation: ws-glass var(--ws-slow) var(--ws-ease) var(--ws-base) both; }
+.ws-seal p { margin: 0; }
+.ws-end-head { display: flex; align-items: center; gap: 14px; }
+.ws-end-head h2 { margin-top: 0; }
+@media (max-width: 600px) {
+  .ws .ws-medal-seal { width: 44px; }
+  .ws .ws-medal-end { width: 52px; }
+}

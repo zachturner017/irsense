@@ -189,7 +189,8 @@ function GuidedStep({ id, campaign }: { id: string; campaign: Campaign }) {
         .map((a) => [Number(a.args.lambda_min_um), Number(a.args.lambda_max_um)] as [number, number])} /> : null}
       </div>
 
-      <section className="ws-slate" aria-labelledby="ws-slate-h">
+      <section className="ws-slate ws-slate-framed" aria-labelledby="ws-slate-h">
+        <div className="ws-board" data-testid="ws-board">
         <h3 id="ws-slate-h">Your slate</h3>
         {p.answer.map((a) => (
           <label key={a.id} className="ws-answer">
@@ -200,6 +201,7 @@ function GuidedStep({ id, campaign }: { id: string; campaign: Campaign }) {
             </span>
           </label>
         ))}
+        </div>
         <label className="ws-calc">
           Calculator <input type="text" value={expr} onChange={(e) => setExpr(e.target.value)} placeholder="e.g. 2898/305" data-testid="ws-calc" />
           <output data-testid="ws-calc-out">{result}</output>
