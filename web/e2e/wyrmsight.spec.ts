@@ -331,6 +331,7 @@ test("Chapter 1: band choice, roosting hours, First Proving, redeploy report, ch
 
   await expect(page.getByTestId("ws-chapter-end")).toContainText("Chapter 1 complete");
   await expect(page.getByTestId("ws-chapter-end")).toContainText("Choose the Glow · Far Glow");
+  await expect(page.getByTestId("ws-drake-wings-raised")).toBeVisible();        // art: the drake raises its wings
   await axe(page);
   await page.getByTestId("ws-chapter-continue").click();
   await expect(page.getByTestId("ws-position")).toContainText("Chapter 2");
@@ -780,7 +781,7 @@ test("art B1: the Aerie at dusk shows above the Prologue and Chapter 1 cards, an
   const backdrop = page.getByTestId("ws-backdrop");
   await expect(backdrop).toHaveAttribute("data-scene", "aerie-dusk");
   await expect(backdrop).toHaveAttribute("aria-hidden", "true");
-  await expect.poll(() => backdrop.locator("img").evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
+  await expect.poll(() => backdrop.locator("img").first().evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
 
   await fresh(page);
   await expect(backdrop).toBeVisible();
@@ -792,7 +793,7 @@ test("art B1: the Aerie at dusk shows above the Prologue and Chapter 1 cards, an
 
   // phone: the crop shifts right so the tower (77% across the 1680 px painting) is inside the strip
   await page.setViewportSize({ width: 390, height: 844 });
-  const shown = await backdrop.locator("img").evaluate((i: HTMLImageElement) => {
+  const shown = await backdrop.locator("img").first().evaluate((i: HTMLImageElement) => {
     const box = i.getBoundingClientRect();
     const scale = Math.max(box.width / i.naturalWidth, box.height / i.naturalHeight);
     const pos = parseFloat(getComputedStyle(i).objectPosition.split(" ")[0]) / 100;
@@ -804,4 +805,49 @@ test("art B1: the Aerie at dusk shows above the Prologue and Chapter 1 cards, an
   expect(shown.right).toBeGreaterThan(1400);  // and its right edge
   const box = await backdrop.boundingBox();
   expect(box!.width).toBeLessThanOrEqual(390);
+});
+
+test("art D1 and L1: the drake perches on the ledge in Chapter 1, and 1.1 shows it through the heat-glass once the estimate holds", async ({ page }) => {
+  await newcomer(page);
+  await expect(page.getByTestId("ws-drake-perched")).toHaveCount(0);           // not in the Prologue
+  await fresh(page);
+  const drake = page.getByTestId("ws-drake-perched");
+  await expect(drake).toBeVisible();
+  await expect.poll(() => drake.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
+  // inside the strip, on its lower half
+  const strip = (await page.getByTestId("ws-backdrop").boundingBox())!;
+  const d = (await drake.boundingBox())!;
+  expect(d.x).toBeGreaterThanOrEqual(strip.x);
+  expect(d.x + d.width).toBeLessThanOrEqual(strip.x + strip.width);
+  expect(d.y + d.height).toBeLessThanOrEqual(strip.y + strip.height);
+
+  // a wrong estimate shows no heat-glass: it is lit only by the exact answers, which stay hidden until the estimate holds
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByLabel("Far Glow 8–12 µm").check();
+  await giveReason(page);
+  await page.getByTestId("ws-commit").click();
+  await page.getByTestId("ws-answer-mwir-share").fill("30");
+  await page.getByTestId("ws-answer-lwir-share").fill("20");
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("Not yet");
+  await expect(page.getByTestId("ws-heatglass")).toHaveCount(0);
+
+  await page.getByTestId("ws-revise").click();
+  await page.getByTestId("ws-answer-mwir-share").fill("1.43");
+  await page.getByTestId("ws-answer-lwir-share").fill("26.7");
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The estimate holds");
+  const panes = page.getByTestId("ws-heatglass-pane");
+  await expect(panes).toHaveCount(2);
+  await expect(panes.nth(0)).toContainText("Middle Glow 3–5 µm");
+  await expect(panes.nth(1)).toContainText("Far Glow 8–12 µm");
+  // one shared scale: the Far Glow drake is the hottest thing in view (white), the Middle Glow one about 5 % of it
+  await expect(panes.nth(1)).toHaveAttribute("data-level", "1.0000");
+  const mid = Number(await panes.nth(0).getAttribute("data-level"));
+  expect(mid).toBeGreaterThan(0.04);
+  expect(mid).toBeLessThan(0.07);
+  // the view is plain white-hot greys: the brass frame never tints the drake
+  const fill = await panes.nth(1).locator(".ws-glass-drake").evaluate((e) => getComputedStyle(e).backgroundColor);
+  expect(fill).toBe("rgb(255, 244, 220)");
+  await axe(page);
 });

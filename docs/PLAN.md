@@ -1609,3 +1609,26 @@ outside Chapter 1's 1.0 (its screens are unchecked and its predictions have no `
   Playwright 56 of 58 passed in the full run; the 2 failures (the known "saving: a reload" flake, and UX 2) both
   passed when re-run, and repeated runs show they fail on the server's 429 compute queue under parallel workers,
   not on the art. pytest 772 passed, 5 skipped.
+
+
+### Art D1, L1 and the wings-raised drake results: Chapter 1 scenes (2026-12-19)
+
+- Sources (Zach's generated art, project files `wyrmsight/art/incoming/`): `d1-perched-wings-folded.jpg`,
+  `d6-candidate-wings-spread.jpg`, `l1-lens-frame-round-v2.jpg`. Cut out from their grey backgrounds with rembg
+  (isnet-general-use) as a local step; light-grey shadow fringe under the claws removed. Masters, the D1 heat mask and
+  the L1 aperture mask are in project files `wyrmsight/art/incoming/{drake,lens}/`. Shipped as WebP (q 82): about
+  400 KB in all for this batch, so Chapter 1 art is about 515 KB with B1 (budget 3 MB).
+- Scene strip (`Backdrop.tsx`): through Chapter 1's puzzles the perched drake stands on the Aerie ledge facing the brass
+  tower (not in the Prologue). The chapter end shows a taller strip with the wings-raised drake. Both are decoration
+  (`aria-hidden`, empty alt).
+- Heat-glass (`HeatGlass.tsx`): once 1.1's estimate holds, the debrief shows the drake through two lens frames, one per
+  band. The view is game-rendered (art brief, section 1): D1's silhouette mask filled with a white-hot grey from
+  #0B0B10 (cold sky) to #FFF4DC, linear in the simulator's exact band share, both glasses on one scale (the larger
+  share is white). At 305 K the Middle Glow drake sits at about 5 % (rgb 24, 23, 27 on sky 11, 11, 16): dim but
+  visible. Not shown on a wrong answer, since the exact shares stay hidden until the estimate holds. Screenshot
+  pixels match the computed greys, and the brass sits outside the aperture, so it does not tint the reading.
+- Deviation W54 (W51-W53 are taken by unpushed Chapter 2 work): the D6 slot ("banking three-quarter, in flight") is filled for now by the wings-raised standing pose,
+  the only spread-wing art delivered. The brief's layered parts, pivots and per-part masks are not made yet.
+- Tests: Playwright `art D1 and L1` (drake in the Chapter 1 strip only, heat-glass hidden on a wrong answer, two panes
+  on one scale, white-hot fill) and the Chapter 1 test checks the wings-raised drake at the chapter end.
+

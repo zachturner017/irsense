@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { stepAttribution, type Attribution, type Campaign, type ChangeRequest, type Puzzle, type Regrade, type SaveGame, type StepAttribution, type Verdict } from "./api";
 import { choiceLabel, clock, reachText, stageLabel, type Lens } from "./lens";
 import { Tex } from "./Tex";
+import { HeatGlass, type Pane } from "./HeatGlass";
 
 const pct = (x: number) => `${(x * 100).toPrecision(3)} %`;
 
@@ -17,6 +18,23 @@ function answerText(metric: string, v: unknown): string {
 function refText(metric: string, v: unknown): string {
   if (Array.isArray(v) && metric === "crossover_hours") return v.map((h) => clock(Number(h))).join(" and ");
   return answerText(metric, v);
+}
+
+/** Puzzles whose debrief shows the drake through the heat-glass once the estimate holds: one glass per band answer. */
+const HEAT_GLASS = new Set(["ch1-p1-heat-seen"]);
+
+/** The heat-glass panes for a passed band-share estimate, lit by the simulator's exact shares (never the player's). */
+export function heatGlassPanes(verdict: Verdict, puzzle: Puzzle): Pane[] | null {
+  if (!verdict.passed || !HEAT_GLASS.has(puzzle.id)) return null;
+  const panes: Pane[] = [];
+  for (const spec of puzzle.answer) {
+    const a = verdict.answers.find((x) => x.id === spec.id);
+    if (spec.metric !== "band_emission_fraction" || !a || typeof a.reference !== "number") return null;
+    const band = `${spec.args.lambda_min_um}–${spec.args.lambda_max_um} µm`;
+    const label = (puzzle.predict.choices ?? []).find((c) => c.includes(band)) ?? band;
+    panes.push({ label, value: a.reference, note: `${pct(a.reference)} of its heat-light` });
+  }
+  return panes.length ? panes : null;
 }
 
 /** "Your last try" beside the slate after Try again: what was off, the likely slip, and the working if it was shown. */
@@ -55,6 +73,7 @@ export function Debrief({ verdict, puzzle, lens }: { verdict: Verdict; puzzle: P
   const withWorking = verdict.answers.filter((a) => a.working);
   const working = withWorking.length > 0;
   const estimate = puzzle.answer.length > 0;
+  const glass = heatGlassPanes(verdict, puzzle);
   const heading = verdict.passed ? (estimate ? "The estimate holds" : "The design holds")
     : working ? "Not yet: here is the working" : "Not yet";
   return (
@@ -91,6 +110,8 @@ export function Debrief({ verdict, puzzle, lens }: { verdict: Verdict; puzzle: P
           ))}
         </ul>
       ) : null}
+      {glass ? <HeatGlass panes={glass} caption={"The drake through each glass, lit by the simulator's exact shares. Both glasses "
+        + "share one scale: the glass that catches the most heat-light draws the drake white, and a dim drake caught little."} /> : null}
       {verdict.prediction.kind !== "none" ? <PredictionVsResult verdict={verdict} lens={lens} /> : null}
       {verdict.debrief.misconceptions.map((m) => <p key={m.id} className="ws-misconception">{m.text}</p>)}
       {verdict.passed ? (
