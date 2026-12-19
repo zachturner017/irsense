@@ -102,7 +102,17 @@ export function LessonView({ id, campaign }: { id: string; campaign: Campaign })
       <MentorLine id={lesson.mentor} mentors={campaign.mentors} />
       <Paragraphs text={lesson.story} testId="ws-story" />
       {lesson.sections.map((s, i) => {
-        if (s.kind === "text") return <p key={i} className="ws-brief">{s.text}</p>;
+        // a run of text sections reads as one sheet of parchment (art U3); plots and cards keep the page's own surface
+        if (s.kind === "text") {
+          if (lesson.sections[i - 1]?.kind === "text") return null;
+          const run: string[] = [];
+          for (let j = i; j < lesson.sections.length; j++) {
+            const t = lesson.sections[j];
+            if (t.kind !== "text") break;
+            run.push(t.text);
+          }
+          return <div key={i} className="ws-paper ws-lesson-text">{run.map((t, k) => <p key={k} className="ws-brief">{t}</p>)}</div>;
+        }
         if (s.kind === "plot") return (
           <div key={i}>
             <SpectrumPlot id={`lesson-${i}`} temperatures={s.args.temperatures_k} onExplore={(e) => setTried((t) => new Set(t).add(e))} />

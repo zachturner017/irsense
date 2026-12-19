@@ -8,7 +8,7 @@ import type { Campaign, ChangeRequest, Judging, PendingRequest, Puzzle, Regrade,
 import { hasReason, initial, parseNumber, percentToFraction, reduce, toDraft } from "./state";
 import { calc } from "./calc";
 import { LessonView, Prologue } from "./Prologue";
-import { Backdrop, backdropFor, subjectFor } from "./Backdrop";
+import { Backdrop, backdropFor, subjectFor, TitleCard, TitleCardImg, titleCardFor } from "./Backdrop";
 import { MentorLine } from "./Portrait";
 import { HintLadder, MethodView, EquationCardView, Paragraphs } from "./Teaching";
 import { SpectrumPlot } from "./SpectrumPlot";
@@ -366,6 +366,9 @@ export function WyrmsightApp() {
   // above all on a phone (Chapter 1 UX item 3); the brief, the lessons and the Prologue keep the full scene
   const lessonUp = !!puzzle && !!lessonFor && (!lessonsRead.has(lessonFor.id) || rereading);
   const compactScene = onPuzzle && !inPrologue && !lessonUp && loop.phase !== "brief";
+  // the chapter's opener (art C1): on the brief of a chapter's first puzzle, its title card stands in for the scene
+  const titleCard = onPuzzle && !inPrologue && !lessonUp && loop.phase === "brief" && chapter.puzzles[0]?.id === puzzle?.id
+    ? titleCardFor(chapter.number) : null;
   const endScene = !confirmRestart && !showMap && !codex && !inPrologue && !regrade && !requests && chapterEnd !== null && subjectFor(chapterEnd) ? backdropFor(chapterEnd) : null;
 
   // where the header says the player is (Chapter 1 UX item 1): the chapter, the puzzle's number in it and its title; a
@@ -434,7 +437,8 @@ export function WyrmsightApp() {
 
       {saveNote ? <p className="banner ws-save-note" role="status" data-testid="ws-save-note">{saveNote}</p> : null}
       <main className="ws-main ws-main-solo" id="ws-main" tabIndex={-1}>
-        {scene ? <Backdrop scene={scene} subject={subject} compact={compactScene} /> : null}
+        {titleCard ? <TitleCard card={titleCard} number={chapter.number} title={chapter.title} />
+          : scene ? <Backdrop scene={scene} subject={subject} compact={compactScene} /> : null}
         {endScene ? <Backdrop scene={endScene} subject="wings-raised" hero /> : null}
         <div className="ws-screen" key={screenKey} ref={screenRef} data-testid="ws-screen" data-screen={screenKey}>
         {confirmRestart ? (
@@ -773,6 +777,8 @@ function ChapterMap({ campaign, save, position, inPrologue, onPrologue, onClose,
               data-chapter={c.number} data-testid={`ws-map-ch${c.number}`}>
               <h3>{c.prologue ? `Prologue: ${c.title}` : `Chapter ${c.number}: ${c.title}`}{open ? null : <span className="ws-note"> (locked)</span>}</h3>
               <p className="ws-note">{c.beat}</p>
+              {titleCardFor(c.number) ? <TitleCardImg card={titleCardFor(c.number)!} className="ws-map-chapter-art"
+                sizes="(max-width: 600px) 92vw, 480px" /> : null}
               {!open && prev ? (
                 <p className="ws-map-unlock" data-testid={`ws-map-unlock-${c.number}`}>
                   Unlocks when you lock <strong>{provingTitle}</strong>, the Proving at the end of Chapter {prev.number}.</p>

@@ -7,7 +7,8 @@ import { SpectrumPlot } from "./SpectrumPlot";
 import { Tex } from "./Tex";
 
 export function Paragraphs({ text, testId }: { text: string; testId?: string }) {
-  return <div className="ws-story" data-testid={testId}>{text.split(/\n\s*\n/).map((p, i) => <p key={i}>{p}</p>)}</div>;
+  if (!text.trim()) return null;
+  return <div className="ws-story ws-paper" data-testid={testId}>{text.split(/\n\s*\n/).map((p, i) => <p key={i}>{p}</p>)}</div>;
 }
 
 /** "Work it through": one small step at a time, revealed on demand. */

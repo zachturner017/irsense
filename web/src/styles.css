@@ -276,3 +276,14 @@ ul.amber-list { margin: 8px 0 0; padding: 6px 10px 6px 22px; background: #fff7e0
 .landing-links { display: flex; gap: 10px; margin-top: auto; }
 .landing-links a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; padding: 0 16px;
   border: 1px solid var(--axis); border-radius: 6px; text-decoration: none; color: inherit; }
+/* the landing page's hero (art D6): the copper drake beside the title; above it on a phone */
+.landing-head { display: grid; grid-template-columns: 1fr minmax(0, 360px); align-items: center; gap: 16px; margin: 0 0 16px; }
+.landing-drake { display: block; width: 100%; height: auto; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.3));
+  opacity: 0; transform: translateY(8px); transition: opacity 520ms cubic-bezier(0.2, 0.7, 0.2, 1), transform 520ms cubic-bezier(0.2, 0.7, 0.2, 1); }
+.landing-drake[data-loaded="true"] { opacity: 1; transform: none; }
+@media (max-width: 700px) {
+  .landing { padding-top: 20px; }
+  .landing-head { grid-template-columns: 1fr; }
+  .landing-drake { order: -1; width: 80%; max-width: 320px; margin: 0 auto; }
+}
+@media (prefers-reduced-motion: reduce) { .landing-drake { transition: none; transform: none; } }

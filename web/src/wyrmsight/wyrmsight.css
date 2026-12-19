@@ -432,3 +432,45 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 .ws-guild-voices ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 20px; }
 .ws-guild-voices li { display: flex; align-items: center; gap: 10px; font-size: 14px; }
 .ws-guild-voices .ws-note { margin-bottom: 0; }
+
+/* Chapter title card (art C1): the chapter's opener, on the brief of its first puzzle. The painting is text-free and
+   busy, with little open sky, so the game sets the title on a dark band along the foot (cream on near-black, over 12:1). */
+.ws-titlecard { position: relative; margin: 0; overflow: hidden; border-radius: 8px; border: 1px solid var(--border);
+  aspect-ratio: 1060 / 400; background: #2a2520; }
+.ws-titlecard-art { display: block; width: 100%; height: 100%; max-width: none; object-fit: cover; object-position: 50% 50%; }
+.ws-titlecard-band { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 2px;
+  padding: 48px 20px 14px; color: #fbf1de; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+  background: linear-gradient(to top, rgba(14, 10, 7, 0.9) 0%, rgba(14, 10, 7, 0.78) 50%, rgba(14, 10, 7, 0) 100%); }
+.ws-titlecard-kicker { font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; color: #f2c98e; font-weight: 600; }
+.ws-titlecard-title { font-size: 28px; line-height: 1.15; font-weight: 700; font-family: Georgia, "Times New Roman", serif; }
+/* phones: a taller crop shifted right so the drake and the rider on the far ledge both stay in */
+@media (max-width: 600px) {
+  .ws-titlecard { aspect-ratio: 16 / 10; }
+  .ws-titlecard-art { object-position: 82% 40%; }
+  .ws-titlecard-band { padding: 36px 14px 10px; }
+  .ws-titlecard-title { font-size: 22px; }
+}
+.ws-titlecard-art { opacity: 0; transition: opacity var(--ws-slow) var(--ws-ease); }
+.ws-titlecard-art[data-loaded="true"] { opacity: 1; }
+.ws-titlecard-band { animation: ws-enter var(--ws-slow) var(--ws-ease) var(--ws-base) both; }
+/* the same painting heads its chapter on the chapter map */
+.ws .ws-map-chapter-art { display: block; width: 100%; max-width: 480px; height: auto; aspect-ratio: 1680 / 520; object-fit: cover;
+  object-position: 60% 40%; border-radius: 6px; margin: 0 0 8px; background: #2a2520;
+  opacity: 0; transition: opacity var(--ws-slow) var(--ws-ease); }
+.ws .ws-map-chapter-art[data-loaded="true"] { opacity: 1; }
+
+/* Parchment (art U3) under story and lesson text: the tile, calmed by a cream wash so dark ink holds AAA contrast on
+   its darkest fibre (7.0:1 in light, 5.6:1 in dark, where the sheet is dimmed a little so it doesn't glare). The ink is
+   fixed, not the theme's text colour, since the sheet is light in both themes. */
+.ws-paper { color: #2b2116; background-color: #efe4cc; border: 1px solid rgba(120, 92, 56, 0.35); border-radius: 6px;
+  padding: 12px 14px; margin: 0 0 12px;
+  background-image: linear-gradient(rgba(246, 238, 220, 0.5), rgba(246, 238, 220, 0.5)), url("/wyrmsight/art/texture/parchment-1024.webp");
+  background-size: auto, 512px 512px; background-repeat: repeat; }
+.ws-paper p:last-child { margin-bottom: 0; }
+.ws-paper p + p { margin-top: 8px; }
+@media (prefers-color-scheme: dark) {
+  .ws-paper { background-color: #d2c7b2; border-color: rgba(0, 0, 0, 0.4);
+    background-image: linear-gradient(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.12)), linear-gradient(rgba(246, 238, 220, 0.5), rgba(246, 238, 220, 0.5)), url("/wyrmsight/art/texture/parchment-1024.webp");
+    background-size: auto, auto, 512px 512px; }
+}
+.ws-lesson-text p { margin: 0; }
