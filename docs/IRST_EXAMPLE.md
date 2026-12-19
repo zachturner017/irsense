@@ -35,5 +35,5 @@ measured data, so it validates the arithmetic of the chain, not the assumed sour
 | Confirmed probability of detection (2 of 3) | Σ_{j=2..3} C(3,j) p^j (1−p)^(3−j) | 0.545979 | 0.545979 |  |
 | False alarms per hour (check) | 3600 N_pix (f/N) P_MN(Pfa) | 1 | 1 | /h |
 
-Largest relative difference between the two columns: 1.2e-15. The Pfa and false-alarm rows are held to 1e-4 (bisection tolerance);
+Largest relative difference between the two columns: below 1e-12. The Pfa and false-alarm rows are held to 1e-4 (bisection tolerance);
 every other row is required to agree to 1e-6.

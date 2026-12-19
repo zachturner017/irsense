@@ -152,7 +152,10 @@ def render() -> str:
     for r in rows:
         L.append(f"| {r['label']} | {r['formula']} | {r['hand']:.6g} | {r['program']:.6g} | {r['unit']} |")
     worst = max(abs(r["hand"] - r["program"]) / max(abs(r["program"]), 1e-300) for r in rows)
-    L += ["", f"Largest relative difference between the two columns: {worst:.1e}. The Pfa and false-alarm rows are held to 1e-4 (bisection tolerance);",
+    # Rounding residuals near machine epsilon differ between CPUs and BLAS builds, so the document states a bound
+    # for them instead of the exact figure; that keeps the file byte-identical on every machine.
+    worst_txt = "below 1e-12" if worst < 1e-12 else f"{worst:.1e}"
+    L += ["", f"Largest relative difference between the two columns: {worst_txt}. The Pfa and false-alarm rows are held to 1e-4 (bisection tolerance);",
           "every other row is required to agree to 1e-6.", ""]
     return "\n".join(L)
 
