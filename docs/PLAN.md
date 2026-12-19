@@ -1755,3 +1755,30 @@ Open questions for Zach:
 - Tests: e2e "motion" test (timings, focus, scroll to top, heat-glass end state, reduced motion); axe checks now wait for
   arrivals to settle (contrast would read a fading line as faint). pytest 779 passed; Playwright 61 (60 in the full run plus
   the known "saving: a reload" flake, which passes 3 of 3 alone).
+
+### Chapter 1 UX features results (2026-12-19, Zach chose "All six")
+
+A play-through of Chapter 1 at 390x844 and 1440x900 found six gaps; Zach approved all six.
+
+1. **Know where you are.** The header reads "Chapter 1: The Heat of Wyrms · 2 of 4 · Brightest Is Not Best", or
+   "Ch 1 · 2/4 · Brightest Is Not Best" (two lines at most) on a phone, where the puzzle name used to be cut off. Through a
+   Proving's change request and the chapter's end it says "Chapter 1 … · complete" instead of jumping to Chapter 2. The
+   landing page offers "Continue Wyrmsight: Chapter 1, Brightest Is Not Best" to a returning player, read from
+   `wyrmsight.continue.v1` (written by the game, so the landing page doesn't load the game's code).
+2. **Look back.** The chapter map shows each locked puzzle's stars and a "Look back" link to a read-only recap: the brief,
+   the choice, and the debrief re-judged from the ledger entry against the ledger as it stood before that entry, so later
+   decisions can't change it. Nothing can be changed there (W50 stands: the guild reopens decisions, not the player).
+3. **Phone fit.** Once a puzzle is past its brief, the scene shrinks to a thin strip (`Backdrop compact`); the brief,
+   lessons, Prologue and chapter end keep the full scene. A table caption no longer stretches a table past a phone's width
+   (the First Proving's reach-by-stage table was cut off).
+4. **Keyboard.** Enter in an answer box test-fires once every answer is in; Enter in the own-words reason commits the
+   prediction; a "Skip to the puzzle" link is the first tab stop.
+5. **Codex.** The copper drake's page (`GET /codex/copper-drake`) opens once Chapter 1's Proving is locked: from the chapter
+   end, the map and the menu. It shows the glow curve, the peak, the share in each glow-colour and the "game assumptions"
+   line. The breed's `note` is developer text (PLAN.md references), so the page writes its own lines from the figures.
+6. **Trade study.** "Download your trade study" on the chapter end and in the menu (`POST /export/trade-study`). The export's
+   header line now says "simulator" rather than "engine" (no player-facing "engine").
+
+Tests: one new e2e test covers all six at 390 px, with axe on the codex, chapter end and recap. pytest 779 passed;
+Playwright 62 (60 in the full run plus the known "saving: a reload" and "UX 2" flakes, which pass alone). Screenshots are in
+project files wyrmsight/ux-ch1/after/.
