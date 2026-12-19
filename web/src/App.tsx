@@ -63,19 +63,40 @@ export function App() {
   return <Landing />;
 }
 
+/** Where a returning Wyrmsight player left off (the game writes wyrmsight.continue.v1, see wyrmsight/api.ts), or null
+ * for a newcomer. Read here directly so the landing page does not load the game's code. */
+function continueWhere(): string | null {
+  try {
+    const v = JSON.parse(localStorage.getItem("wyrmsight.continue.v1") ?? "null") as { where?: unknown } | null;
+    return v && typeof v.where === "string" && v.where ? v.where : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The landing page: learn with the game (the default), or explore the engine's own pages (UX item 6). */
 function Landing() {
   const learn = useRef<HTMLAnchorElement>(null);
   useEffect(() => { learn.current?.focus(); }, []);
+  const where = continueWhere();
   return (
     <main className="landing" data-testid="landing">
       <h1>irsense</h1>
       <p className="landing-lead">A model of how infrared sensors see heat, and a game that teaches it.</p>
       <div className="landing-choices">
         <a href="?view=wyrmsight" ref={learn} className="landing-choice primary-choice" data-testid="landing-learn">
-          <span className="landing-title">Learn it: Wyrmsight</span>
-          <span className="landing-sub">A puzzle game about seeing dragons by their heat. It teaches infrared system design one decision at a
-            time, from the first idea. Start here if you are new.</span>
+          {where ? (
+            <>
+              <span className="landing-title">Continue Wyrmsight</span>
+              <span className="landing-sub" data-testid="landing-continue">Pick up where you left off: {where}.</span>
+            </>
+          ) : (
+            <>
+              <span className="landing-title">Learn it: Wyrmsight</span>
+              <span className="landing-sub">A puzzle game about seeing dragons by their heat. It teaches infrared system design one decision at a
+                time, from the first idea. Start here if you are new.</span>
+            </>
+          )}
         </a>
         <div className="landing-choice" data-testid="landing-explore">
           <span className="landing-title">Explore the simulator</span>

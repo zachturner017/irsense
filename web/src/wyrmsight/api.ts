@@ -65,6 +65,8 @@ export interface Campaign {
   }[];
   mentors: Record<string, { name: string; role: string }>;
   lexicon: LexiconEntry[];
+  /** codex pages (one per breed); each opens once the chapter that meets the breed is done (Chapter 1 UX item 5) */
+  codex?: { id: string; name: string; kind: string }[];
   new_save: SaveGame;
 }
 
@@ -396,3 +398,30 @@ export function clearStoredSave(): void {
     /* ignore */
   }
 }
+
+/** Where a returning player left off, for the landing page's Continue card (Chapter 1 UX item 1). The landing page
+ * reads this key itself, so it need not load the game's code: keep the key and shape in step with App.tsx. */
+export const CONTINUE_KEY = "wyrmsight.continue.v1";
+export interface ContinueNote { where: string }
+
+export function storeContinue(note: ContinueNote | null): void {
+  try {
+    if (note) localStorage.setItem(CONTINUE_KEY, JSON.stringify(note));
+    else localStorage.removeItem(CONTINUE_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** A breed's codex page: the simulator's figures for its glow (Chapter 1 UX item 5). */
+export interface CodexPage {
+  id: string; kind: string; name: string; note: string; assumption: string;
+  figures: null | {
+    temperature_k: number; emissivity: number; area_m2: number | null; peak_um: number;
+    bands: { name: string; lambda_min_um: number; lambda_max_um: number; share: number }[]; richest_band: string;
+  };
+}
+export const fetchCodex = (id: string) => call<CodexPage>(`api/wyrmsight/codex/${encodeURIComponent(id)}`);
+/** The design ledger written up as a short trade study, in Markdown (Chapter 1 UX item 6). */
+export const exportTradeStudy = (save: SaveGame) =>
+  call<{ format: string; filename: string; text: string }>("api/wyrmsight/export/trade-study", { save });

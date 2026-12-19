@@ -3,7 +3,7 @@
 // lock fired, the chapter's end, and the next puzzle. A reopened decision starts with its old design filled in.
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { clearLessonsRead, clearStoredSave, fetchCampaign, fetchPuzzle, judge, loadLessonsRead, loadPrologue, loadStoredSave, lock, replay, storeLessonsRead, storeSave, warm } from "./api";
+import { clearLessonsRead, clearStoredSave, exportTradeStudy, fetchCampaign, fetchPuzzle, judge, loadLessonsRead, loadPrologue, loadStoredSave, lock, replay, storeContinue, storeLessonsRead, storeSave, warm } from "./api";
 import type { Campaign, ChangeRequest, Judging, PendingRequest, Puzzle, Regrade, SaveGame, Verdict } from "./api";
 import { hasReason, initial, parseNumber, percentToFraction, reduce, toDraft } from "./state";
 import { calc } from "./calc";
@@ -14,6 +14,9 @@ import { SpectrumPlot } from "./SpectrumPlot";
 import { DesignControls, PdPlot, PreviewView, usePreview } from "./Design";
 import { ChapterEnd, Debrief, LastTry, reasonText, RegradePanel, RequestPanel, StepWhy } from "./Outcome";
 import { choiceLabel, type Lens } from "./lens";
+import { liveEntry, Recap } from "./Recap";
+import { codexFor, CodexView, openCodex } from "./Codex";
+import { PLACES, WorldMap, type PlaceId } from "./WorldMap";
 import "./wyrmsight.css";
 
 /** The open change request that reopens ``pid``, if any. */
@@ -79,6 +82,12 @@ export function WyrmsightApp() {
   const [confirmRestart, setConfirmRestart] = useState(false);
   const [requests, setRequests] = useState<ChangeRequest[] | null>(null);
   const [chapterEnd, setChapterEnd] = useState<number | null>(null);
+  // the chapter whose Proving was just locked: the header keeps naming it through the change request and the chapter's
+  // end, until the player goes on (Chapter 1 UX item 1)
+  const [endedChapter, setEndedChapter] = useState<number | null>(null);
+  const [recap, setRecap] = useState<string | null>(null);
+  const [codex, setCodex] = useState<string | null>(null);  // an open codex page (Chapter 1 UX item 5)
+  const [studyNote, setStudyNote] = useState<string | null>(null);  // a locked puzzle opened from the map (Chapter 1 UX item 2)
   const [regrade, setRegrade] = useState<Regrade | null>(null);
   const [saveNote, setSaveNote] = useState<string | null>(null);
   const screenRef = useRef<HTMLDivElement>(null);
@@ -112,6 +121,8 @@ export function WyrmsightApp() {
       storeSave(s);
       setRequests(null);
       setChapterEnd(null);
+      setEndedChapter(null);
+      setRecap(null);
       setRegrade(out.regrade);
       setSave(s);
       return true;
@@ -173,6 +184,19 @@ export function WyrmsightApp() {
   useEffect(() => {
     if (warmChapter !== null && warmChapter > 0) void warm(warmChapter);
   }, [warmChapter]);
+
+  // the landing page's Continue card: where this player is, once they have started (Chapter 1 UX item 1)
+  useEffect(() => {
+    if (!campaign || !save) return;
+    const pro = campaign.chapters.find((c) => c.prologue);
+    const started = save.ledger.length > 0 || (pro ? loadPrologue(pro.sequence.length) : { step: 0, done: false }).step > 0
+      || (pro ? loadPrologue(pro.sequence.length).done : false);
+    if (!started) return storeContinue(null);
+    if (inPrologue && pro) return storeContinue({ where: `Prologue: ${pro.title}` });
+    const ch = campaign.chapters.find((c) => c.puzzles.some((p) => p.id === position));
+    const p = ch?.puzzles.find((x) => x.id === position);
+    storeContinue({ where: ch && p ? `Chapter ${ch.number}, ${p.title}` : "the guild's latest work" });
+  }, [campaign, save, inPrologue, position]);
 
   const designReady = !!puzzle && puzzle.unlocked.every((u) => loop.candidate[u.id] !== undefined);
   const designing = ["design", "testfire", "debrief", "locking", "done"].includes(loop.phase);
@@ -249,6 +273,7 @@ export function WyrmsightApp() {
       if (out.requests.length) setRequests(out.requests);
       const ch = campaign?.chapters.find((c) => c.proving === puzzle.id);
       if (ch && !next.pending_requests.length) setChapterEnd(ch.number);
+      setEndedChapter(ch ? ch.number : null);
       setSave(next);
     } catch (e) {
       dispatch({ type: "error", message: (e as Error).message });
@@ -269,6 +294,9 @@ export function WyrmsightApp() {
     setLessonsRead(new Set());
     setRequests(null);
     setChapterEnd(null);
+    setEndedChapter(null);
+    setRecap(null);
+    setCodex(null);
     setRegrade(null);
     setSaveNote(null);
     setSave(campaign.new_save);
@@ -296,6 +324,22 @@ export function WyrmsightApp() {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
 
+  /** The ledger as a trade study (Chapter 1 UX item 6): the server writes it from the save alone, in Markdown. */
+  const downloadStudy = async () => {
+    if (!save) return;
+    setStudyNote(null);
+    try {
+      const out = await exportTradeStudy(loadStoredSave() ?? save);
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([out.text], { type: "text/markdown" }));
+      a.download = out.filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    } catch (e) {
+      setStudyNote(`Could not write the trade study: ${(e as Error).message}`);
+    }
+  };
+
   if (loadError) return <div className="ws"><p className="banner error" role="alert">Could not load the game: {loadError}</p></div>;
   if (!campaign || !save) return <div className="ws"><p role="status" className="ws-loading">Loading your game…</p></div>;
 
@@ -313,25 +357,47 @@ export function WyrmsightApp() {
   const reopening = puzzle ? pendingFor(save, puzzle.id) : null;
   const hasSlate = !!puzzle && (puzzle.answer.length > 0 || puzzle.method !== null || puzzle.equations.length > 0);
   // the painted scene shows above the Prologue and puzzle cards only, not over menus, the map or debrief panels
-  const onPuzzle = !confirmRestart && !showMap && (inPrologue || (!regrade && !requests && chapterEnd === null && !!puzzle));
+  const onPuzzle = !confirmRestart && !showMap && !codex && (inPrologue || (!regrade && !requests && chapterEnd === null && !!puzzle));
   const scene = onPuzzle ? backdropFor(inPrologue ? (prologue?.number ?? 0) : chapter.number) : null;
   // the copper drake perches on the ledge through Chapter 1's puzzles, and raises its wings over the chapter's end
   const subject = onPuzzle && !inPrologue ? subjectFor(chapter.number) : null;
-  const endScene = !confirmRestart && !showMap && !inPrologue && !regrade && !requests && chapterEnd !== null && subjectFor(chapterEnd) ? backdropFor(chapterEnd) : null;
+  // once the player is working on a puzzle (past its brief), the scene shrinks to a thin strip so the work starts higher,
+  // above all on a phone (Chapter 1 UX item 3); the brief, the lessons and the Prologue keep the full scene
+  const lessonUp = !!puzzle && !!lessonFor && (!lessonsRead.has(lessonFor.id) || rereading);
+  const compactScene = onPuzzle && !inPrologue && !lessonUp && loop.phase !== "brief";
+  const endScene = !confirmRestart && !showMap && !codex && !inPrologue && !regrade && !requests && chapterEnd !== null && subjectFor(chapterEnd) ? backdropFor(chapterEnd) : null;
+
+  // where the header says the player is (Chapter 1 UX item 1): the chapter, the puzzle's number in it and its title; a
+  // shorter form on a phone. Through a Proving's change request and the chapter's end it still names the chapter just
+  // finished, not the next one.
+  const place = ((): { long: string; short: string } => {
+    if (inPrologue && prologue) return { long: `Prologue: ${prologue.title}`, short: "Prologue" };
+    const ended = (requests || chapterEnd !== null) ? (chapterEnd ?? endedChapter) : null;
+    const endCh = ended !== null ? campaign.chapters.find((c) => c.number === ended) : undefined;
+    if (endCh) return { long: `Chapter ${endCh.number}: ${endCh.title} · complete`, short: `Ch ${endCh.number} · complete` };
+    const i = chapter.puzzles.findIndex((p) => p.id === position);
+    const name = chapter.title === summary?.title ? `Chapter ${chapter.number}` : `Chapter ${chapter.number}: ${chapter.title}`;
+    if (i < 0 || !summary) return { long: name, short: `Ch ${chapter.number}` };
+    const n = `${i + 1} of ${chapter.puzzles.length}`;
+    return { long: `${name} · ${n} · ${summary.title}`, short: `Ch ${chapter.number} · ${i + 1}/${chapter.puzzles.length} · ${summary.title}` };
+  })();
 
   // which screen is up: a change of screen fades the new one in, puts the page back at its top and the focus on its heading
-  const screenKey = confirmRestart ? "restart" : showMap ? "map" : inPrologue ? "prologue" : regrade ? "regrade"
+  const screenKey = confirmRestart ? "restart" : codex ? `codex-${codex}` : showMap && recap ? `recap-${recap}` : showMap ? "map" : inPrologue ? "prologue" : regrade ? "regrade"
     : requests ? "requests" : chapterEnd !== null ? `end-${chapterEnd}` : !puzzle ? "not-yet"
       : lessonFor && (!lessonsRead.has(lessonFor.id) || rereading) ? `lesson-${lessonFor.id}` : `puzzle-${puzzle.id}`;
 
   return (
     <div className="ws" data-testid="wyrmsight">
+      <a className="ws-skip" href="#ws-main" data-testid="ws-skip"
+        onClick={(e) => { e.preventDefault(); const m = document.getElementById("ws-main"); m?.focus(); m?.scrollIntoView({ block: "start" }); }}>
+        Skip to the puzzle</a>
       <header className="ws-top">
         <h1>Wyrmsight</h1>
-        <button type="button" className="ws-pos" aria-expanded={showMap} onClick={() => setShowMap(!showMap)} data-testid="ws-position"
+        <button type="button" className="ws-pos" aria-expanded={showMap} onClick={() => { setShowMap(!showMap); setRecap(null); setCodex(null); }} data-testid="ws-position"
           title="Open the chapter map">
-          <span className="ws-pos-text">{inPrologue && prologue ? `Prologue: ${prologue.title}`
-            : `Chapter ${chapter.number}: ${chapter.title}${summary ? ` · ${summary.title}` : ""}`}</span>
+          <span className="ws-pos-text ws-pos-long">{place.long}</span>
+          <span className="ws-pos-text ws-pos-short">{place.short}</span>
           <span className="ws-pos-map" aria-hidden="true"> ▾ Map</span>
         </button>
         <span className="ws-grow" />
@@ -343,7 +409,11 @@ export function WyrmsightApp() {
                 <button type="button" aria-pressed={lens === "real"} onClick={() => { setLens("real"); close(); }} data-testid="ws-lens-real">Real terms</button>
               </div>
               {prologue && !inPrologue ? <button type="button" onClick={() => { setInPrologue(true); close(); }} data-testid="ws-open-prologue">Prologue</button> : null}
+              {openCodex(campaign, save).map((c) => (
+                <button key={c.id} type="button" onClick={() => { setCodex(c.id); close(); }} data-testid={`ws-menu-codex-${c.id}`}>Codex: {c.name}</button>
+              ))}
               <button type="button" onClick={() => { download(); close(); }} data-testid="ws-download">Download save</button>
+              {save.ledger.length ? <button type="button" onClick={() => { void downloadStudy(); close(); }} data-testid="ws-menu-trade-study">Download trade study</button> : null}
               <label className="ws-upload">
                 <input type="file" accept=".json,application/json" onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ""; close(); }}
                   data-testid="ws-upload" />
@@ -362,16 +432,22 @@ export function WyrmsightApp() {
       </header>
 
       {saveNote ? <p className="banner ws-save-note" role="status" data-testid="ws-save-note">{saveNote}</p> : null}
-      <main className="ws-main ws-main-solo">
-        {scene ? <Backdrop scene={scene} subject={subject} /> : null}
+      <main className="ws-main ws-main-solo" id="ws-main" tabIndex={-1}>
+        {scene ? <Backdrop scene={scene} subject={subject} compact={compactScene} /> : null}
         {endScene ? <Backdrop scene={endScene} subject="wings-raised" hero /> : null}
         <div className="ws-screen" key={screenKey} ref={screenRef} data-testid="ws-screen" data-screen={screenKey}>
         {confirmRestart ? (
           <StartOver save={save} onDownload={download} onCancel={() => setConfirmRestart(false)}
             onConfirm={() => { setConfirmRestart(false); restart(); }} />
+        ) : codex ? (
+          <CodexView id={codex} lens={lens} onBack={() => setCodex(null)}
+            backLabel={showMap ? "Back to the map" : chapterEnd !== null ? "Back to the chapter's end" : inPrologue ? "Back to the Prologue" : "Back to your puzzle"} />
+        ) : showMap && recap ? (
+          <Recap campaign={campaign} save={save} pid={recap} lens={lens} onBack={() => setRecap(null)} />
         ) : showMap ? (
           <ChapterMap campaign={campaign} save={save} position={inPrologue ? null : position} inPrologue={inPrologue}
-            onPrologue={() => { setInPrologue(true); setShowMap(false); }} onClose={() => setShowMap(false)} />
+            onPrologue={() => { setInPrologue(true); setShowMap(false); }} onClose={() => setShowMap(false)} onRecap={setRecap}
+            codex={openCodex(campaign, save)} onCodex={setCodex} />
         ) : inPrologue ? (
           <Prologue campaign={campaign} onDone={() => setInPrologue(false)} />
         ) : regrade ? (
@@ -382,7 +458,9 @@ export function WyrmsightApp() {
         ) : requests ? (
           <RequestPanel requests={requests} campaign={campaign} lens={lens} onDismiss={() => setRequests(null)} />
         ) : chapterEnd !== null ? (
-          <ChapterEnd campaign={campaign} save={save} chapter={chapterEnd} lens={lens} onContinue={() => setChapterEnd(null)} />
+          <ChapterEnd campaign={campaign} save={save} chapter={chapterEnd} lens={lens} onContinue={() => { setChapterEnd(null); setEndedChapter(null); }}
+            codex={codexFor(campaign, chapterEnd)} onCodex={setCodex}
+            onTradeStudy={() => void downloadStudy()} studyNote={studyNote} />
         ) : !puzzle ? (
           <NotYet campaign={campaign} position={position} />
         ) : lessonFor && (!lessonsRead.has(lessonFor.id) || rereading) ? (
@@ -455,7 +533,14 @@ export function WyrmsightApp() {
                   <label className="ws-own-reason">
                     {puzzle.predict.reasons?.length ? "Or in your own words" : "In your own words"}
                     <input type="text" maxLength={200} value={loop.reason.text}
-                      onChange={(e) => dispatch({ type: "reason", text: e.target.value })} data-testid="ws-reason-own" />
+                      onChange={(e) => dispatch({ type: "reason", text: e.target.value })} data-testid="ws-reason-own"
+                      onKeyDown={(e) => {
+                        // Enter commits once a prediction and a reason are in (Chapter 1 UX item 4)
+                        if (e.key === "Enter" && !e.nativeEvent.isComposing && loop.prediction !== null && hasReason(loop.reason)) {
+                          e.preventDefault();
+                          dispatch({ type: "commitPrediction" });
+                        }
+                      }} />
                   </label>
                 </fieldset>
                 <button type="button" className="primary" disabled={loop.prediction === null || !hasReason(loop.reason)}
@@ -483,7 +568,8 @@ export function WyrmsightApp() {
                     method={puzzle.method?.kind === "page_plot"
                       ? (pagePlot.preview ? <PdPlot p={pagePlot.preview} lens={lens} />
                         : <p role="status" className="ws-note ws-loading">{pagePlot.error ?? "Drawing the curves…"}</p>) : undefined}
-                    onAnswer={(id, text) => dispatch({ type: "answer", id, text })} scrollTo={loop.phase === "design"} scrollKey={tries}
+                    onAnswer={(id, text) => dispatch({ type: "answer", id, text })}
+                    onEnter={() => { if (loop.phase === "design" && judging() !== null) void testFire(); }} scrollTo={loop.phase === "design"} scrollKey={tries}
                     beside={loop.phase === "design" && lastMiss ? <LastTry verdict={lastMiss} puzzle={puzzle} /> : null}>
                     <HintLadder puzzle={puzzle} shown={loop.hintsShown} onHint={() => dispatch({ type: "hint", max: puzzle.hint_ladder.length })}
                       canAsk={loop.phase === "design"} />
@@ -552,6 +638,8 @@ export function WyrmsightApp() {
 function Workbench(props: {
   puzzle: Puzzle; answers: Record<string, string>; editable: boolean; onAnswer: (id: string, text: string) => void;
   scrollTo: boolean; children: ReactNode;
+  /** Enter in an answer box: test-fire, when every answer is in (Chapter 1 UX item 4) */
+  onEnter?: () => void;
   /** what to work from when the method is a page plot (rendered by the caller, which has the preview) */
   method?: ReactNode;
   /** scrolls the work back into view when it changes (Try again) */
@@ -578,6 +666,9 @@ function Workbench(props: {
   } catch (e) {
     result = (e as Error).message;
   }
+  const enter = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter" && !e.nativeEvent.isComposing && props.onEnter) { e.preventDefault(); props.onEnter(); }
+  };
   const percent = puzzle.answer.some((a) => a.metric === "band_emission_fraction");
   const bands = puzzle.answer.filter((a) => a.metric === "band_emission_fraction")
     .map((a) => [Number(a.args.lambda_min_um), Number(a.args.lambda_max_um)] as [number, number]);
@@ -599,9 +690,9 @@ function Workbench(props: {
             <fieldset key={a.id} className="ws-answer ws-interval" disabled={!props.editable}>
               <legend>{a.prompt} (within {a.tolerance.abs ?? 0} {a.unit ?? ""} of the exact answer; at most 3 h wide)</legend>
               <label>From <input type="text" inputMode="decimal" value={props.answers[`${a.id}:lo`] ?? ""}
-                onChange={(e) => props.onAnswer(`${a.id}:lo`, e.target.value)} data-testid={`ws-answer-${a.id}-lo`} /> h</label>
+                onChange={(e) => props.onAnswer(`${a.id}:lo`, e.target.value)} onKeyDown={enter} data-testid={`ws-answer-${a.id}-lo`} /> h</label>
               <label>to <input type="text" inputMode="decimal" value={props.answers[`${a.id}:hi`] ?? ""}
-                onChange={(e) => props.onAnswer(`${a.id}:hi`, e.target.value)} data-testid={`ws-answer-${a.id}-hi`} /> h</label>
+                onChange={(e) => props.onAnswer(`${a.id}:hi`, e.target.value)} onKeyDown={enter} data-testid={`ws-answer-${a.id}-hi`} /> h</label>
               <span className="ws-note">Hours of the day, 0 to 24 (6.5 is 06:30).</span>
             </fieldset>
           ) : (
@@ -609,7 +700,7 @@ function Workbench(props: {
               <span>{a.prompt}{a.tolerance.rel ? ` (within ${a.tolerance.rel * 100}%)` : ""}</span>
               <span className="ws-input">
                 <input type="text" inputMode="decimal" value={props.answers[a.id] ?? ""} disabled={!props.editable}
-                  onChange={(e) => props.onAnswer(a.id, e.target.value)} data-testid={`ws-answer-${a.id}`}
+                  onChange={(e) => props.onAnswer(a.id, e.target.value)} onKeyDown={enter} data-testid={`ws-answer-${a.id}`}
                   aria-describedby={a.metric === "band_emission_fraction" ? "ws-unit" : undefined} /> {a.metric === "band_emission_fraction" ? "%" : a.unit ?? ""}
               </span>
             </label>
@@ -640,23 +731,44 @@ function Workbench(props: {
 }
 
 /** The chapter map (UX item 7): every chapter and its puzzles, where you are, and what unlocks a locked chapter. */
-function ChapterMap({ campaign, save, position, inPrologue, onPrologue, onClose }: {
+function ChapterMap({ campaign, save, position, inPrologue, onPrologue, onClose, onRecap, codex, onCodex }: {
   campaign: Campaign; save: SaveGame; position: string | null; inPrologue: boolean; onPrologue: () => void; onClose: () => void;
+  onRecap: (pid: string) => void; codex: { id: string; name: string }[]; onCodex: (id: string) => void;
 }) {
   const done = new Set(save.ledger.map((e) => e.puzzle));
   const ref = useRef<HTMLHeadingElement>(null);
   useEffect(() => { ref.current?.focus(); }, []);
   const chapters = [...campaign.chapters].sort((a, b) => a.number - b.number);
+  const isOpen = (n: number) => {
+    const i = chapters.findIndex((c) => c.number === n);
+    const c = chapters[i];
+    const prev = chapters[i - 1];
+    return !!c && (c.prologue || c.number <= 1 || (prev !== undefined && done.has(prev.proving)));
+  };
+  // the painted map (art M1): picking a place marks its chapters in the list and brings the first into view
+  const [place, setPlace] = useState<PlaceId | null>(null);
+  const listRef = useRef<HTMLOListElement>(null);
+  const inPlace = new Set(PLACES.find((p) => p.id === place)?.chapters ?? []);
+  const pick = (id: PlaceId) => {
+    setPlace(id);
+    const first = PLACES.find((p) => p.id === id)?.chapters[0];
+    const li = listRef.current?.querySelector(`[data-chapter="${first}"]`);
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    li?.scrollIntoView?.({ block: "nearest", behavior: still ? "auto" : "smooth" });
+  };
+  const here = inPrologue ? 0 : chapters.find((c) => c.puzzles.some((p) => p.id === position))?.number ?? null;
   return (
     <article className="ws-card ws-map" aria-labelledby="ws-map-h" data-testid="ws-map">
       <h2 id="ws-map-h" tabIndex={-1} ref={ref}>Chapter map</h2>
-      <ol className="ws-map-chapters">
+      <WorldMap open={isOpen} here={here} selected={place} onSelect={pick} />
+      <ol className="ws-map-chapters" ref={listRef}>
         {chapters.map((c, i) => {
           const prev = chapters[i - 1];
-          const open = c.prologue || c.number <= 1 || (prev !== undefined && done.has(prev.proving));
+          const open = isOpen(c.number);
           const provingTitle = prev?.puzzles.find((p) => p.id === prev.proving)?.title ?? "its Proving";
           return (
-            <li key={c.id} className={open ? "ws-map-open" : "ws-map-locked"} data-testid={`ws-map-ch${c.number}`}>
+            <li key={c.id} className={`${open ? "ws-map-open" : "ws-map-locked"}${inPlace.has(c.number) ? " ws-map-sel" : ""}`}
+              data-chapter={c.number} data-testid={`ws-map-ch${c.number}`}>
               <h3>{c.prologue ? `Prologue: ${c.title}` : `Chapter ${c.number}: ${c.title}`}{open ? null : <span className="ws-note"> (locked)</span>}</h3>
               <p className="ws-note">{c.beat}</p>
               {!open && prev ? (
@@ -669,9 +781,21 @@ function ChapterMap({ campaign, save, position, inPrologue, onPrologue, onClose 
                 <ol className="ws-map-puzzles">
                   {c.puzzles.map((p) => {
                     const state = done.has(p.id) ? "locked in" : p.id === position ? "you are here" : open ? "ahead" : "";
+                    const entry = done.has(p.id) ? liveEntry(save, p.id) : null;
+                    const stars = entry?.result?.stars?.insight ?? 0;
                     return (
-                      <li key={p.id} className={p.id === position ? "ws-map-here" : undefined} aria-current={p.id === position ? "step" : undefined}>
+                      <li key={p.id} className={p.id === position ? "ws-map-here" : undefined} aria-current={p.id === position ? "step" : undefined}
+                        data-testid={`ws-map-${p.id}`}>
                         {p.title}{state ? <span className="ws-note"> · {state}</span> : null}
+                        {entry ? (
+                          <>
+                            {" "}<span className="ws-map-stars" data-testid={`ws-map-stars-${p.id}`}>
+                              <span aria-hidden="true">{"★".repeat(stars)}{"☆".repeat(3 - stars)}</span>
+                              <span className="ws-sr">{stars} of 3 stars</span></span>
+                            {" "}<button type="button" className="ws-linkish ws-map-recap" onClick={() => onRecap(p.id)}
+                              data-testid={`ws-map-recap-${p.id}`}>Look back<span className="ws-sr"> at {p.title}</span></button>
+                          </>
+                        ) : null}
                       </li>
                     );
                   })}
@@ -681,6 +805,13 @@ function ChapterMap({ campaign, save, position, inPrologue, onPrologue, onClose 
           );
         })}
       </ol>
+      {codex.length ? (
+        <section className="ws-map-codex" aria-labelledby="ws-map-codex-h" data-testid="ws-map-codex">
+          <h3 id="ws-map-codex-h">The codex</h3>
+          <ul>{codex.map((c) => <li key={c.id}><button type="button" className="ws-linkish" onClick={() => onCodex(c.id)}
+            data-testid={`ws-map-codex-${c.id}`}>{c.name}</button></li>)}</ul>
+        </section>
+      ) : null}
       <button type="button" className="primary" onClick={onClose} data-testid="ws-map-close">Back to {inPrologue ? "the Prologue" : "your puzzle"}</button>
     </article>
   );
