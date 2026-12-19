@@ -167,7 +167,7 @@ export function WyrmsightApp() {
       setVerdict(null);
       dispatch({ type: "start", puzzle: p.id, candidate: startDesign(p, save) });
       const d = loadStoredSave()?.position.draft;                 // resume a puzzle left mid-way
-      if (d && d.puzzle === p.id) dispatch({ type: "resume", draft: d, none: p.predict.kind === "none" });
+      if (d && d.puzzle === p.id) dispatch({ type: "resume", draft: d, none: p.predict.kind === "none", predict: p.predict });
     }).catch((e: Error) => setLoadError(e.message));
     return () => { live = false; };
     // the save changes on every lock; the puzzle reloads only when the position does

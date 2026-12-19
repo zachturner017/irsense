@@ -906,6 +906,33 @@ test("Chapter 2: lessons first, engine-decided predictions with reasons, the fog
   await axe(page);
 });
 
+test("Chapter 2: a 2.1 save from when it asked yes/no predicts again instead of failing at Test-fire", async ({ page }) => {
+  // Zach's bug: a draft saved while 2.1 asked "will the winner also hold the reach?" (yes/no) resumed with "no" committed
+  // under the new glow-colour prompt, and Test-fire answered "prediction 'no' is not one of ['MWIR', 'LWIR']"
+  test.setTimeout(120_000);
+  await afterChapterOne(page);
+  await readLesson(page, "The Thirsty Sky");
+  await page.evaluate(() => {
+    const save = JSON.parse(localStorage.getItem("wyrmsight.save.v1")!);
+    save.position.draft = { puzzle: "ch2-p1-thirsty", phase: "design", prediction: "no",
+      reason: { id: null, text: "If the glow is saturating in warmer, we need a band that has less percentage of the band" },
+      answers: {}, candidate: { band: "MWIR" }, hintsShown: 0, workingShown: false };
+    localStorage.setItem("wyrmsight.save.v1", JSON.stringify(save));
+  });
+  await page.reload();
+  await expect(page.getByTestId("ws-predict-MWIR")).toBeVisible({ timeout: 30_000 });   // back at predict, not the bench
+  await expect(page.getByTestId("ws-fire")).toHaveCount(0);
+  await expect(page.locator("body")).not.toContainText("is not one of");
+  await page.getByTestId("ws-predict-LWIR").check();
+  await page.getByTestId("ws-reason-wet-air-far-glow").check();
+  await page.getByTestId("ws-commit").click();
+  await page.getByTestId("ws-u-band-MWIR").check();
+  await expect(page.getByTestId("ws-reach-Frostmarch")).toContainText("km", { timeout: 30_000 });
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The design holds", { timeout: 30_000 });
+  await expect(page.locator("body")).not.toContainText("is not one of");
+});
+
 test("art B1: the Aerie at dusk shows above the Prologue and Chapter 1 cards, and a phone keeps the brass tower", async ({ page }) => {
   await newcomer(page);
   const backdrop = page.getByTestId("ws-backdrop");
