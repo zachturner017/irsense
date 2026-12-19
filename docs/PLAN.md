@@ -1591,3 +1591,21 @@ outside Chapter 1's 1.0 (its screens are unchecked and its predictions have no `
     the table. Chapter 1: 1.3's note names the controls, and the chapter end lists the choices.
   - Playwright: 55 of 57 passed, then the 2 failures (old expectations) passed after the fix. pytest (api) passed 22.
 
+
+### Art B1 results: the Aerie at dusk above the Prologue and Chapter 1 cards (2026-12-19)
+
+- Source: Zach's generated painting `b1-aerie-candidate-b-open-sky.jpg` (1680 × 720, one flat image, not the brief's
+  5120 × 2160 parallax layers). Converted to WebP at 1680 and 840 px wide (q 82): 84 KB and 29 KB, served from
+  `web/public/wyrmsight/art/backdrop/`.
+- `Backdrop.tsx` maps chapters to scenes (Prologue and Chapter 1 use `aerie-dusk`). The strip shows above the Prologue
+  and puzzle cards only, not over the map, Start over, debriefs, requests or the chapter end. It is decoration
+  (`aria-hidden`, empty alt) and carries no simulator result.
+- Sky: the painted sky runs grey to tan, so a colour-blend gradient washes it toward the brief's dusk violet above and
+  ember at the horizon, fading out before the ledge.
+- Crop: desktop strip 1060:250, centred. Phones (≤600 px) use 16:9 shifted right (object-position 84% 70%) so the
+  brass instrument tower, about 77% across the painting, stays in view; the left doorway is partly cut there.
+- Not done yet: no heat region mask, no noon or night skies, no parallax layers (the brief asks for all three).
+- Tests: Playwright `art B1` (scene shown in Prologue and 1.1, hidden on the map, the tower inside the phone crop).
+  Playwright 56 of 58 passed in the full run; the 2 failures (the known "saving: a reload" flake, and UX 2) both
+  passed when re-run, and repeated runs show they fail on the server's 429 compute queue under parallel workers,
+  not on the art. pytest 772 passed, 5 skipped.
