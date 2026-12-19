@@ -1293,11 +1293,12 @@ test("art M: mentor portraits beside the name on briefs, lessons and the Prologu
   await expect(line).toContainText("Detectors");
   const img = page.getByTestId("ws-portrait-alchemist");
   await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
-  expect((await img.boundingBox())!.width).toBeCloseTo(96, 0);
+  // the brief's head shows the large portrait (its 3 px brass ring included): 144 px wide, 96 px on a phone
+  expect((await img.boundingBox())!.width).toBeCloseTo(144, 0);
   await page.setViewportSize({ width: 390, height: 844 });
   const phone = (await img.boundingBox())!;
-  expect(phone.width).toBeCloseTo(56, 0);
-  expect(phone.height).toBeCloseTo(56, 0);
+  expect(phone.width).toBeCloseTo(96, 0);
+  expect(phone.height).toBeCloseTo(96, 0);
 
   // the debrief names no mentor, so it shows no portrait (only the brief's line, above it)
   await page.setViewportSize({ width: 1600, height: 1000 });
@@ -1333,6 +1334,36 @@ test("art M: mentor portraits beside the name on briefs, lessons and the Prologu
   const t = await p3.getByTestId("ws-portrait-alchemist").evaluate((e) => getComputedStyle(e).transitionDuration);
   expect(t.split(",").every((d) => parseFloat(d) === 0)).toBe(true);
   await calm.close();
+});
+
+test("intro heads: a kicker, the title in the display face, a large portrait; Chapter 2 opens on its region of the map; past the brief the head shrinks", async ({ page }) => {
+  test.setTimeout(120_000);
+  // Chapter 1: the painted scene stands above, so the head has no map strip
+  await fresh(page);
+  const head = page.getByTestId("ws-intro");
+  await expect(head.getByTestId("ws-intro-kicker")).toHaveText("Chapter 1 · Puzzle 1 of 3");
+  await expect(head.getByTestId("ws-intro-map")).toHaveCount(0);
+  const title = page.locator("#ws-title");
+  expect(await title.evaluate((e) => getComputedStyle(e).fontFamily)).toContain("Wyrmsight Display");
+  await expect.poll(() => page.evaluate(async () => { await document.fonts.ready; return document.fonts.check('600 34px "Wyrmsight Display"'); })).toBe(true);
+  expect(await head.locator(".ws-mentor-name").evaluate((e) => getComputedStyle(e).fontFamily)).toContain("Wyrmsight Names");
+  // past the brief: the smaller portrait, so the work starts high
+  await page.getByTestId("ws-to-predict").click();
+  await expect(head).toHaveClass(/ws-intro-compact/);
+  expect((await page.getByTestId("ws-portrait-alchemist").boundingBox())!.width).toBeCloseTo(96, 0);
+
+  // Chapter 2: the lesson opens on the Steaming South, cut from the world map, named on a solid chip
+  await afterChapterOne(page);
+  const lesson = page.getByTestId("ws-chapter-lesson");
+  await expect(lesson.getByTestId("ws-intro-kicker")).toHaveText("Chapter 2 · Lesson");
+  await expect(lesson.getByTestId("ws-intro-map")).toBeVisible();
+  await expect(lesson.getByTestId("ws-intro-place")).toHaveText("The Steaming South");
+  await expect(lesson.getByTestId("ws-portrait-weather-scholar")).toBeVisible();
+  await settle(page);
+  await axe(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await axe(page);
 });
 
 test("art M: the Steaming South request shows the two mentors who speak for the guild", async ({ page }) => {

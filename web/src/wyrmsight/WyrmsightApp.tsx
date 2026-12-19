@@ -9,7 +9,7 @@ import { hasReason, initial, parseNumber, percentToFraction, reduce, toDraft } f
 import { calc } from "./calc";
 import { LessonView, Prologue } from "./Prologue";
 import { Backdrop, backdropFor, subjectFor, TitleCard, TitleCardImg, titleCardFor } from "./Backdrop";
-import { MentorLine } from "./Portrait";
+import { Intro, placeFor } from "./Intro";
 import { HintLadder, MethodView, EquationCardView, Paragraphs } from "./Teaching";
 import { SpectrumPlot } from "./SpectrumPlot";
 import { DesignControls, PdPlot, PreviewView, usePreview } from "./Design";
@@ -471,9 +471,9 @@ export function WyrmsightApp() {
           <NotYet campaign={campaign} position={position} />
         ) : lessonFor && (!lessonsRead.has(lessonFor.id) || rereading) ? (
           <article className="ws-card" aria-labelledby="ws-lesson-h" data-testid="ws-chapter-lesson">
-            <p className="ws-note">Before {puzzle.title}: a lesson</p>
-            <h2 id="ws-lesson-h">{lessonFor.title}</h2>
-            <LessonView key={lessonFor.id} id={lessonFor.id} campaign={campaign} />
+            <Intro kicker={`Chapter ${chapter.number} · Lesson`} title={lessonFor.title} titleId="ws-lesson-h"
+              mentorId={lessonFor.mentor} mentors={campaign.mentors} where={placeFor(lessonFor.id)} banner={!scene} />
+            <LessonView key={lessonFor.id} id={lessonFor.id} />
             <div className="ws-nav">
               <button type="button" className="primary" data-testid="ws-lesson-continue" onClick={() => {
                 const next = new Set(lessonsRead).add(lessonFor.id);
@@ -485,8 +485,8 @@ export function WyrmsightApp() {
           </article>
         ) : (
           <article className="ws-card" aria-labelledby="ws-title">
-            <h2 id="ws-title">{puzzle.title}</h2>
-            {puzzle.mentor ? <MentorLine id={puzzle.mentor} mentors={campaign.mentors} /> : null}
+            <Intro kicker={puzzleKicker(chapter, puzzle.id)} title={puzzle.title} titleId="ws-title" mentorId={puzzle.mentor}
+              mentors={campaign.mentors} where={placeFor(puzzle.id)} banner={!scene && !titleCard} compact={loop.phase !== "brief"} />
             {reopening ? <p className="banner" role="note" data-testid="ws-reopened">Reopened by a change request. Your previous design is filled in; lock it again when it holds.</p> : null}
             {puzzle.story ? <Paragraphs text={puzzle.story} testId="ws-story" /> : null}
             <p className="ws-brief" data-testid="ws-brief"><strong>{puzzle.brief}</strong></p>
@@ -832,6 +832,14 @@ function ChapterMap({ campaign, save, position, inPrologue, onPrologue, onClose,
 
 /** Start over, asked first (UX item 7): what is lost, a download first, or cancel. */
 /** What the prediction is keeping back, named for this puzzle (it was "the table" everywhere, which 1.3 has none of). */
+/** The line over a puzzle's title: its chapter and its place in it ("Chapter 2 · Puzzle 1 of 3", or the Proving). */
+function puzzleKicker(chapter: Campaign["chapters"][number], pid: string): string {
+  if (pid === chapter.proving) return `Chapter ${chapter.number} · The Proving`;
+  const plain = chapter.puzzles.filter((p) => p.id !== chapter.proving);
+  const i = plain.findIndex((p) => p.id === pid);
+  return i < 0 ? `Chapter ${chapter.number}` : `Chapter ${chapter.number} · Puzzle ${i + 1} of ${plain.length}`;
+}
+
 function opensOnCommit(p: Puzzle): string {
   const m = p.method?.kind;
   if (m === "slice_table") return "The table opens once you commit.";

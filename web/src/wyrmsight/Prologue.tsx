@@ -7,7 +7,7 @@ import { SpectrumPlot, type ExploreEvent } from "./SpectrumPlot";
 import { Derivation, EquationCardView, HintLadder, MethodView, Paragraphs } from "./Teaching";
 import { Tex } from "./Tex";
 import { calc } from "./calc";
-import { MentorLine } from "./Portrait";
+import { Intro, placeFor } from "./Intro";
 
 type Chapter = Campaign["chapters"][number];
 
@@ -41,13 +41,13 @@ export function Prologue({ campaign, onDone }: { campaign: Campaign; onDone: () 
 
   return (
     <article className="ws-card" aria-labelledby="ws-title" data-testid="ws-prologue">
-      <p className="ws-note">Prologue · {chapter.title} · step {step + 1} of {steps.length}</p>
-      {/* each step fades in under a steady header and nav (wyrmsight.css, Motion) */}
+      {/* each step fades in above a steady nav (wyrmsight.css, Motion) */}
       <div className="ws-step" key={item.id} data-testid="ws-step">
-        <h2 id="ws-title" ref={heading} tabIndex={-1}>{item.title}</h2>
+        <Intro kicker={`Prologue · Step ${step + 1} of ${steps.length}`} title={item.title} titleId="ws-title"
+          headingRef={heading} mentorId={item.mentor} mentors={campaign.mentors} where={placeFor(item.id)} banner={false} />
         {item.kind === "lesson"
-          ? <LessonView key={item.id} id={item.id} campaign={campaign} />
-          : <GuidedStep key={item.id} id={item.id} campaign={campaign} />}
+          ? <LessonView key={item.id} id={item.id} />
+          : <GuidedStep key={item.id} id={item.id} />}
       </div>
       <nav className="ws-nav" aria-label="Prologue steps">
         <button type="button" disabled={step === 0} onClick={() => go(step - 1)} data-testid="ws-back">Back</button>
@@ -88,7 +88,7 @@ function TryIt({ tried }: { tried: Set<ExploreEvent> }) {
   );
 }
 
-export function LessonView({ id, campaign }: { id: string; campaign: Campaign }) {
+export function LessonView({ id }: { id: string }) {
   const [tried, setTried] = useState<Set<ExploreEvent>>(new Set());
   const [lesson, setLesson] = useState<Lesson | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -99,7 +99,6 @@ export function LessonView({ id, campaign }: { id: string; campaign: Campaign })
   if (!lesson) return <p role="status" className="ws-loading">Opening the lesson…</p>;
   return (
     <div data-testid="ws-lesson">
-      <MentorLine id={lesson.mentor} mentors={campaign.mentors} />
       <Paragraphs text={lesson.story} testId="ws-story" />
       {lesson.sections.map((s, i) => {
         // a run of text sections reads as one sheet of parchment (art U3); plots and cards keep the page's own surface
@@ -127,7 +126,7 @@ export function LessonView({ id, campaign }: { id: string; campaign: Campaign })
   );
 }
 
-function GuidedStep({ id, campaign }: { id: string; campaign: Campaign }) {
+function GuidedStep({ id }: { id: string }) {
   const [p, setP] = useState<Puzzle | null>(null);
   const [text, setText] = useState<Record<string, string>>({});
   const [hints, setHints] = useState(0);
@@ -170,7 +169,6 @@ function GuidedStep({ id, campaign }: { id: string; campaign: Campaign }) {
 
   return (
     <div data-testid="ws-guided">
-      <MentorLine id={p.mentor} mentors={campaign.mentors} />
       <Paragraphs text={p.story} testId="ws-story" />
       <p className="ws-brief" data-testid="ws-brief"><strong>{p.brief}</strong></p>
       <div className="ws-work" data-testid="ws-work">

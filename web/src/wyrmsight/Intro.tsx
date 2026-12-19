@@ -1,0 +1,98 @@
+// The head of a lesson card, a puzzle brief and a Prologue step: where it sits in the campaign, the title set in the
+// game's display face, and the mentor who speaks, with a large portrait. Screens with no painted scene above them
+// (Chapter 2 on) open on a banner cut from the world map (art M1), zoomed in on the region the screen is set in, so the
+// player sees where the story has gone. The map is pointer-free decoration; the region's name sits on a solid chip,
+// never on the paint (where a painted scene stands above instead, that scene shows the place), and every word of the header sits on the card's own surface, so its contrast is the page's.
+
+import type { Ref } from "react";
+import { MAP_H, MAP_W, PLACES, type PlaceId } from "./WorldMap";
+import { Portrait, shortRole } from "./Portrait";
+
+type Mentor = { name: string; role: string };
+
+export interface IntroPlace {
+  /** the region's name as the player reads it */
+  name: string;
+  /** the map point the banner centres on, in painting pixels */
+  at: [number, number];
+  /** how far the banner zooms in: 1 shows the map's full width across the banner */
+  zoom: number;
+  /** a screen set in two places shows two strips side by side, one zoomed on each */
+  parts?: { at: [number, number]; zoom: number; name: string }[];
+}
+
+const pin = (id: PlaceId) => PLACES.find((p) => p.id === id)!;
+const place = (id: PlaceId, zoom = 2.2): IntroPlace => ({ name: pin(id).name, at: pin(id).pin, zoom });
+
+/** Screens set somewhere other than their chapter's home: Chapter 2 travels to the coast and the north. */
+const SCREEN_PLACE: Record<string, IntroPlace> = {
+  "ch2-l1-thirsty-air": place("steaming-south"),
+  "ch2-p1-thirsty": place("steaming-south"),
+  "ch2-l3-path": place("steaming-south"),
+  "ch2-p3-climb": place("steaming-south"),
+  // the Proving flies the glass in both skies: the banner splits, the north on the left and the coast on the right
+  "ch2-proving": { name: "Frostmarch · Steaming South", at: pin("frostmarch").pin, zoom: 3,
+    parts: [{ at: pin("frostmarch").pin, zoom: 3, name: pin("frostmarch").name }, { at: pin("steaming-south").pin, zoom: 3, name: pin("steaming-south").name }] },
+};
+
+/** Where a lesson, step or puzzle is set: its own place where it has one, else its chapter's home (the Aerie). */
+export function placeFor(id: string): IntroPlace {
+  return SCREEN_PLACE[id] ?? place("aerie");
+}
+
+/** The map banner: the world map scaled up and moved so the place's point sits in the middle of the strip (or of each
+    half, for a screen set in two places). */
+function MapBanner({ where }: { where: IntroPlace }) {
+  const parts = where.parts ?? [{ at: where.at, zoom: where.zoom, name: where.name }];
+  return (
+    <div className={`ws-intro-map${parts.length > 1 ? " ws-intro-map-split" : ""}`} aria-hidden="true" data-testid="ws-intro-map">
+      {parts.map(({ at: [x, y], zoom, name }, i) => (
+        <div key={i} className="ws-intro-map-part">
+          <img className="ws-intro-map-art" src="wyrmsight/art/map/world-map-1344.webp"
+            srcSet="wyrmsight/art/map/world-map-720.webp 720w, wyrmsight/art/map/world-map-1344.webp 1344w"
+            sizes="(max-width: 600px) 300vw, 1700px" width={MAP_W} height={MAP_H} alt="" decoding="async"
+            style={{ ["--z" as string]: zoom, transform: `translate(-${(x / MAP_W) * 100}%, -${(y / MAP_H) * 100}%)` }} />
+          {parts.length > 1 ? <span className="ws-intro-place ws-intro-place-part">{name}</span> : null}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function Intro({ kicker, title, titleId, headingRef, mentorId, mentors, where, banner = true, compact = false }: {
+  kicker: string;
+  title: string;
+  titleId: string;
+  headingRef?: Ref<HTMLHeadingElement>;
+  mentorId?: string | null;
+  mentors: Record<string, Mentor>;
+  where: IntroPlace;
+  /** false where a painted scene already shows the place above the card */
+  banner?: boolean;
+  /** past a puzzle's brief, the head shrinks so the work starts higher */
+  compact?: boolean;
+}) {
+  const m = mentorId ? mentors[mentorId] : undefined;
+  const showMap = banner && !compact;
+  return (
+    <header className={`ws-intro${showMap ? " ws-intro-banner" : ""}${compact ? " ws-intro-compact" : ""}`} data-testid="ws-intro"
+      data-place={where.name}>
+      {showMap ? <MapBanner where={where} /> : null}
+      {/* the region's name, for everyone: on a chip over the strip (one per half when split), else for screen readers */}
+      {showMap ? <p className={where.parts ? "ws-visually-hidden" : "ws-intro-place"} data-testid="ws-intro-place">{where.name}</p> : null}
+      <div className="ws-intro-body">
+        <p className="ws-intro-kicker" data-testid="ws-intro-kicker">{kicker}</p>
+        <h2 className="ws-intro-title" id={titleId} ref={headingRef} tabIndex={headingRef ? -1 : undefined}>{title}</h2>
+        {m && mentorId ? (
+          <>
+            <Portrait id={mentorId} mentor={m} size={compact ? "card" : "intro"} />
+            <p className="ws-intro-mentor" data-testid="ws-mentor" data-mentor={mentorId}>
+              <span className="ws-mentor-name">{m.name}</span>
+              <span className="ws-mentor-role">{shortRole(m)}</span>
+            </p>
+          </>
+        ) : null}
+      </div>
+    </header>
+  );
+}

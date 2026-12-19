@@ -143,7 +143,8 @@ def make_router(json_body: Callable[[Request], Awaitable[dict]], compute: Callab
         return dict(id=c.id, version=c.version, title=c.title, content_hash=c.content_hash,
                     chapters=[dict(id=ch.id, number=ch.number, title=ch.title, beat=_text(ch.beat), proving=ch.proving,
                                    prologue=ch.prologue, puzzles=[puzzle_summary(c.puzzles[pid]) for pid in ch.puzzles],
-                                   sequence=[dict(kind=k, id=x, title=(c.lessons[x] if k == "lesson" else c.puzzles[x]).title)
+                                   sequence=[dict(kind=k, id=x, title=(c.lessons[x] if k == "lesson" else c.puzzles[x]).title,
+                                                  mentor=(c.lessons[x] if k == "lesson" else c.puzzles[x]).mentor)
                                              for k, x in ch.sequence])
                               for ch in c.chapters],
                     mentors={m.id: dict(name=m.name, role=m.role) for m in c.mentors.values()},
