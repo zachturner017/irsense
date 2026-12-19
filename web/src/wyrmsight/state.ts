@@ -33,6 +33,21 @@ export function hasReason(r: Reason | undefined): boolean {
   return !!r && (r.id !== null || r.text.trim() !== "");
 }
 
+/** The puzzle's current prediction rules, so a resumed draft can be checked against them. */
+export interface PredictSpec {
+  kind: string;
+  choices: string[] | null;
+  reasons?: { id: string }[];
+}
+
+/** Whether a saved prediction still fits the puzzle as it is now (the content can change after a save was made). */
+export function predictionFits(value: unknown, spec: PredictSpec): boolean {
+  if (value === null || value === undefined) return false;
+  if (spec.choices && !spec.choices.includes(value as string)) return false;
+  if (spec.kind === "number" && (typeof value !== "number" || !Number.isFinite(value))) return false;
+  return true;
+}
+
 export interface VerdictLite {
   passed: boolean;
 }
@@ -40,7 +55,7 @@ export interface VerdictLite {
 export type Event =
   | { type: "start"; puzzle: string; candidate?: Record<string, unknown> }
   | { type: "set"; id: string; value: unknown }
-  | { type: "resume"; draft: Draft; none?: boolean }
+  | { type: "resume"; draft: Draft; none?: boolean; predict?: PredictSpec }
   | { type: "toPredict"; none?: boolean }
   | { type: "predict"; value: unknown }
   | { type: "reason"; id?: string | null; text?: string }
@@ -70,11 +85,20 @@ export function reduce(s: LoopState, e: Event): LoopState {
       const d = e.draft;
       if (d.puzzle !== s.puzzle) return s;
       // (``none``: the puzzle is a pure calculation with nothing to predict, so it resumes in the design)
-      const committed = e.none === true || (d.prediction !== null && d.prediction !== undefined);
+      // A save made before the puzzle's prediction changed (ch2-p1 once asked yes/no; it now asks for a glow-colour)
+      // holds a value the judge refuses, so a stale prediction is dropped and the player predicts again. A reason picked
+      // from a list that no longer has it goes with it.
+      const stale = !e.none && !!e.predict && d.prediction !== null && d.prediction !== undefined
+        && !predictionFits(d.prediction, e.predict);
+      const committed = e.none === true || (!stale && d.prediction !== null && d.prediction !== undefined);
       const phase: Phase = d.phase === "brief" ? "brief" : e.none ? "design" : d.phase === "predict" || !committed ? "predict" : "design";
-      const reason = d.reason && typeof d.reason === "object" ? { id: typeof d.reason.id === "string" ? d.reason.id : null,
-        text: typeof d.reason.text === "string" ? d.reason.text : "" } : { id: null, text: "" };
-      return { ...s, phase, prediction: committed && !e.none ? d.prediction : null, reason, answers: { ...(d.answers ?? {}) },
+      const knownReason = (id: string) => !e.predict?.reasons || e.predict.reasons.some((r) => r.id === id);
+      const reason = stale ? { id: null, text: "" } : d.reason && typeof d.reason === "object"
+        ? { id: typeof d.reason.id === "string" && knownReason(d.reason.id) ? d.reason.id : null,
+          text: typeof d.reason.text === "string" ? d.reason.text : "" } : { id: null, text: "" };
+      // a committed prediction whose only reason was dropped goes back to predict, keeping the pick, for a new reason
+      const lostReason = !stale && !e.none && typeof d.reason?.id === "string" && !knownReason(d.reason.id) && !hasReason(reason);
+      return { ...s, phase: lostReason && phase === "design" ? "predict" : phase, prediction: committed && !e.none ? d.prediction : null, reason, answers: { ...(d.answers ?? {}) },
         candidate: { ...s.candidate, ...(d.candidate ?? {}) }, hintsShown: Math.max(0, d.hintsShown ?? 0),
         workingShown: d.workingShown === true };
     }
