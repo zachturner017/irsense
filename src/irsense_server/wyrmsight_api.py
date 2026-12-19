@@ -1,7 +1,10 @@
 """Wyrmsight API under /api/wyrmsight (technical doc, "API endpoints").
 
 The server keeps nothing about the player: every call that needs the design carries the save game, and the browser owns
-it. Grading runs through the IRST page's compute slots (two at a time, then a short queue, then 429).
+it. Grading runs through the IRST page's compute slots (two at a time, then a short queue, then 429). The chapter
+warm-up does not: it is background work, so it runs in its own lane, one at a time, and a request for a chapter whose
+warm-up is already running or waiting joins that one. Otherwise every page load's warm-up held a compute slot for
+seconds and a player's replay, judge or lock queued behind it.
 
     GET  /api/wyrmsight/campaign        chapters and puzzle summaries, mentors, lexicon, content hash, a new save
     GET  /api/wyrmsight/puzzle/{id}     brief, prediction form, slate answers, unlocked controls, hint tiers
@@ -25,6 +28,7 @@ decisions. While one is pending, only a reopened decision can be locked, with ``
 """
 from __future__ import annotations
 
+import asyncio
 from functools import lru_cache
 from typing import Any, Awaitable, Callable
 
@@ -267,7 +271,18 @@ def make_router(json_body: Callable[[Request], Awaitable[dict]], compute: Callab
         ch = body.get("chapter")
         if isinstance(ch, bool) or not isinstance(ch, int) or ch not in {x.number for x in campaign().chapters}:
             raise api_error("chapter must be a chapter number")
-        return await compute(J.warm, campaign(), ch)
+        task = warming.get(ch)
+        if task is None:
+            task = warming[ch] = asyncio.ensure_future(run_warm(ch))
+            task.add_done_callback(lambda _t, ch=ch: warming.pop(ch, None))
+        return await asyncio.shield(task)    # a closed page cancels only its own wait, not the shared warm-up
+
+    warm_lane = asyncio.Lock()
+    warming: dict[int, asyncio.Future] = {}
+
+    async def run_warm(ch: int) -> dict:
+        async with warm_lane:
+            return await asyncio.to_thread(J.warm, campaign(), ch)
 
     @r.post("/replay")
     async def post_replay(request: Request):
