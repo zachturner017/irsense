@@ -217,7 +217,7 @@ BROKEN = [
      "'teatime' is not a prediction choice", None),
     (CH1, "    locks: [band]\n    reopened_by", "    locks: [band, site.local_hour]\n    reopened_by", "locked but not unlocked", None),
     ("equations.yaml", "'f_{slice}': share", "'f_{cell}': share", "symbol 'f_{cell}' is not written as it appears in latex", None),
-    (CH2, "resolve: {best_at_step: {control: band, step: Frostmarch}}", "resolve: {best_at_step: {control: band, step: Glass Sea}}",
+    (CH2, "resolve: {best_at_step: {control: band, step: Steaming South}}", "resolve: {best_at_step: {control: band, step: Glass Sea}}",
      "step 'Glass Sea' is not one of this puzzle's steps", None),
     (CH2, "resolve: {trend: {control: geometry.sensor_altitude_m, same_within: 0.05}}",
      "resolve: {trend: {control: geometry.sensor_altitude_m, same_within: 5}}", "trend takes control", None),

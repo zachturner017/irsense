@@ -78,28 +78,30 @@ puzzles:
     unlocked:
       - {preset: band, choices: [MWIR, LWIR]}
     predict:
-      # PLAN.md W52: was "will the winner also hold the reach in the Frostmarch?", which the engine answers yes for
-      # either colour; this asks the question the chapter teaches (the best band depends on the air)
+      # PLAN.md W52, W62: W52 asked about the Frostmarch while the bench asks for the reach in the Steaming South, so the
+      # prediction answered for one region and the design for the other; it now asks about the region the design is for
       kind: choice
-      prompt: Which glow-colour will reach further in the dry, cold Frostmarch?
+      prompt: Which glow-colour will reach further in the warm, wet Steaming South?
       choices: [MWIR, LWIR]
-      resolve: {best_at_step: {control: band, step: Frostmarch}}
+      resolve: {best_at_step: {control: band, step: Steaming South}}
       reasons:
-        - id: same-everywhere
-          text: The glow-colour that wins in wet air wins everywhere.
+        - id: wet-air-drinks-far-glow
+          text: Wet air drinks more of the Far Glow, so the Middle Glow keeps more of its reach.
           note: >
-            Not here. The Middle Glow wins in the Steaming South (26.8 km against 19.2 km), but in the dry Frostmarch the
-            Far Glow reaches further (beyond 55 km against 51.7 km). Which glow-colour wins depends on the air.
-        - id: wet-air-far-glow
-          text: Wet air drinks more of the Far Glow, so in dry air the Far Glow gets its reach back.
+            That is what the working shows. In the Steaming South the Middle Glow reaches 26.8 km and the Far Glow 19.2 km.
+            In the dry Frostmarch the Far Glow gets its reach back (beyond 55 km against 51.7 km), and most of that gain
+            is sky-drink.
+        - id: frost-winner-everywhere
+          text: The glow-colour that reaches further in the dry Frostmarch reaches further everywhere.
           note: >
-            That is what the working shows. From the Steaming South to the Frostmarch the Far Glow's reach grows from
-            19.2 km to beyond 55 km, and most of the gain is sky-drink.
-        - id: cold-place
-          text: In a cold place everything glows at long wavelengths, so the Far Glow sees better.
+            Not here. In the dry Frostmarch the Far Glow does reach further (beyond 55 km against 51.7 km), but in the
+            Steaming South the Middle Glow wins (26.8 km against 19.2 km). Which glow-colour wins depends on the air.
+        - id: warm-place-far-glow
+          text: In a warm place everything glows at long wavelengths, so the Far Glow sees better.
           note: >
             The drake is the same warm drake in both places, so its own glow does not change. What changes most is the
-            air: dry air lets more of the Far Glow through (most of the gain is sky-drink).
+            air: the wet southern air drinks more of the Far Glow (19.2 km here against beyond 55 km in the dry
+            Frostmarch, and most of that difference is sky-drink).
     requirement:
       - {metric: range_pd90_km, op: ">=", value: 22.7, steps: [Steaming South]}
     solve: {rule: split, frozen_with: "0.2.0.dev0"}
