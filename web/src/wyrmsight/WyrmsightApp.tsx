@@ -9,6 +9,7 @@ import { hasReason, initial, parseNumber, percentToFraction, reduce, toDraft } f
 import { calc } from "./calc";
 import { LessonView, Prologue } from "./Prologue";
 import { Backdrop, backdropFor, subjectFor } from "./Backdrop";
+import { MentorLine } from "./Portrait";
 import { HintLadder, MethodView, EquationCardView, Paragraphs } from "./Teaching";
 import { SpectrumPlot } from "./SpectrumPlot";
 import { DesignControls, PdPlot, PreviewView, usePreview } from "./Design";
@@ -347,7 +348,6 @@ export function WyrmsightApp() {
   const chapter = campaign.chapters.find((c) => c.puzzles.some((p) => p.id === position))
     ?? campaign.chapters[campaign.chapters.length - 1];
   const prologue = campaign.chapters.find((c) => c.prologue);
-  const mentor = puzzle ? campaign.mentors[puzzle.mentor] : null;
   // the chapter lesson that comes just before this puzzle in its chapter's sequence (lesson.before), read once first
   const lessonFor = (() => {
     if (!puzzle) return null;
@@ -481,7 +481,7 @@ export function WyrmsightApp() {
         ) : (
           <article className="ws-card" aria-labelledby="ws-title">
             <h2 id="ws-title">{puzzle.title}</h2>
-            {mentor ? <p className="ws-mentor">{mentor.name}</p> : null}
+            {puzzle.mentor ? <MentorLine id={puzzle.mentor} mentors={campaign.mentors} /> : null}
             {reopening ? <p className="banner" role="note" data-testid="ws-reopened">Reopened by a change request. Your previous design is filled in; lock it again when it holds.</p> : null}
             {puzzle.story ? <Paragraphs text={puzzle.story} testId="ws-story" /> : null}
             <p className="ws-brief" data-testid="ws-brief"><strong>{puzzle.brief}</strong></p>

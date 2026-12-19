@@ -1268,3 +1268,92 @@ test("Chapter 1 UX: place in the header, Continue on the landing, look back from
   await expect(page.getByTestId("ws-menu-codex-copper-drake")).toBeVisible();
   await expect(page.getByTestId("ws-menu-trade-study")).toBeVisible();
 });
+
+test("art M: mentor portraits beside the name on briefs, lessons and the Prologue; none in a debrief; a missing one leaves the name", async ({ page, browser }) => {
+  await newcomer(page);
+  const artificer = page.getByTestId("ws-portrait-artificer");
+  await expect(artificer).toHaveAttribute("alt", "Portrait of Master Artificer Wenna Orrel (Head of the guild)");
+  await expect.poll(() => artificer.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
+  await expect(artificer).toHaveAttribute("data-loaded", "true");
+
+  await fresh(page);
+  const line = page.getByTestId("ws-mentor");
+  await expect(line).toHaveAttribute("data-mentor", "alchemist");
+  await expect(line).toContainText("Alchemist Mirelle Quane");
+  await expect(line).toContainText("Detectors");
+  const img = page.getByTestId("ws-portrait-alchemist");
+  await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
+  expect((await img.boundingBox())!.width).toBeCloseTo(96, 0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const phone = (await img.boundingBox())!;
+  expect(phone.width).toBeCloseTo(56, 0);
+  expect(phone.height).toBeCloseTo(56, 0);
+
+  // the debrief names no mentor, so it shows no portrait (only the brief's line, above it)
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByLabel("Far Glow 8–12 µm").check();
+  await giveReason(page);
+  await page.getByTestId("ws-commit").click();
+  await page.getByTestId("ws-answer-mwir-share").fill("1.43");
+  await page.getByTestId("ws-answer-lwir-share").fill("26.7");
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The estimate holds");
+  await expect(page.getByTestId("ws-debrief").locator(".ws-portrait")).toHaveCount(0);
+  await axe(page);
+
+  // the box is sized before the painting arrives: a portrait that never loads moves nothing, and a missing file
+  // leaves the name alone, never a broken image
+  const ctx = await browser.newContext({ viewport: { width: 1600, height: 1000 } });
+  const p2 = await ctx.newPage();
+  await p2.route("**/art/mentors/**", (r) => r.fulfill({ status: 404, body: "" }));
+  await p2.goto("/?view=wyrmsight");
+  await p2.evaluate(() => localStorage.setItem("wyrmsight.prologue.v1", JSON.stringify({ step: 2, done: true })));
+  await p2.reload();
+  await expect(p2.getByTestId("ws-mentor")).toContainText("Alchemist Mirelle Quane");
+  await expect(p2.locator(".ws-portrait")).toHaveCount(0);
+  await ctx.close();
+
+  // reduced motion: the portrait is there at once, with no fade
+  const calm = await browser.newContext({ viewport: { width: 1600, height: 1000 }, reducedMotion: "reduce" });
+  const p3 = await calm.newPage();
+  await p3.goto("/?view=wyrmsight");
+  await p3.evaluate(() => localStorage.setItem("wyrmsight.prologue.v1", JSON.stringify({ step: 2, done: true })));
+  await p3.reload();
+  const t = await p3.getByTestId("ws-portrait-alchemist").evaluate((e) => getComputedStyle(e).transitionDuration);
+  expect(t.split(",").every((d) => parseFloat(d) === 0)).toBe(true);
+  await calm.close();
+});
+
+test("art M: the Steaming South request shows the two mentors who speak for the guild", async ({ page }) => {
+  await afterOneOne(page);
+  // lock 1.2 and 1.3 by the API, then play the First Proving to its lock
+  const ok = await page.evaluate(async () => {
+    let save = JSON.parse(localStorage.getItem("wyrmsight.save.v1")!);
+    for (const [pid, j] of [
+      ["ch1-p2-brightest", { candidate: { band: "MWIR" }, prediction: "MWIR" }],
+      ["ch1-p3-roosting", { candidate: { "site.local_hour": 6.0 }, answers: { "hardest-hours": [6.0, 6.2] }, prediction: "dawn" }],
+    ] as [string, Record<string, unknown>][]) {
+      const r = await fetch("api/wyrmsight/lock", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ save, puzzle: pid, hints_used: 0, ...j }) });
+      if (!r.ok) return `${pid}: ${await r.text()}`;
+      save = (await r.json()).save;
+    }
+    localStorage.setItem("wyrmsight.save.v1", JSON.stringify(save));
+    return "ok";
+  });
+  expect(ok).toBe("ok");
+  await page.reload();
+  await expect(page.getByTestId("ws-position")).toContainText("The First Proving");
+  await expect(page.getByTestId("ws-portrait-wing-marshal")).toBeVisible();
+  await predictAndDesign(page, "LWIR");
+  await page.getByTestId("ws-u-band-LWIR").check();
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The design holds");
+  await lockWith(page);
+  const voices = page.getByTestId("ws-request-mentors");
+  await expect(voices).toBeVisible({ timeout: 30_000 });
+  await expect(voices.getByTestId("ws-portrait-weather-scholar")).toHaveAttribute("alt", "Portrait of Weather-Scholar Isaura Venn (Atmosphere)");
+  await expect(voices.getByTestId("ws-portrait-alchemist")).toBeVisible();
+  await axe(page);
+});

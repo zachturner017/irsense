@@ -7,6 +7,7 @@ import { SpectrumPlot, type ExploreEvent } from "./SpectrumPlot";
 import { Derivation, EquationCardView, HintLadder, MethodView, Paragraphs } from "./Teaching";
 import { Tex } from "./Tex";
 import { calc } from "./calc";
+import { MentorLine } from "./Portrait";
 
 type Chapter = Campaign["chapters"][number];
 
@@ -98,7 +99,7 @@ export function LessonView({ id, campaign }: { id: string; campaign: Campaign })
   if (!lesson) return <p role="status" className="ws-loading">Opening the lesson…</p>;
   return (
     <div data-testid="ws-lesson">
-      <p className="ws-mentor">{campaign.mentors[lesson.mentor]?.name}</p>
+      <MentorLine id={lesson.mentor} mentors={campaign.mentors} />
       <Paragraphs text={lesson.story} testId="ws-story" />
       {lesson.sections.map((s, i) => {
         if (s.kind === "text") return <p key={i} className="ws-brief">{s.text}</p>;
@@ -159,7 +160,7 @@ function GuidedStep({ id, campaign }: { id: string; campaign: Campaign }) {
 
   return (
     <div data-testid="ws-guided">
-      <p className="ws-mentor">{campaign.mentors[p.mentor]?.name}</p>
+      <MentorLine id={p.mentor} mentors={campaign.mentors} />
       <Paragraphs text={p.story} testId="ws-story" />
       <p className="ws-brief" data-testid="ws-brief"><strong>{p.brief}</strong></p>
       <div className="ws-work" data-testid="ws-work">

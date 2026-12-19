@@ -7,6 +7,7 @@ import { choiceLabel, clock, designText, reachText, stageLabel, type Lens } from
 import { Tex } from "./Tex";
 import { HeatGlass, type Pane } from "./HeatGlass";
 import { scrollBehavior } from "./motion";
+import { Portrait } from "./Portrait";
 
 const pct = (x: number) => `${(x * 100).toPrecision(3)} %`;
 
@@ -193,7 +194,16 @@ export function RequestPanel({ requests, campaign, onDismiss, lens }: {
         <section key={r.id}>
           <h2 id={i === 0 ? "ws-request-h" : undefined}>{r.title}</h2>
           {r.text ? <p className="ws-story-line">{r.text}</p> : null}
-          {r.mentors.length ? <p className="ws-note">Speaking for the guild: {r.mentors.map((m) => `${m.name} (${m.role})`).join(", ")}</p> : null}
+          {r.mentors.length ? (
+            <div className="ws-guild-voices" data-testid="ws-request-mentors">
+              <p className="ws-note">Speaking for the guild:</p>
+              <ul>
+                {r.mentors.map((m) => (
+                  <li key={m.id}><Portrait id={m.id} mentor={m} size="small" /><span>{m.name} ({m.role})</span></li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           {r.passed ? (
             <p className="ws-debrief pass" data-testid="ws-request-pass">{r.pass_text ?? `${r.proving_title} still holds.`}</p>
           ) : (

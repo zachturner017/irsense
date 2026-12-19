@@ -30,7 +30,7 @@ export function subjectFor(chapter: number | null | undefined): Subject | null {
 
 /** Marks an image loaded (also when it came from the cache before React saw it), so CSS can fade it in rather than
  * letting it pop in part-drawn. */
-function useLoaded(): [RefObject<HTMLImageElement | null>, boolean, () => void] {
+export function useLoaded(): [RefObject<HTMLImageElement | null>, boolean, () => void] {
   const ref = useRef<HTMLImageElement>(null);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => { if (ref.current?.complete && ref.current.naturalWidth > 0) setLoaded(true); }, []);

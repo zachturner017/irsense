@@ -414,3 +414,21 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 .ws-world-about { margin: 8px 0 0; min-height: 2.6em; }
 /* the chapters in the picked place */
 .ws-map-sel { border-left: 3px solid var(--accent); padding-left: 8px; margin-left: -11px; }
+
+/* Mentor portraits (Portrait.tsx): a square painting beside the mentor's name, 56 px on a phone and 96 px on a wider
+   screen. The box is sized in CSS before the image arrives, so the line never shifts; the painting fades in on load
+   like the scene strip (no fade under reduced motion, as every duration is zero there). */
+.ws-mentor-line { display: flex; align-items: center; gap: 12px; margin: 0 0 10px; min-height: 0; }
+.ws-mentor-line .ws-mentor { margin: 0; display: flex; flex-direction: column; gap: 2px; }
+.ws-mentor-name { color: var(--text-primary); font-weight: 600; }
+.ws-mentor-role { font-size: 13px; }
+.ws-portrait { display: block; flex: none; aspect-ratio: 1; height: auto; object-fit: cover; border-radius: 8px;
+  border: 1px solid var(--border); background: rgba(127, 127, 127, 0.15);
+  opacity: 0; transition: opacity var(--ws-slow) var(--ws-ease); }
+.ws-portrait[data-loaded="true"] { opacity: 1; }
+.ws-portrait-card { width: 96px; }
+.ws-portrait-small { width: 48px; }
+@media (max-width: 600px) { .ws-portrait-card { width: 56px; } }
+.ws-guild-voices ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.ws-guild-voices li { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.ws-guild-voices .ws-note { margin-bottom: 0; }
