@@ -52,7 +52,14 @@ async function newcomer(page: Page) {
   await expect(page.getByTestId("ws-prologue")).toBeVisible();
 }
 
+/** Let every arrival animation finish, so a check reads the page as it settles (axe's contrast check would otherwise
+ * read a line still fading in as too faint). */
+async function settle(page: Page) {
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"), null, { timeout: 10_000 });
+}
+
 async function axe(page: Page) {
+  await settle(page);
   const res = await new AxeBuilder({ page }).withTags(AXE).analyze();
   expect(res.violations.map((v) => `${v.id}: ${v.nodes[0]?.target?.join(" ")}`)).toEqual([]);
 }
@@ -957,4 +964,53 @@ test("art D1 and L1: the drake perches on the ledge in Chapter 1, and 1.1 shows 
   const fill = await panes.nth(1).locator(".ws-glass-drake").evaluate((e) => getComputedStyle(e).backgroundColor);
   expect(fill).toBe("rgb(255, 244, 220)");
   await axe(page);
+});
+
+test("motion: one timing set; screens and steps fade in, a new screen opens at the top with its heading focused; the heat-glass ends on its exact reading; reduced motion is instant", async ({ page, browser }) => {
+  // a Prologue step change: the new step fades in under the steady nav, and its title takes the focus
+  await newcomer(page);
+  await page.getByTestId("ws-next").click();
+  const step = page.getByTestId("ws-step");
+  expect(await step.evaluate((e) => [getComputedStyle(e).animationName, getComputedStyle(e).animationDuration])).toEqual(["ws-enter", "0.26s"]);
+  await expect(page.locator("#ws-title")).toBeFocused();
+
+  // 1.1 at the foot of the page: a lock opens the next screen at the top, faded in, heading focused
+  await fresh(page);
+  expect(await page.getByTestId("ws-screen").evaluate((e) => getComputedStyle(e).animationName)).toBe("ws-enter");
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByLabel("Far Glow 8–12 µm").check();
+  await giveReason(page);
+  await page.getByTestId("ws-commit").click();
+  await page.getByTestId("ws-answer-mwir-share").fill("1.43");
+  await page.getByTestId("ws-answer-lwir-share").fill("26.7");
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-heatglass")).toBeVisible();
+  // the glass brightens by the drake layer's opacity only; its colour is the exact white-hot reading throughout
+  const drake = page.getByTestId("ws-heatglass-pane").nth(1).locator(".ws-glass-drake");
+  expect(await drake.evaluate((e) => getComputedStyle(e).backgroundColor)).toBe("rgb(255, 244, 220)");
+  await settle(page);
+  expect(await drake.evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
+  await page.getByTestId("ws-lock").scrollIntoViewIfNeeded();
+  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
+  await page.getByTestId("ws-lock").click();
+  await expect(page.getByTestId("ws-chapter-lesson")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+  await expect(page.locator("#ws-lesson-h")).toBeFocused();
+
+  // the scene strip's painting is shown once loaded (not left at its fade-in start)
+  await expect(page.locator(".ws-backdrop-art")).toHaveAttribute("data-loaded", "true");
+  await settle(page);
+  expect(await page.locator(".ws-backdrop-art").evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
+
+  // reduced motion: no duration anywhere, nothing left running
+  const ctx = await browser.newContext({ reducedMotion: "reduce", viewport: { width: 390, height: 844 } });
+  const rm = await ctx.newPage();
+  await rm.goto("/?view=wyrmsight");
+  await rm.evaluate(() => { localStorage.clear(); localStorage.setItem("wyrmsight.prologue.v1", JSON.stringify({ step: 2, done: true })); });
+  await rm.reload();
+  await expect(rm.getByTestId("ws-brief")).toBeVisible();
+  expect(await rm.getByTestId("ws-screen").evaluate((e) => getComputedStyle(e).animationDuration)).toBe("0s");
+  await rm.getByTestId("ws-menu").click();
+  expect(await rm.getByTestId("ws-menu-panel").evaluate((e) => getComputedStyle(e).animationDuration)).toBe("0s");
+  await ctx.close();
 });

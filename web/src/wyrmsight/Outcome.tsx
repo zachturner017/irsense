@@ -5,6 +5,7 @@ import { stepAttribution, type Attribution, type Campaign, type ChangeRequest, t
 import { choiceLabel, clock, designText, reachText, stageLabel, type Lens } from "./lens";
 import { Tex } from "./Tex";
 import { HeatGlass, type Pane } from "./HeatGlass";
+import { scrollBehavior } from "./motion";
 
 const pct = (x: number) => `${(x * 100).toPrecision(3)} %`;
 
@@ -67,7 +68,7 @@ export function LastTry({ verdict, puzzle }: { verdict: Verdict; puzzle: Puzzle 
 export function Debrief({ verdict, puzzle, lens }: { verdict: Verdict; puzzle: Puzzle; lens: Lens }) {
   const here = useRef<HTMLElement>(null);
   // bring the result into view when it arrives (UX item 4: it sat below the slate, off screen)
-  useEffect(() => { here.current?.scrollIntoView({ block: "nearest" }); }, [verdict]);
+  useEffect(() => { here.current?.scrollIntoView({ block: "nearest", behavior: scrollBehavior() }); }, [verdict]);
   const prompts = Object.fromEntries(puzzle.answer.map((a) => [a.id, a.prompt]));
   const metrics = Object.fromEntries(puzzle.answer.map((a) => [a.id, a.metric]));
   const withWorking = verdict.answers.filter((a) => a.working);
@@ -141,7 +142,7 @@ export function StepWhy({ save, puzzle, candidate, lens }: { save: SaveGame; puz
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [save, puzzle.id, key]);
   if (err) return <p className="banner error" role="alert">{err}</p>;
-  if (!a) return <p role="status" className="ws-note">Working out why the reach changes between steps…</p>;
+  if (!a) return <p role="status" className="ws-note ws-loading">Working out why the reach changes between steps…</p>;
   if (!a.comparisons.length) return null;
   return (
     <details open className="ws-physics" data-testid="ws-why">

@@ -1737,3 +1737,21 @@ Open questions for Zach:
 - Tests: Playwright `art D1 and L1` (drake in the Chapter 1 strip only, heat-glass hidden on a wrong answer, two panes
   on one scale, white-hot fill) and the Chapter 1 test checks the wings-raised drake at the chapter end.
 
+
+### Chapter 1 transitions results (2026-12-19, Zach: "full polished, professional transitions")
+- One motion system (wyrmsight.css, "Motion"; motion.ts): 150 ms for controls and the menu, 260 ms for screens, steps and
+  sections, 520 ms for the scene strip, the drake and the heat-glass, 70 ms stagger, one ease-out curve. Only opacity and
+  transform move, things arrive and never leave on a timer, so nothing waits on an animation and the layout never jumps.
+  Under prefers-reduced-motion every duration, delay and offset is zero, and scripted scrolling is instant.
+- Screens (puzzle, lesson, map, change request, chapter end, Start over) fade up in place; Prologue steps fade under a
+  steady header and nav. A new screen opens at the top of the page (a lock at the foot of a long card used to leave the
+  next puzzle opening mid-page) with the focus on its heading.
+- Within a puzzle: the prediction, bench, work, result, hints and the way on each arrive as they open; the debrief scrolls
+  in smoothly; opened folds fade in; "Opening…" lines appear only when a load is slow.
+- Scene strip: the painting fades in once loaded, the drake settles onto the ledge after it; at the chapter end the strip's
+  drake raises its wings from lower down and the card's lines arrive in turn.
+- Heat-glass: the lens comes up, then the view brightens from cold sky by the drake layer's opacity only, every pane on one
+  curve, so the bands compare correctly at every frame and the end state is exactly whiteHot(level).
+- Tests: e2e "motion" test (timings, focus, scroll to top, heat-glass end state, reduced motion); axe checks now wait for
+  arrivals to settle (contrast would read a fading line as faint). pytest 779 passed; Playwright 61 (60 in the full run plus
+  the known "saving: a reload" flake, which passes 3 of 3 alone).

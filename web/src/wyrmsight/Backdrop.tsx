@@ -2,6 +2,9 @@
 // Chapter 1 the copper drake on the ledge. It is the eye view only, so it is decoration (empty alt) and never
 // carries a simulator result; the heat-glass view (HeatGlass.tsx) is drawn by the game from a mask instead.
 
+import { useEffect, useRef, useState } from "react";
+import type { RefObject } from "react";
+
 /** Which painted backdrop each chapter uses. Chapters without art show none. */
 const CHAPTER_BACKDROP: Record<number, string> = { 0: "aerie-dusk", 1: "aerie-dusk" };
 /** Which drake stands in each chapter's scene: Chapter 1 is about the copper drake, so it perches on the ledge. */
@@ -25,11 +28,21 @@ export function subjectFor(chapter: number | null | undefined): Subject | null {
   return chapter === null || chapter === undefined ? null : CHAPTER_SUBJECT[chapter] ?? null;
 }
 
+/** Marks an image loaded (also when it came from the cache before React saw it), so CSS can fade it in rather than
+ * letting it pop in part-drawn. */
+function useLoaded(): [RefObject<HTMLImageElement | null>, boolean, () => void] {
+  const ref = useRef<HTMLImageElement>(null);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => { if (ref.current?.complete && ref.current.naturalWidth > 0) setLoaded(true); }, []);
+  return [ref, loaded, () => setLoaded(true)];
+}
+
 export function DrakeImg(props: { subject: Subject; className: string; sizes: string }) {
   const d = DRAKE[props.subject];
   const [s, l] = d.widths;
+  const [ref, loaded, onLoad] = useLoaded();
   return (
-    <img className={props.className} src={`${ART}/drake/${d.file}-${l}.webp`}
+    <img ref={ref} onLoad={onLoad} data-loaded={loaded} className={props.className} src={`${ART}/drake/${d.file}-${l}.webp`}
       srcSet={`${ART}/drake/${d.file}-${s}.webp ${s}w, ${ART}/drake/${d.file}-${l}.webp ${l}w`} sizes={props.sizes}
       width={l} height={Math.round(l / d.ratio)} alt="" decoding="async" data-testid={`ws-drake-${props.subject}`} />
   );
@@ -38,10 +51,11 @@ export function DrakeImg(props: { subject: Subject; className: string; sizes: st
 /** B1 the Aerie at dusk: the painting plus a violet sky wash, since the painted sky runs grey to tan; a drake on top. */
 export function Backdrop(props: { scene: string; subject?: Subject | null; hero?: boolean }) {
   const { scene, subject, hero } = props;
+  const [ref, loaded, onLoad] = useLoaded();
   return (
     <figure className={`ws-backdrop ws-backdrop-${scene}${hero ? " ws-backdrop-hero" : ""}`} aria-hidden="true"
       data-testid="ws-backdrop" data-scene={scene} data-subject={subject ?? ""}>
-      <img src={`${ART}/backdrop/${scene}-1680.webp`} srcSet={`${ART}/backdrop/${scene}-840.webp 840w, ${ART}/backdrop/${scene}-1680.webp 1680w`}
+      <img ref={ref} onLoad={onLoad} data-loaded={loaded} className="ws-backdrop-art" src={`${ART}/backdrop/${scene}-1680.webp`} srcSet={`${ART}/backdrop/${scene}-840.webp 840w, ${ART}/backdrop/${scene}-1680.webp 1680w`}
         sizes="(max-width: 1100px) 100vw, 1060px" width={1680} height={720} alt="" decoding="async" />
       <span className="ws-backdrop-sky" />
       {subject ? <DrakeImg subject={subject} className={`ws-backdrop-drake ws-drake-${subject}`}
