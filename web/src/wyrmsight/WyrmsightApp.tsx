@@ -8,6 +8,7 @@ import type { Campaign, ChangeRequest, Judging, PendingRequest, Puzzle, Regrade,
 import { hasReason, initial, parseNumber, percentToFraction, reduce, toDraft } from "./state";
 import { calc } from "./calc";
 import { Prologue } from "./Prologue";
+import { Backdrop, backdropFor } from "./Backdrop";
 import { HintLadder, MethodView, EquationCardView, Paragraphs } from "./Teaching";
 import { SpectrumPlot } from "./SpectrumPlot";
 import { DesignControls, PreviewView, usePreview } from "./Design";
@@ -276,6 +277,9 @@ export function WyrmsightApp() {
   const mentor = puzzle ? campaign.mentors[puzzle.mentor] : null;
   const reopening = puzzle ? pendingFor(save, puzzle.id) : null;
   const hasSlate = !!puzzle && (puzzle.answer.length > 0 || puzzle.method !== null || puzzle.equations.length > 0);
+  // the painted scene shows above the Prologue and puzzle cards only, not over menus, the map or debrief panels
+  const onPuzzle = !confirmRestart && !showMap && (inPrologue || (!regrade && !requests && chapterEnd === null && !!puzzle));
+  const scene = onPuzzle ? backdropFor(inPrologue ? (prologue?.number ?? 0) : chapter.number) : null;
 
   return (
     <div className="ws" data-testid="wyrmsight">
@@ -316,6 +320,7 @@ export function WyrmsightApp() {
 
       {saveNote ? <p className="banner ws-save-note" role="status" data-testid="ws-save-note">{saveNote}</p> : null}
       <main className="ws-main ws-main-solo">
+        {scene ? <Backdrop scene={scene} /> : null}
         {confirmRestart ? (
           <StartOver save={save} onDownload={download} onCancel={() => setConfirmRestart(false)}
             onConfirm={() => { setConfirmRestart(false); restart(); }} />
