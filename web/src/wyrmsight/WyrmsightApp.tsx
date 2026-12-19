@@ -8,7 +8,7 @@ import type { Campaign, ChangeRequest, Judging, PendingRequest, Puzzle, Regrade,
 import { hasReason, initial, parseNumber, percentToFraction, reduce, toDraft } from "./state";
 import { calc } from "./calc";
 import { LessonView, Prologue } from "./Prologue";
-import { Backdrop, backdropFor } from "./Backdrop";
+import { Backdrop, backdropFor, subjectFor } from "./Backdrop";
 import { HintLadder, MethodView, EquationCardView, Paragraphs } from "./Teaching";
 import { SpectrumPlot } from "./SpectrumPlot";
 import { DesignControls, PdPlot, PreviewView, usePreview } from "./Design";
@@ -81,6 +81,28 @@ export function WyrmsightApp() {
   const [chapterEnd, setChapterEnd] = useState<number | null>(null);
   const [regrade, setRegrade] = useState<Regrade | null>(null);
   const [saveNote, setSaveNote] = useState<string | null>(null);
+  const screenRef = useRef<HTMLDivElement>(null);
+  const lastScreen = useRef<string | null>(null);
+  // After each render: when the screen changed (not on the first one), bring the page back to its top if the player had
+  // scrolled down (a lock at the foot of a long card used to leave the next puzzle opening mid-page), and move the focus
+  // to the new screen's heading so a keyboard or screen-reader player starts there. The map and Start over focus their
+  // own controls. The fade-in itself is CSS (.ws-screen).
+  useEffect(() => {
+    const el = screenRef.current;
+    if (!el) return;
+    const key = el.dataset.screen ?? null;
+    const prev = lastScreen.current;
+    lastScreen.current = key;
+    // the first screen after loading (the brief, or a "not yet" while the puzzle loads) is not a change
+    if (prev === null || prev === "not-yet" || prev === key) return;
+    if (el.getBoundingClientRect().top < 0) window.scrollTo({ top: 0, behavior: "auto" });
+    if (key === "map" || key === "restart") return;
+    const h = el.querySelector<HTMLElement>("h2");
+    if (h) {
+      h.tabIndex = -1;
+      h.focus({ preventScroll: true });
+    }
+  });
 
   /** Replay a save on the server (it validates it, and regrades when the engine changed), then adopt it. */
   const adopt = async (raw: unknown, c: Campaign, from: string): Promise<boolean> => {
@@ -275,7 +297,7 @@ export function WyrmsightApp() {
   };
 
   if (loadError) return <div className="ws"><p className="banner error" role="alert">Could not load the game: {loadError}</p></div>;
-  if (!campaign || !save) return <div className="ws"><p role="status">Loading your game…</p></div>;
+  if (!campaign || !save) return <div className="ws"><p role="status" className="ws-loading">Loading your game…</p></div>;
 
   const chapter = campaign.chapters.find((c) => c.puzzles.some((p) => p.id === position))
     ?? campaign.chapters[campaign.chapters.length - 1];
@@ -293,6 +315,14 @@ export function WyrmsightApp() {
   // the painted scene shows above the Prologue and puzzle cards only, not over menus, the map or debrief panels
   const onPuzzle = !confirmRestart && !showMap && (inPrologue || (!regrade && !requests && chapterEnd === null && !!puzzle));
   const scene = onPuzzle ? backdropFor(inPrologue ? (prologue?.number ?? 0) : chapter.number) : null;
+  // the copper drake perches on the ledge through Chapter 1's puzzles, and raises its wings over the chapter's end
+  const subject = onPuzzle && !inPrologue ? subjectFor(chapter.number) : null;
+  const endScene = !confirmRestart && !showMap && !inPrologue && !regrade && !requests && chapterEnd !== null && subjectFor(chapterEnd) ? backdropFor(chapterEnd) : null;
+
+  // which screen is up: a change of screen fades the new one in, puts the page back at its top and the focus on its heading
+  const screenKey = confirmRestart ? "restart" : showMap ? "map" : inPrologue ? "prologue" : regrade ? "regrade"
+    : requests ? "requests" : chapterEnd !== null ? `end-${chapterEnd}` : !puzzle ? "not-yet"
+      : lessonFor && (!lessonsRead.has(lessonFor.id) || rereading) ? `lesson-${lessonFor.id}` : `puzzle-${puzzle.id}`;
 
   return (
     <div className="ws" data-testid="wyrmsight">
@@ -333,7 +363,9 @@ export function WyrmsightApp() {
 
       {saveNote ? <p className="banner ws-save-note" role="status" data-testid="ws-save-note">{saveNote}</p> : null}
       <main className="ws-main ws-main-solo">
-        {scene ? <Backdrop scene={scene} /> : null}
+        {scene ? <Backdrop scene={scene} subject={subject} /> : null}
+        {endScene ? <Backdrop scene={endScene} subject="wings-raised" hero /> : null}
+        <div className="ws-screen" key={screenKey} ref={screenRef} data-testid="ws-screen" data-screen={screenKey}>
         {confirmRestart ? (
           <StartOver save={save} onDownload={download} onCancel={() => setConfirmRestart(false)}
             onConfirm={() => { setConfirmRestart(false); restart(); }} />
@@ -450,7 +482,7 @@ export function WyrmsightApp() {
                   <Workbench puzzle={puzzle} answers={loop.answers} editable={loop.phase === "design"}
                     method={puzzle.method?.kind === "page_plot"
                       ? (pagePlot.preview ? <PdPlot p={pagePlot.preview} lens={lens} />
-                        : <p role="status" className="ws-note">{pagePlot.error ?? "Drawing the curves…"}</p>) : undefined}
+                        : <p role="status" className="ws-note ws-loading">{pagePlot.error ?? "Drawing the curves…"}</p>) : undefined}
                     onAnswer={(id, text) => dispatch({ type: "answer", id, text })} scrollTo={loop.phase === "design"} scrollKey={tries}
                     beside={loop.phase === "design" && lastMiss ? <LastTry verdict={lastMiss} puzzle={puzzle} /> : null}>
                     <HintLadder puzzle={puzzle} shown={loop.hintsShown} onHint={() => dispatch({ type: "hint", max: puzzle.hint_ladder.length })}
@@ -509,6 +541,7 @@ export function WyrmsightApp() {
             ) : null}
           </article>
         )}
+        </div>
       </main>
     </div>
   );

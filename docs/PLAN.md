@@ -1714,3 +1714,44 @@ Open questions for Zach:
   Playwright 56 of 58 passed in the full run; the 2 failures (the known "saving: a reload" flake, and UX 2) both
   passed when re-run, and repeated runs show they fail on the server's 429 compute queue under parallel workers,
   not on the art. pytest 772 passed, 5 skipped.
+
+
+### Art D1, L1 and the wings-raised drake results: Chapter 1 scenes (2026-12-19)
+
+- Sources (Zach's generated art, project files `wyrmsight/art/incoming/`): `d1-perched-wings-folded.jpg`,
+  `d6-candidate-wings-spread.jpg`, `l1-lens-frame-round-v2.jpg`. Cut out from their grey backgrounds with rembg
+  (isnet-general-use) as a local step; light-grey shadow fringe under the claws removed. Masters, the D1 heat mask and
+  the L1 aperture mask are in project files `wyrmsight/art/incoming/{drake,lens}/`. Shipped as WebP (q 82): about
+  400 KB in all for this batch, so Chapter 1 art is about 515 KB with B1 (budget 3 MB).
+- Scene strip (`Backdrop.tsx`): through Chapter 1's puzzles the perched drake stands on the Aerie ledge facing the brass
+  tower (not in the Prologue). The chapter end shows a taller strip with the wings-raised drake. Both are decoration
+  (`aria-hidden`, empty alt).
+- Heat-glass (`HeatGlass.tsx`): once 1.1's estimate holds, the debrief shows the drake through two lens frames, one per
+  band. The view is game-rendered (art brief, section 1): D1's silhouette mask filled with a white-hot grey from
+  #0B0B10 (cold sky) to #FFF4DC, linear in the simulator's exact band share, both glasses on one scale (the larger
+  share is white). At 305 K the Middle Glow drake sits at about 5 % (rgb 24, 23, 27 on sky 11, 11, 16): dim but
+  visible. Not shown on a wrong answer, since the exact shares stay hidden until the estimate holds. Screenshot
+  pixels match the computed greys, and the brass sits outside the aperture, so it does not tint the reading.
+- Deviation W54 (W51-W53 are taken by unpushed Chapter 2 work): the D6 slot ("banking three-quarter, in flight") is filled for now by the wings-raised standing pose,
+  the only spread-wing art delivered. The brief's layered parts, pivots and per-part masks are not made yet.
+- Tests: Playwright `art D1 and L1` (drake in the Chapter 1 strip only, heat-glass hidden on a wrong answer, two panes
+  on one scale, white-hot fill) and the Chapter 1 test checks the wings-raised drake at the chapter end.
+
+
+### Chapter 1 transitions results (2026-12-19, Zach: "full polished, professional transitions")
+- One motion system (wyrmsight.css, "Motion"; motion.ts): 150 ms for controls and the menu, 260 ms for screens, steps and
+  sections, 520 ms for the scene strip, the drake and the heat-glass, 70 ms stagger, one ease-out curve. Only opacity and
+  transform move, things arrive and never leave on a timer, so nothing waits on an animation and the layout never jumps.
+  Under prefers-reduced-motion every duration, delay and offset is zero, and scripted scrolling is instant.
+- Screens (puzzle, lesson, map, change request, chapter end, Start over) fade up in place; Prologue steps fade under a
+  steady header and nav. A new screen opens at the top of the page (a lock at the foot of a long card used to leave the
+  next puzzle opening mid-page) with the focus on its heading.
+- Within a puzzle: the prediction, bench, work, result, hints and the way on each arrive as they open; the debrief scrolls
+  in smoothly; opened folds fade in; "Opening…" lines appear only when a load is slow.
+- Scene strip: the painting fades in once loaded, the drake settles onto the ledge after it; at the chapter end the strip's
+  drake raises its wings from lower down and the card's lines arrive in turn.
+- Heat-glass: the lens comes up, then the view brightens from cold sky by the drake layer's opacity only, every pane on one
+  curve, so the bands compare correctly at every frame and the end state is exactly whiteHot(level).
+- Tests: e2e "motion" test (timings, focus, scroll to top, heat-glass end state, reduced motion); axe checks now wait for
+  arrivals to settle (contrast would read a fading line as faint). pytest 779 passed; Playwright 61 (60 in the full run plus
+  the known "saving: a reload" flake, which passes 3 of 3 alone).

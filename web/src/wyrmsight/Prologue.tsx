@@ -1,6 +1,6 @@
 // The Prologue, "The Aerie Calls": a story-led lesson and two guided steps, checked by the engine but not graded and
 // not recorded in the ledger (PLAN.md W26, W31). Progress is kept in browser storage beside the save.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { checkStep, fetchLesson, fetchPuzzle, loadPrologue, storePrologue } from "./api";
 import type { AnswerSpec, Campaign, Lesson, Puzzle, Verdict } from "./api";
 import { SpectrumPlot, type ExploreEvent } from "./SpectrumPlot";
@@ -19,10 +19,19 @@ export function Prologue({ campaign, onDone }: { campaign: Campaign; onDone: () 
   const [step, setStep] = useState(() => loadPrologue(steps.length).step);
   const item = steps[step];
 
+  const heading = useRef<HTMLHeadingElement>(null);
+  const moved = useRef(false);
+  // a new step starts at the top of the page with the focus on its title (not on first open)
+  useEffect(() => {
+    if (!moved.current) return;
+    window.scrollTo?.({ top: 0, behavior: "auto" });
+    heading.current?.focus({ preventScroll: true });
+  }, [step]);
+
   const go = (i: number) => {
+    moved.current = true;
     setStep(i);
     storePrologue({ step: i, done: false });
-    window.scrollTo?.(0, 0);
   };
   const finish = () => {
     storePrologue({ step, done: true });
@@ -32,10 +41,13 @@ export function Prologue({ campaign, onDone }: { campaign: Campaign; onDone: () 
   return (
     <article className="ws-card" aria-labelledby="ws-title" data-testid="ws-prologue">
       <p className="ws-note">Prologue · {chapter.title} · step {step + 1} of {steps.length}</p>
-      <h2 id="ws-title">{item.title}</h2>
-      {item.kind === "lesson"
-        ? <LessonView key={item.id} id={item.id} campaign={campaign} />
-        : <GuidedStep key={item.id} id={item.id} campaign={campaign} />}
+      {/* each step fades in under a steady header and nav (wyrmsight.css, Motion) */}
+      <div className="ws-step" key={item.id} data-testid="ws-step">
+        <h2 id="ws-title" ref={heading} tabIndex={-1}>{item.title}</h2>
+        {item.kind === "lesson"
+          ? <LessonView key={item.id} id={item.id} campaign={campaign} />
+          : <GuidedStep key={item.id} id={item.id} campaign={campaign} />}
+      </div>
       <nav className="ws-nav" aria-label="Prologue steps">
         <button type="button" disabled={step === 0} onClick={() => go(step - 1)} data-testid="ws-back">Back</button>
         {step < steps.length - 1 ? (
@@ -83,7 +95,7 @@ export function LessonView({ id, campaign }: { id: string; campaign: Campaign })
     fetchLesson(id).then(setLesson).catch((e: Error) => setErr(e.message));
   }, [id]);
   if (err) return <p className="banner error" role="alert">{err}</p>;
-  if (!lesson) return <p role="status">Opening the lesson…</p>;
+  if (!lesson) return <p role="status" className="ws-loading">Opening the lesson…</p>;
   return (
     <div data-testid="ws-lesson">
       <p className="ws-mentor">{campaign.mentors[lesson.mentor]?.name}</p>
@@ -115,7 +127,7 @@ function GuidedStep({ id, campaign }: { id: string; campaign: Campaign }) {
   useEffect(() => {
     fetchPuzzle(id).then(setP).catch((e: Error) => setErr(e.message));
   }, [id]);
-  if (!p) return err ? <p className="banner error" role="alert">{err}</p> : <p role="status">Opening the step…</p>;
+  if (!p) return err ? <p className="banner error" role="alert">{err}</p> : <p role="status" className="ws-loading">Opening the step…</p>;
 
   const values: Record<string, number> = {};
   let complete = true;

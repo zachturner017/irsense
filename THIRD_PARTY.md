@@ -24,6 +24,10 @@ UI text uses the operating system's fonts; no other fonts or icons are bundled.
 | File | What it is | Source and terms |
 | --- | --- | --- |
 | `web/public/wyrmsight/art/backdrop/aerie-dusk-{840,1680}.webp` | Art B1, the Aerie ledge at dusk, shown above the Prologue and Chapter 1 cards | Made by the project owner with an image generator from the prompt in the Wyrmsight art brief, then converted to WebP. The generator and its terms are not recorded yet (art brief, section 6.4). |
+| `web/public/wyrmsight/art/drake/copper-drake-perched-{480,960}.webp` | Art D1, the copper drake perched with wings folded, on the Chapter 1 ledge | Made by the project owner with an image generator (`d1-perched-wings-folded.jpg`), cut out from its grey background with rembg (isnet-general-use, a local build step, not shipped) and converted to WebP. Generator terms not recorded yet. |
+| `web/public/wyrmsight/art/drake/copper-drake-perched-heat-480.webp` | D1's heat mask: the cut-out's silhouette in flat white, lit by the game in the heat-glass view | Derived from the D1 cut-out above. |
+| `web/public/wyrmsight/art/drake/copper-drake-wings-raised-{600,1200}.webp` | The wings-raised drake (candidate for D6), over the Chapter 1 end | Made by the project owner with an image generator (`d6-candidate-wings-spread.jpg`), cut out with rembg and converted to WebP. Generator terms not recorded yet. |
+| `web/public/wyrmsight/art/lens/heat-glass-round-{320,640}.webp` | Art L1, the brass heat-glass lens frame with a transparent aperture | Made by the project owner with an image generator (`l1-lens-frame-round-v2.jpg`), cut out with rembg, aperture cut to transparency, converted to WebP. Generator terms not recorded yet. |
 
 ## Frontend build and test tools (not shipped)
 

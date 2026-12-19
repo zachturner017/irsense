@@ -52,7 +52,14 @@ async function newcomer(page: Page) {
   await expect(page.getByTestId("ws-prologue")).toBeVisible();
 }
 
+/** Let every arrival animation finish, so a check reads the page as it settles (axe's contrast check would otherwise
+ * read a line still fading in as too faint). */
+async function settle(page: Page) {
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"), null, { timeout: 10_000 });
+}
+
 async function axe(page: Page) {
+  await settle(page);
   const res = await new AxeBuilder({ page }).withTags(AXE).analyze();
   expect(res.violations.map((v) => `${v.id}: ${v.nodes[0]?.target?.join(" ")}`)).toEqual([]);
 }
@@ -342,6 +349,7 @@ test("Chapter 1: band choice, roosting hours, First Proving, redeploy report, ch
 
   await expect(page.getByTestId("ws-chapter-end")).toContainText("Chapter 1 complete");
   await expect(page.getByTestId("ws-chapter-end")).toContainText("Choose the Glow · Far Glow");
+  await expect(page.getByTestId("ws-drake-wings-raised")).toBeVisible();        // art: the drake raises its wings
   await axe(page);
   await page.getByTestId("ws-chapter-continue").click();
   await expect(page.getByTestId("ws-position")).toContainText("Chapter 2");
@@ -887,7 +895,7 @@ test("art B1: the Aerie at dusk shows above the Prologue and Chapter 1 cards, an
   const backdrop = page.getByTestId("ws-backdrop");
   await expect(backdrop).toHaveAttribute("data-scene", "aerie-dusk");
   await expect(backdrop).toHaveAttribute("aria-hidden", "true");
-  await expect.poll(() => backdrop.locator("img").evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
+  await expect.poll(() => backdrop.locator("img").first().evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
 
   await fresh(page);
   await expect(backdrop).toBeVisible();
@@ -899,7 +907,7 @@ test("art B1: the Aerie at dusk shows above the Prologue and Chapter 1 cards, an
 
   // phone: the crop shifts right so the tower (77% across the 1680 px painting) is inside the strip
   await page.setViewportSize({ width: 390, height: 844 });
-  const shown = await backdrop.locator("img").evaluate((i: HTMLImageElement) => {
+  const shown = await backdrop.locator("img").first().evaluate((i: HTMLImageElement) => {
     const box = i.getBoundingClientRect();
     const scale = Math.max(box.width / i.naturalWidth, box.height / i.naturalHeight);
     const pos = parseFloat(getComputedStyle(i).objectPosition.split(" ")[0]) / 100;
@@ -911,4 +919,98 @@ test("art B1: the Aerie at dusk shows above the Prologue and Chapter 1 cards, an
   expect(shown.right).toBeGreaterThan(1400);  // and its right edge
   const box = await backdrop.boundingBox();
   expect(box!.width).toBeLessThanOrEqual(390);
+});
+
+test("art D1 and L1: the drake perches on the ledge in Chapter 1, and 1.1 shows it through the heat-glass once the estimate holds", async ({ page }) => {
+  await newcomer(page);
+  await expect(page.getByTestId("ws-drake-perched")).toHaveCount(0);           // not in the Prologue
+  await fresh(page);
+  const drake = page.getByTestId("ws-drake-perched");
+  await expect(drake).toBeVisible();
+  await expect.poll(() => drake.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
+  // inside the strip, on its lower half
+  const strip = (await page.getByTestId("ws-backdrop").boundingBox())!;
+  const d = (await drake.boundingBox())!;
+  expect(d.x).toBeGreaterThanOrEqual(strip.x);
+  expect(d.x + d.width).toBeLessThanOrEqual(strip.x + strip.width);
+  expect(d.y + d.height).toBeLessThanOrEqual(strip.y + strip.height);
+
+  // a wrong estimate shows no heat-glass: it is lit only by the exact answers, which stay hidden until the estimate holds
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByLabel("Far Glow 8–12 µm").check();
+  await giveReason(page);
+  await page.getByTestId("ws-commit").click();
+  await page.getByTestId("ws-answer-mwir-share").fill("30");
+  await page.getByTestId("ws-answer-lwir-share").fill("20");
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("Not yet");
+  await expect(page.getByTestId("ws-heatglass")).toHaveCount(0);
+
+  await page.getByTestId("ws-revise").click();
+  await page.getByTestId("ws-answer-mwir-share").fill("1.43");
+  await page.getByTestId("ws-answer-lwir-share").fill("26.7");
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The estimate holds");
+  const panes = page.getByTestId("ws-heatglass-pane");
+  await expect(panes).toHaveCount(2);
+  await expect(panes.nth(0)).toContainText("Middle Glow 3–5 µm");
+  await expect(panes.nth(1)).toContainText("Far Glow 8–12 µm");
+  // one shared scale: the Far Glow drake is the hottest thing in view (white), the Middle Glow one about 5 % of it
+  await expect(panes.nth(1)).toHaveAttribute("data-level", "1.0000");
+  const mid = Number(await panes.nth(0).getAttribute("data-level"));
+  expect(mid).toBeGreaterThan(0.04);
+  expect(mid).toBeLessThan(0.07);
+  // the view is plain white-hot greys: the brass frame never tints the drake
+  const fill = await panes.nth(1).locator(".ws-glass-drake").evaluate((e) => getComputedStyle(e).backgroundColor);
+  expect(fill).toBe("rgb(255, 244, 220)");
+  await axe(page);
+});
+
+test("motion: one timing set; screens and steps fade in, a new screen opens at the top with its heading focused; the heat-glass ends on its exact reading; reduced motion is instant", async ({ page, browser }) => {
+  // a Prologue step change: the new step fades in under the steady nav, and its title takes the focus
+  await newcomer(page);
+  await page.getByTestId("ws-next").click();
+  const step = page.getByTestId("ws-step");
+  expect(await step.evaluate((e) => [getComputedStyle(e).animationName, getComputedStyle(e).animationDuration])).toEqual(["ws-enter", "0.26s"]);
+  await expect(page.locator("#ws-title")).toBeFocused();
+
+  // 1.1 at the foot of the page: a lock opens the next screen at the top, faded in, heading focused
+  await fresh(page);
+  expect(await page.getByTestId("ws-screen").evaluate((e) => getComputedStyle(e).animationName)).toBe("ws-enter");
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByLabel("Far Glow 8–12 µm").check();
+  await giveReason(page);
+  await page.getByTestId("ws-commit").click();
+  await page.getByTestId("ws-answer-mwir-share").fill("1.43");
+  await page.getByTestId("ws-answer-lwir-share").fill("26.7");
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-heatglass")).toBeVisible();
+  // the glass brightens by the drake layer's opacity only; its colour is the exact white-hot reading throughout
+  const drake = page.getByTestId("ws-heatglass-pane").nth(1).locator(".ws-glass-drake");
+  expect(await drake.evaluate((e) => getComputedStyle(e).backgroundColor)).toBe("rgb(255, 244, 220)");
+  await settle(page);
+  expect(await drake.evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
+  await page.getByTestId("ws-lock").scrollIntoViewIfNeeded();
+  expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
+  await page.getByTestId("ws-lock").click();
+  await expect(page.getByTestId("ws-chapter-lesson")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+  await expect(page.locator("#ws-lesson-h")).toBeFocused();
+
+  // the scene strip's painting is shown once loaded (not left at its fade-in start)
+  await expect(page.locator(".ws-backdrop-art")).toHaveAttribute("data-loaded", "true");
+  await settle(page);
+  expect(await page.locator(".ws-backdrop-art").evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
+
+  // reduced motion: no duration anywhere, nothing left running
+  const ctx = await browser.newContext({ reducedMotion: "reduce", viewport: { width: 390, height: 844 } });
+  const rm = await ctx.newPage();
+  await rm.goto("/?view=wyrmsight");
+  await rm.evaluate(() => { localStorage.clear(); localStorage.setItem("wyrmsight.prologue.v1", JSON.stringify({ step: 2, done: true })); });
+  await rm.reload();
+  await expect(rm.getByTestId("ws-brief")).toBeVisible();
+  expect(await rm.getByTestId("ws-screen").evaluate((e) => getComputedStyle(e).animationDuration)).toBe("0s");
+  await rm.getByTestId("ws-menu").click();
+  expect(await rm.getByTestId("ws-menu-panel").evaluate((e) => getComputedStyle(e).animationDuration)).toBe("0s");
+  await ctx.close();
 });

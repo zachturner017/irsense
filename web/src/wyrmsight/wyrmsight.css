@@ -201,3 +201,106 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
   .ws-backdrop { aspect-ratio: 16 / 9; }
   .ws-backdrop img { object-position: 84% 70%; }
 }
+
+/* Art D1: the copper drake perched on the Aerie ledge in Chapter 1, facing the brass instrument tower. Its feet sit on
+   the walkway at the strip's foot; the cut-out keeps the painting's light from the upper left. */
+.ws-backdrop .ws-backdrop-drake { position: absolute; display: block; max-width: none; height: auto; object-fit: contain; pointer-events: none;
+  filter: drop-shadow(0 2px 2px rgba(20, 16, 24, 0.45)); }
+.ws-backdrop .ws-drake-perched { width: 25%; left: 44%; bottom: 2%; }
+/* Chapter end: the strip grows taller and the drake raises its wings over the ledge */
+.ws-backdrop-hero { aspect-ratio: 1060 / 330; }
+.ws-backdrop .ws-drake-wings-raised { width: 30%; left: 35%; bottom: 2%; }
+@media (max-width: 600px) {
+  .ws-backdrop .ws-drake-perched { width: 54%; left: 3%; bottom: 11%; }
+  .ws-backdrop-hero { aspect-ratio: 4 / 3; }
+  .ws-backdrop .ws-drake-wings-raised { width: 62%; left: 2%; bottom: 13%; }
+}
+
+/* The heat-glass view (HeatGlass.tsx): a game-lit drake mask on cold sky inside the brass lens frame (art L1).
+   The view is plain greys only (white-hot); the brass stays outside the aperture so it never tints the reading. */
+.ws-heatglass { margin: 12px 0; }
+.ws-heatglass-row { display: flex; flex-wrap: wrap; gap: 16px; }
+.ws-heatglass-pane { flex: 0 1 260px; min-width: 0; }
+.ws-glass { position: relative; width: 100%; aspect-ratio: 1; }
+/* the frame's aperture is a circle 54.8% of the frame wide, centred; the view is a little larger so it tucks under */
+.ws-glass-view { position: absolute; left: 22%; top: 22%; width: 56%; height: 56%; border-radius: 50%; overflow: hidden;
+  background: #0b0b10; }
+.ws-glass-drake { position: absolute; left: 6%; top: 30%; width: 88%; aspect-ratio: 1289 / 591;
+  mask-size: 100% 100%; -webkit-mask-size: 100% 100%; mask-repeat: no-repeat; -webkit-mask-repeat: no-repeat; }
+.ws-glass-frame { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; pointer-events: none; }
+.ws-glass-label { margin: 4px 0 0; text-align: center; }
+@media (max-width: 600px) {
+  .ws-heatglass-row { gap: 8px; }
+  .ws-heatglass-pane { flex: 1 1 0; }
+}
+
+/* Motion: one set of timings and one easing for every Wyrmsight transition. Things arrive (fade up a few pixels) and
+   never leave on a timer, so the page never waits on an animation and nothing shifts the layout: only opacity and
+   transform move. Under prefers-reduced-motion every duration, delay and offset is zero, so each change is instant. */
+.ws {
+  --ws-fast: 150ms;      /* hover, press, the menu */
+  --ws-base: 260ms;      /* screens, Prologue steps, sections that open within a card */
+  --ws-slow: 520ms;      /* the scene strip, the drake, the heat-glass coming up to its reading */
+  --ws-stagger: 70ms;    /* between the lines of a reveal (the chapter end) */
+  --ws-rise: 8px;        /* how far a thing rises as it arrives */
+  --ws-ease: cubic-bezier(0.2, 0.7, 0.2, 1);   /* a quick start that settles: arriving things */
+}
+@media (prefers-reduced-motion: reduce) {
+  .ws { --ws-fast: 0ms; --ws-base: 0ms; --ws-slow: 0ms; --ws-stagger: 0ms; --ws-rise: 0px; }
+}
+@keyframes ws-enter { from { opacity: 0; transform: translateY(var(--ws-rise)); } }
+@keyframes ws-fade { from { opacity: 0; } }
+@keyframes ws-pop { from { opacity: 0; transform: translateY(-4px); } }
+@keyframes ws-glass { from { opacity: 0; transform: scale(0.97); } }
+
+/* Screens (puzzle, lesson, map, change request, chapter end...) and Prologue steps: the new one fades up in place */
+.ws-screen, .ws-step { animation: ws-enter var(--ws-base) var(--ws-ease) both; }
+/* a heading takes the focus on a new screen so reading starts there; it is not a control, so it shows no ring */
+.ws-screen h2[tabindex="-1"]:focus, .ws-step h2[tabindex="-1"]:focus { outline: none; }
+
+/* Within a puzzle card, each phase's section arrives the same way as it opens: the prediction, the bench, the work,
+   the result, the way on. (On a new screen they arrive with it, in the same 260 ms.) */
+.ws-card .ws-predict, .ws-card .ws-predicted, .ws-card .ws-design, .ws-card .ws-preview, .ws-card .ws-work,
+.ws-card .ws-debrief, .ws-card .ws-vs, .ws-card .ws-nav, .ws-card .ws-lock, .ws-card .ws-stars-note, .ws-card > .banner,
+.ws-hint, .ws-last-try, .ws-try + .ws-note, .ws-answer-check {
+  animation: ws-enter var(--ws-base) var(--ws-ease) both;
+}
+/* an opened fold fades its contents in */
+.ws details[open] > :not(summary) { animation: ws-fade var(--ws-base) var(--ws-ease) both; }
+/* a slow answer says so only if it is slow: the "Opening…" line fades in after a beat instead of flashing */
+.ws-loading { animation: ws-fade var(--ws-base) var(--ws-ease) calc(var(--ws-base) * 0.8) both; }
+
+/* The header menu drops from its button */
+.ws-menu-panel { transform-origin: top right; animation: ws-pop var(--ws-fast) var(--ws-ease) both; }
+
+/* Controls answer the pointer in the same short time */
+.ws button, .ws a[href], .ws .ws-upload, .ws summary, .ws input, .ws select, .ws .ws-try li {
+  transition: background-color var(--ws-fast) ease, border-color var(--ws-fast) ease, color var(--ws-fast) ease,
+    box-shadow var(--ws-fast) ease, opacity var(--ws-fast) ease, transform var(--ws-fast) ease;
+}
+.ws button:active:not(:disabled), .ws .ws-upload:active { transform: translateY(1px); }
+
+/* The scene strip: the painting fades in once it has loaded rather than drawing in strips; the dusk wash and the
+   strip's own colour hold its place, so nothing moves. The drake settles onto the ledge just after. */
+.ws-backdrop .ws-backdrop-art { opacity: 0; transition: opacity var(--ws-slow) var(--ws-ease); }
+.ws-backdrop .ws-backdrop-art[data-loaded="true"] { opacity: 1; }
+.ws-backdrop .ws-backdrop-drake { opacity: 0; transform: translateY(calc(var(--ws-rise) * 1.5));
+  transition: opacity var(--ws-slow) var(--ws-ease) var(--ws-base), transform var(--ws-slow) var(--ws-ease) var(--ws-base); }
+.ws-backdrop .ws-backdrop-drake[data-loaded="true"] { opacity: 1; transform: none; }
+/* Chapter end: the drake raises its wings from lower on the ledge, slower, as the chapter's close */
+.ws-backdrop-hero .ws-backdrop-drake { transform: translateY(calc(var(--ws-rise) * 3)); }
+
+/* The heat-glass: the brass lens comes up, then the view inside it brightens from cold sky to its reading. Only the
+   drake layer's opacity moves, over the cold-sky ground (#0B0B10), and every pane moves together on one curve, so at
+   every moment each pane is the same fraction of its own reading: the comparison between bands holds throughout,
+   and the end state is exactly whiteHot(level), untouched. */
+.ws-glass { animation: ws-glass var(--ws-base) var(--ws-ease) both; }
+.ws-glass-drake { animation: ws-fade var(--ws-slow) linear var(--ws-base) both; }
+.ws-glass-label, .ws-heatglass > figcaption { animation: ws-fade var(--ws-base) var(--ws-ease) var(--ws-slow) both; }
+
+/* Chapter end: its lines arrive one after another under the strip */
+[data-testid="ws-chapter-end"] > * { animation: ws-enter var(--ws-base) var(--ws-ease) both; }
+[data-testid="ws-chapter-end"] > :nth-child(2) { animation-delay: calc(var(--ws-stagger) * 1); }
+[data-testid="ws-chapter-end"] > :nth-child(3) { animation-delay: calc(var(--ws-stagger) * 2); }
+[data-testid="ws-chapter-end"] > :nth-child(4) { animation-delay: calc(var(--ws-stagger) * 3); }
+[data-testid="ws-chapter-end"] > :nth-child(n+5) { animation-delay: calc(var(--ws-stagger) * 4); }
