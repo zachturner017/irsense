@@ -74,6 +74,20 @@ function continueWhere(): string | null {
   }
 }
 
+/** The game's hero (art D6): the copper drake, wings spread, cut out from its grey ground. Decoration, so an empty alt;
+ * a plain image here so the landing page still loads none of the game's code. It fades in once loaded. */
+function LandingDrake() {
+  const ref = useRef<HTMLImageElement>(null);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => { if (ref.current?.complete && ref.current.naturalWidth > 0) setLoaded(true); }, []);
+  const art = "wyrmsight/art/drake/copper-drake-wings-spread";
+  return (
+    <img ref={ref} onLoad={() => setLoaded(true)} data-loaded={loaded} className="landing-drake" src={`${art}-1120.webp`}
+      srcSet={`${art}-560.webp 560w, ${art}-1120.webp 1120w`} sizes="(max-width: 700px) 80vw, 360px"
+      width={1162} height={873} alt="" decoding="async" data-testid="landing-drake" />
+  );
+}
+
 /** The landing page: learn with the game (the default), or explore the engine's own pages (UX item 6). */
 function Landing() {
   const learn = useRef<HTMLAnchorElement>(null);
@@ -81,8 +95,13 @@ function Landing() {
   const where = continueWhere();
   return (
     <main className="landing" data-testid="landing">
-      <h1>irsense</h1>
-      <p className="landing-lead">A model of how infrared sensors see heat, and a game that teaches it.</p>
+      <div className="landing-head">
+        <div>
+          <h1>irsense</h1>
+          <p className="landing-lead">A model of how infrared sensors see heat, and a game that teaches it.</p>
+        </div>
+        <LandingDrake />
+      </div>
       <div className="landing-choices">
         <a href="?view=wyrmsight" ref={learn} className="landing-choice primary-choice" data-testid="landing-learn">
           {where ? (

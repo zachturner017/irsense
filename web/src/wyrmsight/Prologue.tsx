@@ -102,7 +102,17 @@ export function LessonView({ id, campaign }: { id: string; campaign: Campaign })
       <MentorLine id={lesson.mentor} mentors={campaign.mentors} />
       <Paragraphs text={lesson.story} testId="ws-story" />
       {lesson.sections.map((s, i) => {
-        if (s.kind === "text") return <p key={i} className="ws-brief">{s.text}</p>;
+        // a run of text sections reads as one sheet of parchment (art U3); plots and cards keep the page's own surface
+        if (s.kind === "text") {
+          if (lesson.sections[i - 1]?.kind === "text") return null;
+          const run: string[] = [];
+          for (let j = i; j < lesson.sections.length; j++) {
+            const t = lesson.sections[j];
+            if (t.kind !== "text") break;
+            run.push(t.text);
+          }
+          return <div key={i} className="ws-paper ws-lesson-text">{run.map((t, k) => <p key={k} className="ws-brief">{t}</p>)}</div>;
+        }
         if (s.kind === "plot") return (
           <div key={i}>
             <SpectrumPlot id={`lesson-${i}`} temperatures={s.args.temperatures_k} onExplore={(e) => setTried((t) => new Set(t).add(e))} />
@@ -179,7 +189,8 @@ function GuidedStep({ id, campaign }: { id: string; campaign: Campaign }) {
         .map((a) => [Number(a.args.lambda_min_um), Number(a.args.lambda_max_um)] as [number, number])} /> : null}
       </div>
 
-      <section className="ws-slate" aria-labelledby="ws-slate-h">
+      <section className="ws-slate ws-slate-framed" aria-labelledby="ws-slate-h">
+        <div className="ws-board" data-testid="ws-board">
         <h3 id="ws-slate-h">Your slate</h3>
         {p.answer.map((a) => (
           <label key={a.id} className="ws-answer">
@@ -190,6 +201,7 @@ function GuidedStep({ id, campaign }: { id: string; campaign: Campaign }) {
             </span>
           </label>
         ))}
+        </div>
         <label className="ws-calc">
           Calculator <input type="text" value={expr} onChange={(e) => setExpr(e.target.value)} placeholder="e.g. 2898/305" data-testid="ws-calc" />
           <output data-testid="ws-calc-out">{result}</output>

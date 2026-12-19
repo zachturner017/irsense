@@ -10,6 +10,9 @@ const CHAPTER_BACKDROP: Record<number, string> = { 0: "aerie-dusk", 1: "aerie-du
 /** Which drake stands in each chapter's scene: Chapter 1 is about the copper drake, so it perches on the ledge. */
 const CHAPTER_SUBJECT: Record<number, Subject> = { 1: "perched" };
 
+/** Chapter title cards (art C1): a text-free painting that opens the chapter; the game sets the title over it. */
+const CHAPTER_TITLE_CARD: Record<number, string> = { 1: "title-heat-of-wyrms" };
+
 export type Subject = "perched" | "wings-raised";
 
 const ART = "wyrmsight/art";
@@ -19,6 +22,35 @@ const DRAKE: Record<Subject, { file: string; widths: [number, number]; ratio: nu
   perched: { file: "copper-drake-perched", widths: [480, 960], ratio: 1289 / 591 },
   "wings-raised": { file: "copper-drake-wings-raised", widths: [600, 1200], ratio: 1171 / 885 },
 };
+
+export function titleCardFor(chapter: number | null | undefined): string | null {
+  return chapter === null || chapter === undefined ? null : CHAPTER_TITLE_CARD[chapter] ?? null;
+}
+
+/** The title card painting alone (no title), for the chapter map; decoration, so an empty alt. */
+export function TitleCardImg(props: { card: string; className: string; sizes: string }) {
+  const [ref, loaded, onLoad] = useLoaded();
+  return (
+    <img ref={ref} onLoad={onLoad} data-loaded={loaded} className={props.className} src={`${ART}/title/${props.card}-840.webp`}
+      srcSet={`${ART}/title/${props.card}-840.webp 840w, ${ART}/title/${props.card}-1680.webp 1680w`} sizes={props.sizes}
+      width={1680} height={688} alt="" decoding="async" />
+  );
+}
+
+/** The chapter's opener (art C1): the title card painting with the chapter's number and name set by the game on a
+ * dark band, so the words keep their contrast over a busy painting. Shown in place of the scene strip on the
+ * chapter's first brief. The painting is decoration; the words are real text. */
+export function TitleCard(props: { card: string; number: number; title: string }) {
+  return (
+    <figure className="ws-titlecard" data-testid="ws-title-card" data-card={props.card}>
+      <TitleCardImg card={props.card} className="ws-titlecard-art" sizes="(max-width: 1100px) 100vw, 1060px" />
+      <figcaption className="ws-titlecard-band">
+        <span className="ws-titlecard-kicker">Chapter {props.number}</span>
+        <span className="ws-titlecard-title">{props.title}</span>
+      </figcaption>
+    </figure>
+  );
+}
 
 export function backdropFor(chapter: number | null | undefined): string | null {
   return chapter === null || chapter === undefined ? null : CHAPTER_BACKDROP[chapter] ?? null;

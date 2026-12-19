@@ -78,6 +78,7 @@ test("puzzle 1.1: predict, miss, revise, pass, lock, resume after reload", async
   await expect(page.getByTestId("ws-predict")).toContainText("Far Glow 8–12 µm"); // the prediction is frozen
   await expect(page.getByLabel("Far Glow 8–12 µm")).toHaveCount(0);
 
+  await expect(page.getByTestId("ws-board")).toContainText("The guild's slate");   // art U4: the slate frame
   // the calculator
   await page.getByTestId("ws-calc").fill("2897.8/305");
   await expect(page.getByTestId("ws-calc-out")).toHaveText("9.50098");
@@ -330,6 +331,7 @@ test("Chapter 1: band choice, roosting hours, First Proving, redeploy report, ch
   await page.getByTestId("ws-u-band-LWIR").check();
   await page.getByTestId("ws-fire").click();
   await expect(page.getByTestId("ws-debrief")).toContainText("The design holds");
+  await expect(page.getByTestId("ws-proving-seal")).toContainText("The First Proving");   // art U2: the guild's seal
   await expect(page.getByTestId("ws-attr-dusk")).toContainText("heat-mark", { timeout: 20_000 });
   await page.getByTestId("ws-menu").click();
   await page.getByTestId("ws-lens-real").click();                              // the Lens: same numbers, real terms
@@ -350,6 +352,7 @@ test("Chapter 1: band choice, roosting hours, First Proving, redeploy report, ch
   await expect(page.getByTestId("ws-chapter-end")).toContainText("Chapter 1 complete");
   await expect(page.getByTestId("ws-chapter-end")).toContainText("Choose the Glow · Far Glow");
   await expect(page.getByTestId("ws-drake-wings-raised")).toBeVisible();        // art: the drake raises its wings
+  await expect(page.getByTestId("ws-medal-end")).toBeVisible();
   await axe(page);
   await page.getByTestId("ws-chapter-continue").click();
   await expect(page.getByTestId("ws-position")).toContainText("Chapter 2");
@@ -357,6 +360,7 @@ test("Chapter 1: band choice, roosting hours, First Proving, redeploy report, ch
   await expect(page.getByTestId("ws-position")).toContainText("The Thirsty Sky");
   await page.getByTestId("ws-position").click();
   await expect(page.getByTestId("ws-map-ch1")).toContainText("locked in");
+  await expect(page.getByTestId("ws-map-ch1").getByRole("img", { name: "Proving passed" })).toBeVisible();
 });
 
 test("saving: a reload resumes mid-puzzle, a save file loads, and an engine change regrades", async ({ page }) => {
@@ -910,7 +914,11 @@ test("art B1: the Aerie at dusk shows above the Prologue and Chapter 1 cards, an
   await expect.poll(() => backdrop.locator("img").first().evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
 
   await fresh(page);
+  await expect(page.getByTestId("ws-title-card")).toBeVisible();     // 1.1's brief opens the chapter with its title card
+  await expect(backdrop).toHaveCount(0);
+  await page.getByTestId("ws-to-predict").click();
   await expect(backdrop).toBeVisible();
+  await expect(page.getByTestId("ws-title-card")).toHaveCount(0);
   // not over the chapter map
   await page.getByTestId("ws-position").click();
   await expect(page.getByTestId("ws-map")).toBeVisible();
@@ -937,10 +945,13 @@ test("art D1 and L1: the drake perches on the ledge in Chapter 1, and 1.1 shows 
   await newcomer(page);
   await expect(page.getByTestId("ws-drake-perched")).toHaveCount(0);           // not in the Prologue
   await fresh(page);
+  await expect(page.getByTestId("ws-drake-perched")).toHaveCount(0);           // the title card opens 1.1's brief
+  await page.getByTestId("ws-to-predict").click();
   const drake = page.getByTestId("ws-drake-perched");
   await expect(drake).toBeVisible();
   await expect.poll(() => drake.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
-  // inside the strip, on its lower half
+  // inside the strip, on its lower half (once it has risen into place)
+  await settle(page);
   const strip = (await page.getByTestId("ws-backdrop").boundingBox())!;
   const d = (await drake.boundingBox())!;
   expect(d.x).toBeGreaterThanOrEqual(strip.x);
@@ -948,7 +959,6 @@ test("art D1 and L1: the drake perches on the ledge in Chapter 1, and 1.1 shows 
   expect(d.y + d.height).toBeLessThanOrEqual(strip.y + strip.height);
 
   // a wrong estimate shows no heat-glass: it is lit only by the exact answers, which stay hidden until the estimate holds
-  await page.getByTestId("ws-to-predict").click();
   await page.getByLabel("Far Glow 8–12 µm").check();
   await giveReason(page);
   await page.getByTestId("ws-commit").click();
@@ -1164,9 +1174,9 @@ test("Chapter 1 UX: place in the header, Continue on the landing, look back from
   await expect(page.getByTestId("ws-position").locator(".ws-pos-short")).toHaveText("Ch 1 · 1/4 · Can Heat Be Seen?");
   await expect(page.getByTestId("ws-position").locator(".ws-pos-long")).toBeHidden();       // the long form is for wide screens
 
-  // item 3: the full scene on the brief, a thin strip once working
-  await expect(page.getByTestId("ws-backdrop")).toHaveAttribute("data-compact", "false");
-  const tall = (await page.getByTestId("ws-backdrop").boundingBox())!.height;
+  // item 3: the full scene on the brief (in 1.1, the chapter's title card), a thin strip once working
+  await expect(page.getByTestId("ws-title-card")).toBeVisible();
+  const tall = (await page.getByTestId("ws-title-card").boundingBox())!.height;
   await page.getByTestId("ws-to-predict").click();
   await expect(page.getByTestId("ws-backdrop")).toHaveAttribute("data-compact", "true");
   expect((await page.getByTestId("ws-backdrop").boundingBox())!.height).toBeLessThan(tall * 0.6);
@@ -1356,4 +1366,44 @@ test("art M: the Steaming South request shows the two mentors who speak for the 
   await expect(voices.getByTestId("ws-portrait-weather-scholar")).toHaveAttribute("alt", "Portrait of Weather-Scholar Isaura Venn (Atmosphere)");
   await expect(voices.getByTestId("ws-portrait-alchemist")).toBeVisible();
   await axe(page);
+});
+
+test("art C1, U3 and D6: the Chapter 1 title card opens 1.1 and heads the map, story and lessons sit on parchment, the drake heads the landing page", async ({ page }) => {
+  // D6 on the landing page, loaded and inside the viewport on a phone
+  await page.goto("/");
+  const hero = page.getByTestId("landing-drake");
+  await expect(hero).toBeVisible();
+  await expect.poll(() => hero.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
+  await expect(hero).toHaveAttribute("alt", "");
+
+  // C1: the opener sets the chapter's number and name as real text over the painting, on 1.1's brief only
+  await fresh(page);
+  const card = page.getByTestId("ws-title-card");
+  await expect(card).toContainText("Chapter 1");
+  await expect(card).toContainText("The Heat of Wyrms");
+  await expect.poll(() => card.locator("img").evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
+  // the story sits on parchment, in dark ink
+  const story = page.getByTestId("ws-story");
+  expect(await story.evaluate((e) => getComputedStyle(e).backgroundImage)).toContain("parchment-1024.webp");
+  expect(await story.evaluate((e) => getComputedStyle(e).color)).toBe("rgb(43, 33, 22)");
+  await axe(page);
+
+  // the same painting heads Chapter 1 on the chapter map (and no other chapter yet)
+  await page.getByTestId("ws-position").click();
+  await expect(page.getByTestId("ws-map-ch1").locator(".ws-map-chapter-art")).toHaveCount(1);
+  await expect(page.getByTestId("ws-map-ch2").locator(".ws-map-chapter-art")).toHaveCount(0);
+  await page.getByTestId("ws-position").click();
+
+  // a phone keeps the drake inside the title card's crop (it spans about 52%-90% across the painting)
+  await page.setViewportSize({ width: 390, height: 844 });
+  const shown = await card.locator("img").evaluate((i: HTMLImageElement) => {
+    const box = i.getBoundingClientRect();
+    const scale = Math.max(box.width / i.naturalWidth, box.height / i.naturalHeight);
+    const pos = parseFloat(getComputedStyle(i).objectPosition.split(" ")[0]) / 100;
+    const left = (i.naturalWidth * scale - box.width) * pos / scale;
+    return { left: left / i.naturalWidth, right: (left + box.width / scale) / i.naturalWidth };
+  });
+  expect(shown.left).toBeLessThan(0.52);
+  expect(shown.right).toBeGreaterThan(0.9);
+  expect((await card.boundingBox())!.width).toBeLessThanOrEqual(390);
 });

@@ -8,6 +8,7 @@ import { Tex } from "./Tex";
 import { HeatGlass, type Pane } from "./HeatGlass";
 import { scrollBehavior } from "./motion";
 import { Portrait } from "./Portrait";
+import { ProvingMedal, ProvingSeal } from "./Props";
 
 const pct = (x: number) => `${(x * 100).toPrecision(3)} %`;
 
@@ -67,7 +68,11 @@ export function LastTry({ verdict, puzzle }: { verdict: Verdict; puzzle: Puzzle 
   );
 }
 
-export function Debrief({ verdict, puzzle, lens, still }: { verdict: Verdict; puzzle: Puzzle; lens: Lens; still?: boolean }) {
+export function Debrief({ verdict, puzzle, lens, still, proving }: {
+  verdict: Verdict; puzzle: Puzzle; lens: Lens; still?: boolean;
+  /** this puzzle is its chapter's Proving: a pass shows the guild's seal (art U2) */
+  proving?: boolean;
+}) {
   const here = useRef<HTMLElement>(null);
   // bring the result into view when it arrives (UX item 4: it sat below the slate, off screen); a recap stays put
   useEffect(() => { if (!still) here.current?.scrollIntoView({ block: "nearest", behavior: scrollBehavior() }); }, [verdict, still]);
@@ -82,6 +87,7 @@ export function Debrief({ verdict, puzzle, lens, still }: { verdict: Verdict; pu
   return (
     <section ref={here} className={`ws-debrief ${verdict.passed ? "pass" : "fail"}`} aria-live="polite" data-testid="ws-debrief">
       <h3>{heading}</h3>
+      {proving && verdict.passed ? <ProvingSeal title={puzzle.title} /> : null}
       {verdict.requirements.length ? (
         <table className="ws-table" data-testid="ws-requirements">
           <caption>{lens === "guild" ? "Sighting reach" : "Detection range at Pd 0.9"} at each step</caption>
@@ -267,8 +273,13 @@ export function ChapterEnd({ campaign, save, chapter, lens, onContinue, codex = 
   const next = campaign.chapters.find((c) => c.number === chapter + 1);
   return (
     <article className="ws-card" aria-labelledby="ws-end-h" data-testid="ws-chapter-end">
-      <h2 id="ws-end-h">Chapter {ch.number} complete: {ch.title}</h2>
-      <p>The Wing Marshal signs for the guild's work. Your work this chapter:</p>
+      <div className="ws-end-head">
+        {ids.has(ch.proving) && entries.some((e) => e.puzzle === ch.proving) ? <ProvingMedal size="end" /> : null}
+        <div>
+          <h2 id="ws-end-h">Chapter {ch.number} complete: {ch.title}</h2>
+          <p>The Wing Marshal signs for the guild's work. Your work this chapter:</p>
+        </div>
+      </div>
       <ol>
         {entries.map((e) => (
           <li key={e.seq}><strong>{titles[e.puzzle]}</strong>{Object.keys(e.diff).length ? ` · ${designText(e.design, ch.puzzles.find((p) => p.id === e.puzzle)?.units, lens)}` : ""}{" "}
