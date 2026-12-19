@@ -61,7 +61,8 @@ export interface Campaign {
   content_hash: string;
   chapters: {
     id: string; number: number; title: string; beat: string; proving: string; prologue: boolean; puzzles: PuzzleSummary[];
-    sequence: { kind: "lesson" | "puzzle"; id: string; title: string }[];
+    /** each item names its mentor too, so a lesson or step can head its card before its own text arrives */
+    sequence: { kind: "lesson" | "puzzle"; id: string; title: string; mentor: string }[];
   }[];
   mentors: Record<string, { name: string; role: string }>;
   lexicon: LexiconEntry[];

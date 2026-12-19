@@ -530,3 +530,88 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
   .ws .ws-medal-seal { width: 44px; }
   .ws .ws-medal-end { width: 52px; }
 }
+
+/* The game's two faces, self-hosted (no font service; OFL licences beside the files in public/wyrmsight/fonts/):
+   Cinzel, Roman inscription capitals, for titles; Cormorant Garamond italic for the names of the people who speak.
+   Body text stays in the system face. If a font file is missing, the serif fallback keeps the same shape of page. */
+@font-face { font-family: "Wyrmsight Display"; src: url("/wyrmsight/fonts/cinzel-latin-600-normal.woff2") format("woff2");
+  font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "Wyrmsight Names"; src: url("/wyrmsight/fonts/cormorant-garamond-latin-600-italic.woff2") format("woff2");
+  font-weight: 600; font-style: italic; font-display: swap; }
+.ws { --ws-display: "Wyrmsight Display", Georgia, "Times New Roman", serif;
+  --ws-names: "Wyrmsight Names", Georgia, "Times New Roman", serif;
+  --ws-brass-text: #7d5217; }
+@media (prefers-color-scheme: dark) { .ws { --ws-brass-text: #e3b574; } }
+
+/* Intro head (Intro.tsx) on lessons, briefs and Prologue steps: kicker, title, a large portrait and the mentor's name.
+   Chapter 2 on opens on a strip of the world map zoomed in on the screen's region; the portrait rises over its foot.
+   Every word sits on the card's surface (the map is behind none of it); the region's name sits on a solid chip. */
+.ws-intro { position: relative; margin: 0 0 14px; }
+.ws-intro-banner { margin-top: -16px; }
+.ws-intro-map { position: relative; overflow: hidden; height: 132px; margin: 0 -16px 0; border-radius: 8px 8px 0 0;
+  background: #cdb68a; border-bottom: 1px solid rgba(120, 92, 56, 0.55); }
+.ws-intro-map-part { position: absolute; inset: 0; overflow: hidden; }
+.ws-intro-map-split .ws-intro-map-part { right: 50%; }
+.ws-intro-map-split .ws-intro-map-part + .ws-intro-map-part { left: 50%; right: 0; border-left: 2px solid #b98a4a; }
+.ws .ws-intro-map-art { position: absolute; left: 50%; top: 50%; max-width: none; width: calc(var(--z, 2) * 100%); height: auto;
+  opacity: 0; animation: ws-intro-map-in var(--ws-slow) var(--ws-ease) forwards; }
+@keyframes ws-intro-map-in { to { opacity: 1; } }
+.ws-intro-map::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  box-shadow: inset 0 -24px 28px -18px rgba(30, 20, 10, 0.45), inset 0 10px 18px -12px rgba(30, 20, 10, 0.3); }
+@media (prefers-color-scheme: dark) { .ws .ws-intro-map-art { filter: brightness(0.82) saturate(0.9); } }
+.ws-intro-place { position: absolute; top: 96px; right: -4px; margin: 0; padding: 4px 10px; border-radius: 4px;
+  background: rgba(14, 10, 7, 0.86); color: #fbf1de; font-size: 12px; font-weight: 600; letter-spacing: 0.1em;
+  text-transform: uppercase; max-width: calc(100% - 170px); text-align: right; }
+
+.ws-intro-body { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 20px; align-items: center;
+  grid-template-areas: "portrait kicker" "portrait title" "portrait mentor"; }
+.ws-intro-banner .ws-intro-body { padding-top: 12px; }
+.ws-intro .ws-portrait { grid-area: portrait; align-self: start; position: relative; z-index: 1; }
+.ws .ws-portrait-intro { width: 144px; border-radius: 10px; border: 3px solid #b98a4a;
+  box-shadow: 0 0 0 1px rgba(60, 40, 15, 0.6), 0 6px 18px rgba(0, 0, 0, 0.35); }
+.ws-intro-banner .ws-portrait-intro { margin-top: -64px; }
+.ws-intro-kicker { grid-area: kicker; margin: 0 0 4px; color: var(--ws-brass-text); font-size: 12px; font-weight: 600;
+  letter-spacing: 0.12em; text-transform: uppercase; align-self: end; }
+.ws-intro .ws-intro-title { grid-area: title; margin: 0; font-family: var(--ws-display); font-weight: 600; font-size: 34px;
+  line-height: 1.12; letter-spacing: 0.02em; color: var(--text-primary); text-wrap: balance; }
+.ws-intro-mentor { grid-area: mentor; margin: 10px 0 0; display: flex; flex-direction: column; gap: 2px; align-self: start; }
+.ws-intro-mentor .ws-mentor-name { font-family: var(--ws-names); font-style: italic; font-weight: 600; font-size: 24px; line-height: 1.15; }
+.ws-intro-mentor .ws-mentor-role { font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-secondary); }
+/* a thin brass rule under the head, so the story starts on its own */
+.ws-intro::after { content: ""; display: block; height: 1px; margin-top: 14px;
+  background: linear-gradient(to right, rgba(185, 138, 74, 0.7), rgba(185, 138, 74, 0) 80%); }
+
+/* past the brief: the old, smaller line, so the work starts high */
+.ws-intro-compact .ws-intro-body { column-gap: 14px; }
+.ws-intro-compact .ws-intro-title { font-size: 24px; }
+.ws-intro-compact .ws-intro-mentor { margin-top: 4px; }
+.ws-intro-compact .ws-intro-mentor .ws-mentor-name { font-size: 20px; }
+
+@media (max-width: 600px) {
+  .ws-intro-map { height: 104px; }
+  .ws-intro-place { top: 72px; max-width: calc(100% - 120px); font-size: 11px; }
+  .ws .ws-portrait-intro { width: 96px; }
+  .ws-intro-banner .ws-portrait-intro { margin-top: -44px; }
+  .ws-intro-body { column-gap: 14px; grid-template-areas: "kicker kicker" "title title" "portrait mentor"; }
+  .ws-intro-banner .ws-intro-body { grid-template-areas: "portrait mentor" "kicker kicker" "title title"; }
+  .ws-intro-banner .ws-intro-kicker { margin-top: 12px; }
+  .ws-intro .ws-portrait-intro { align-self: center; }
+  .ws-intro:not(.ws-intro-banner) .ws-portrait-intro { margin-top: 12px; }
+  .ws-intro:not(.ws-intro-banner) .ws-intro-mentor { margin-top: 12px; align-self: center; }
+  .ws-intro-banner .ws-intro-mentor { margin-top: 0; align-self: end; padding-bottom: 4px; }
+  .ws-intro .ws-intro-title { font-size: 27px; }
+  .ws-intro-mentor .ws-mentor-name { font-size: 22px; }
+  .ws-intro-compact .ws-intro-body { grid-template-areas: "portrait kicker" "portrait title" "portrait mentor"; }
+  .ws-intro-compact .ws-portrait { margin-top: 0; align-self: start; }
+  .ws-intro-compact .ws-intro-title { font-size: 20px; }
+  .ws-intro-compact .ws-intro-mentor { margin-top: 4px; align-self: start; }
+  .ws-intro-compact .ws-intro-mentor .ws-mentor-name { font-size: 18px; }
+}
+.ws-intro-place-part { top: auto; bottom: 8px; right: 8px; max-width: calc(100% - 16px); }
+.ws-intro-map-split .ws-intro-map-part:first-child .ws-intro-place-part { right: auto; left: auto; right: 8px; }
+.ws-visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+@media (max-width: 600px) {
+  /* the left half's chip would sit under the rising portrait: it goes to the top of its half instead */
+  .ws-intro-map-split .ws-intro-map-part:first-child .ws-intro-place-part { bottom: auto; top: 8px; }
+}
