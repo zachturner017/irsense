@@ -60,7 +60,8 @@ def evaluate_step(page: str, cfg) -> dict:
         r = irst.evaluate(cfg)
         h = r["headline"]
         notices = irst._irst_notices(validity.check(irst.to_imager_config(cfg)))
-        return dict(ranges_km=list(r["ranges_km"]), snr=list(r["snr"]), range_pd90_km=h["r90"], range_pd50_km=h["r50"],
+        return dict(ranges_km=list(r["ranges_km"]), snr=list(r["snr"]),
+                    pd=[None if not np.isfinite(x) else float(x) for x in np.asarray(r["pd"], float)], range_pd90_km=h["r90"], range_pd50_km=h["r50"],
                     range_pd90_cum_km=h["r90_cum"], false_alarms_per_hour=h["far_check_per_hour"],
                     revisit_s=r["scan"]["revisit_s"], envelope_notices=notices)
     from .. import engine, validity
@@ -168,6 +169,41 @@ def resolve_prediction(puzzle: M.Puzzle, answers_ref: dict) -> str | None:
     return None
 
 
+def _reach_interval(st: dict) -> tuple[float, float]:
+    return _interval("range_pd90_km", st["range_pd90_km"], st)
+
+
+def resolve_by_engine(campaign: M.Campaign, ledger: Ledger, puzzle: M.Puzzle, overrides_for, passed: bool) -> str | None:
+    """The kinds decided by running the engine (PLAN.md W51); None when the engine cannot tell (overlapping bounds).
+
+    ``overrides_for(candidate)`` gives the page overrides for a design: the ledger, the puzzle's base, then the design.
+    """
+    r = puzzle.predict.resolve
+    if r["kind"] == "verdict":
+        return r["pass"] if passed else r["fail"]
+    if r["kind"] == "best_at_step":
+        step = next((s for s in puzzle.steps if s.label == r["step"]), None)
+        if step is None:
+            return None
+        u = next(x for x in puzzle.unlocked if x.id == r["control"])
+        reach = {c: _reach_interval(evaluate_step(puzzle.page, page_config(puzzle.page, merge(overrides_for({u.id: c}), step.overrides))))
+                 for c in u.choices}
+        best = max(reach, key=lambda c: reach[c][0])
+        # a winner only when its worst case beats every other choice's best case
+        return best if all(reach[best][0] > iv[1] for c, iv in reach.items() if c != best) else None
+    if r["kind"] == "trend":
+        u = next(x for x in puzzle.unlocked if x.id == r["control"])
+        step = puzzle.steps[0]
+        lo, hi = (_reach_interval(evaluate_step(puzzle.page, page_config(puzzle.page, merge(overrides_for({u.id: v}), step.overrides))))[0]
+                  for v in (u.min, u.max))
+        if hi > lo * (1 + r["same_within"]):
+            return "up"
+        if hi < lo * (1 - r["same_within"]):
+            return "down"
+        return "about the same"
+    return None
+
+
 def prediction_right(puzzle: M.Puzzle, prediction, correct: str) -> bool:
     if puzzle.predict.resolve and puzzle.predict.resolve["kind"] == "nearest_hour":
         return prediction in correct.split(" or ")
@@ -265,13 +301,19 @@ def judge(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: di
     reveal = all_answers_ok or not puzzle.graded or show_working
     for a, out in zip(puzzle.answer, ans_out):
         out["reference"] = ref[a.id] if reveal else None
-        out["working"] = _working(a, ref[a.id]) if reveal else None
+        out["working"] = _working(a, ref[a.id], step_results) if reveal else None
     unknown = set(answers) - {a.id for a in puzzle.answer}
     if unknown:
         raise JudgeError(f"unknown answer ids: {sorted(unknown)}")
 
     passed = all(r["passed"] for r in req_out) and all_answers_ok and not gate
-    correct_choice = resolve_prediction(puzzle, ref)
+    rk = puzzle.predict.resolve["kind"] if puzzle.predict.resolve else None
+    if rk in ("best_at_step", "trend", "verdict"):
+        base_ov = merge(ledger.overrides(puzzle.page), copy.deepcopy(puzzle.base))
+        correct_choice = resolve_by_engine(campaign, ledger, puzzle,
+                                           lambda cand: merge(copy.deepcopy(base_ov), candidate_overrides(puzzle, cand)), passed)
+    else:
+        correct_choice = resolve_prediction(puzzle, ref)
     pred_correct = None if correct_choice is None or prediction is None else prediction_right(puzzle, prediction, correct_choice)
     # predict: none has nothing to get wrong, so its prediction star is earned (PLAN.md W46)
     learning = is_learning(campaign, puzzle)
@@ -289,7 +331,7 @@ def judge(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: di
                         answer=correct_choice if shown else None,   # hidden until the estimate holds (task 8)
                         reason=_reason_out(puzzle, reason, shown)),
         debrief=dict(misconceptions=mis, explain=list(puzzle.debrief.explain)),
-        steps={k: {m: v for m, v in st.items() if m not in ("snr", "ranges_km", "envelope_notices")} for k, st in step_results.items()},
+        steps={k: {m: v for m, v in st.items() if m not in ("snr", "pd", "ranges_km", "envelope_notices")} for k, st in step_results.items()},
         graded=puzzle.graded, learning=learning,
         entry=None if not puzzle.graded else dict(puzzle=puzzle.id, design=candidate, prediction=dict(
                    kind=puzzle.predict.kind, value=prediction, correct=pred_correct, **({"reason": reason} if reason else {})),
@@ -440,7 +482,7 @@ def _slice_steps(lo: float, hi: float, T: float) -> list[str]:
     return [f"Adding the one-micron slices from the table: {terms} = {sum(r['fraction'] for r in rows) * 100:.2f} %."]
 
 
-def _working(a: M.AnswerItem, ref: float) -> dict:
+def _working(a: M.AnswerItem, ref: float, steps: dict | None = None) -> dict | None:
     if a.metric == "band_emission_fraction":
         lo, hi, T = a.args["lambda_min_um"], a.args["lambda_max_um"], a.args["temperature_k"]
         return dict(
@@ -467,7 +509,14 @@ def _working(a: M.AnswerItem, ref: float) -> dict:
                     steps=[f"b = {b:.1f} µm·K (found from the exact glow curve; it is the same for every T).",
                            f"λ_peak = {b:.1f} µm·K / {T:g} K = {ref:.2f} µm."],
                     functions=["irsense.wyrmsight.formulas.peak_wavelength_um"])
-    return {}
+    if a.metric == "range_pd90_ratio" and steps:
+        num, den = steps[a.args["num"]]["range_pd90_km"], steps[a.args["den"]]["range_pd90_km"]
+        return dict(equation=r"\frac{R_{90}(\text{%s})}{R_{90}(\text{%s})}" % (a.args["num"], a.args["den"]),
+                    steps=[f"Where the {a.args['den']} curve crosses Pd 0.9: {den['value_km']:.1f} km.",
+                           f"Where the {a.args['num']} curve crosses Pd 0.9: {num['value_km']:.1f} km.",
+                           f"{num['value_km']:.1f} km ÷ {den['value_km']:.1f} km = {ref:.2f}."],
+                    functions=["irsense.irst.evaluate"])
+    return None
 
 
 # ----------------------------------------------------------------------------- debrief attribution (after the verdict)
@@ -516,6 +565,8 @@ def preview(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: 
         out[s.label] = dict(ranges_km=st["ranges_km"], snr=st["snr"], range_pd90_km=st["range_pd90_km"],
                             range_pd50_km=st["range_pd50_km"],
                             envelope_notices=[dict(keys=n["keys"], reason=n["reason"]) for n in st["envelope_notices"]])
+        if "pd" in st:
+            out[s.label]["pd"] = st["pd"]                  # the IRST page's probability of detection against range
         if puzzle.page == "imager":
             # the day's skin and background temperatures (the roosting puzzle's plot); cheap, from the engine's model
             from .. import engine

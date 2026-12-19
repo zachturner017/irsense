@@ -363,6 +363,27 @@ W50. **The ledger is off the screen (Zach's playtest, 2026-12-13).** It repeated
     may be empty, so `/lock` accepts a missing rationale. A change request that reopens a choice now says what you chose
     there. This replaces W49, whose empty-ledger note is gone.
 
+W51. **Three prediction resolves decided by running the engine on the design.** Chapter 2's predictions had no
+    resolve, so a right prediction never earned its star and the debrief said only "See the result above". The new
+    kinds are:
+    - `best_at_step`: the control choice with the longest reach at a named step. A winner counts only when its worst
+      case beats every other choice's best case.
+    - `trend`: for a direction prediction, the reach at the control's lowest and highest allowed values.
+      `same_within` is a game rule for "about the same", 5 % in 2.3.
+    - `verdict`: whether the design under test holds.
+    The loader checks each kind against the unlocked controls and steps.
+
+W52. **2.1 asks a different question.** The old prompt, "Will the glow-colour that wins in the Steaming South also
+    hold the reach in the Frostmarch?", was yes for either glow-colour. The engine gives MWIR 51.7 km and LWIR beyond
+    55 km against 22.7 km there. The new prompt is "Which glow-colour will reach further in the dry, cold Frostmarch?".
+    The engine answers LWIR, although MWIR is the one that passes in the Steaming South: the best band depends on
+    the air.
+
+W53. **Chapter lessons are shown in the game.** Chapter 1's and Chapter 2's lessons (`before:` a puzzle) were served
+    by the API but never shown, which broke "a lesson before a new idea". Each one now stands before its puzzle until
+    read. Which lessons have been read is kept beside the save, like the Prologue's progress (W31). Start over clears
+    it, and the brief has "Read the lesson again".
+
 ## Task list
 
 - [x] Phase 0: read code, golden snapshots, profile, this plan
@@ -910,7 +931,7 @@ recorded under Phase 4, with the AER notice and acknowledgement in `THIRD_PARTY.
 
 Chapters 1–2 of Wyrmsight (six puzzles, two Provings, one change request), built in the order of the technical doc's
 "Slice-one work breakdown", with teaching tasks T1–T3 added before task 5 (Zach's teaching principles, 2026-12-13).
-Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W50 above. A fresh-reader check joins task 10's playtest.
+Branch `wyrmsight/slice-one`, one commit per task. Deviations are W1–W53 above. A fresh-reader check joins task 10's playtest.
 
 - [x] 1. Data model and loader (`model.py`, `loader.py`), `irsense wyrmsight check`; Ch 1–2 YAML with placeholders
 - [x] 2. Ledger (`ledger.py`): replay, reopen, save format, share-link encoding
@@ -1591,6 +1612,90 @@ outside Chapter 1's 1.0 (its screens are unchecked and its predictions have no `
     the table. Chapter 1: 1.3's note names the controls, and the chapter end lists the choices.
   - Playwright: 55 of 57 passed, then the 2 failures (old expectations) passed after the fix. pytest (api) passed 22.
 
+### Chapter 2 task 1 results: play it through, fix what breaks (2026-12-17)
+
+- **Playthrough.** I played Chapter 2 in the browser from a save with Chapter 1 locked. It found:
+  - Valley Fog showed "Read the pd plot." with no plot, and its test-fire crashed the page. The ratio answer had no
+    working, an empty object, which the debrief read as working.
+  - The chapter lessons never appeared (W53). This was in Chapter 1 too.
+  - No Chapter 2 prediction was resolved (W51), and 2.1's question was always yes (W52).
+- **Valley Fog.** The IRST step now carries its Pd curve in previews, not in verdicts. A page-plot method draws the
+  Pd of each step against range with the 0.9 line. The ratio has working: both reaches and the division.
+- **Reasons.** 2.1, 2.3 and the Second Proving offer three reasons each, with notes checked against the engine
+  (`test_ch2_reason_claims`):
+  - 2.1: MWIR 26.8 km and LWIR 19.2 km in the Steaming South; MWIR 51.7 km and LWIR beyond 55 km in the Frostmarch;
+    the gain is mostly sky-drink.
+  - 2.3: the reach is 24.1 km at 3 km and 40.6 km at 12 km, mostly sky-drink.
+  - The Proving: the Steaming South is the harder sky.
+- **Smaller fixes.**
+  - The guild gloss for sky-drink is now "the air drinking or scattering the glow on the way". The fog lesson says fog
+    scatters rather than drinks.
+  - Design radio choices have a gap between them.
+- Tests:
+  - pytest: `test_ch2_predictions_are_decided_by_the_engine`, `test_ch2_reason_claims`,
+    `test_every_graded_prediction_offers_reasons` (every graded prediction has reasons and a resolve) and
+    `test_valley_fog_shows_its_working`. Three broken-content cases cover the new resolve kinds. Four old 2.1
+    judge calls now predict MWIR.
+  - Playwright: a new "Chapter 2" test plays the lessons (once, plus read again), 2.1 to 2.3, the Proving and the
+    chapter end. The Chapter 1 test reads its two lessons.
+  - pytest 779 passed; Playwright 58/58.
+- Known, fixed in the next commit (3dc9352): the chapter end showed 2.3's choice as "6000" without its unit. Design puzzles show the
+  prediction's answer after a failed test-fire, because they have no estimate to hide it behind (as in Chapter 1).
+
+## Wyrmsight Chapter 3: Darkglass (plan, 2026-12-18, awaiting Zach's review)
+
+Zach asked to "build the next sections". After slice one comes Chapter 3, Darkglass (optics), from the game design
+doc. That doc says Chapter 3 is only "partly" gradeable today. Optimize puzzles reward unrealistic optics (the "free
+lunches"), so the doc's order of work puts game-layer design rules and the validity gate first. Nothing here changes
+the physics engine. Like slice one, it is one task at a time, each reviewed.
+
+Proposed tasks:
+
+- [ ] **C3-1 Economy and design rules.** Add `wyrmsight/economy.yaml` and `economy.py`, from the technical doc's
+  module layout. The rules close the optics free lunches:
+  - a wavefront-error floor that rises as the f-number falls and the aperture grows;
+  - optics transmission set by element count;
+  - jitter set by gimbal grade;
+  - cold-shield efficiency set by the detector and dewar.
+  The judge applies them before the engine runs. The verdict's `imposed` list (empty today) shows what was imposed.
+  Every rule is labelled a rule of thumb. The loader validates the file, and tests check each rule at its limits.
+- [ ] **C3-2 SWaP-C and the carry limit.**
+  - Weight, power, size and cost for each design. Optics mass grows roughly with aperture cubed. A cooled detector
+    adds a fixed weight and power.
+  - The dragon's carry limit is a requirement the judge checks.
+  - Thrift stars against a chapter budget. The loader already refuses `stars.thrift` without the economy.
+  - The UI marks every SWaP-C number with a coin icon, so none is mistaken for an engine result.
+- [ ] **C3-3 Chapter 3 content.**
+  - Lessons: aperture and diffraction; IFOV against FOV; the f-number.
+  - Three puzzles and the Third Proving: Pd 0.9 at the Chapter 2 range under an aperture limit set by the carry
+    weight. Proposed:
+    - 3.1, an estimate: the diffraction spot against the pixel pitch, 2.44 λ F#, a pure calculation with an equation
+      card.
+    - 3.2, choose an aperture under the carry limit.
+    - 3.3, a focal-length trade between coverage and reach.
+  - Reasons and resolves as in Chapter 2, and every number frozen by `solve`/`freeze`.
+  - The game design doc's Chapter 3 change request, "Night raids begin", which adds 03:00 and the dusk crossover to
+    every Proving and can reopen Chapter 1's band.
+- [ ] **C3-4 Screens and playthrough.** Chapter 3 in the browser, any optics plot it needs (spot size against pixel,
+  reach against aperture), a full Playwright playthrough, and phone checks.
+
+Open questions for Zach:
+1. The game design doc wanted slice one playtested by three people new to infrared before Chapters 3–7 are written.
+   That playtest has not happened.
+2. The technical doc asks for a classroom-mode decision before Chapter 3 content: if instructors need to see ledgers,
+   saves move server-side. Building C3-1 and C3-2 first does not depend on it. C3-3 does.
+3. The puzzle list for Chapter 3 is mine (the doc gives only the area and the Proving).
+
+
+### Fix: the insight-stars line says which star is missing (2026-12-19, Zach)
+
+- The debrief read "Insight stars: ★★☆ (finishing, a right prediction, no hints)". That listed the three rules, so a
+  player with two stars read it as a list of what they had done.
+- The line now marks each rule ✓ or ✗, for example "✓ finished · ✗ prediction not right · ✓ no hints". In a
+  learning chapter the third rule reads "hints are free in this chapter", and a puzzle with nothing to predict says so.
+- On the live site, main at f10f8a7 has no Chapter 2 resolves, so a Chapter 2 prediction can never count there. That
+  is fixed by 7aa933d, which is not yet on main.
+- Test: the Chapter 2 Playwright test checks the 2.1 line. Wyrmsight Playwright 24/24.
 
 ### Art B1 results: the Aerie at dusk above the Prologue and Chapter 1 cards (2026-12-19)
 

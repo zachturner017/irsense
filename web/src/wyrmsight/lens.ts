@@ -12,6 +12,15 @@ export function bandLabel(name: string, lens: Lens): string {
 }
 
 /** A choice value: a band preset name gets its lens label; anything else is shown as written. */
+/** A locked design written out: glow-colours by name, hours on the clock, other numbers with their unit. */
+export function designText(design: Record<string, unknown>, units: Record<string, string | null> | undefined, lens: Lens): string {
+  return Object.entries(design).map(([k, v]) => {
+    if (typeof v !== "number") return choiceLabel(v, lens);
+    const u = units?.[k];
+    return u === "h" ? clock(v) : `${Number(v.toPrecision(4))}${u ? ` ${u}` : ""}`;
+  }).join(", ");
+}
+
 export function choiceLabel(value: unknown, lens: Lens): string {
   const v = String(value);
   return GLOW[v] ? bandLabel(v, lens) : v;
@@ -29,7 +38,7 @@ export function keyLabel(key: string | null, preset: string | null, control: Con
 const STAGE_GUILD: Record<string, string> = {
   surface: "the drake's heat-mark against the ground",
   source: "the dragon's heat-mark",
-  transmission: "sky-drink (the air swallowing the glow)",
+  transmission: "sky-drink (the air drinking or scattering the glow on the way)",
   path: "sky-glow (the air's own glow)",
   background: "the sky behind the dragon",
   blur: "blur and wingbeat shiver",

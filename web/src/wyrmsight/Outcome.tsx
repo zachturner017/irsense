@@ -2,7 +2,7 @@
 // changes between steps), the change requests a lock fires, and the chapter's end.
 import { useEffect, useRef, useState } from "react";
 import { stepAttribution, type Attribution, type Campaign, type ChangeRequest, type Puzzle, type Regrade, type SaveGame, type StepAttribution, type Verdict } from "./api";
-import { choiceLabel, clock, reachText, stageLabel, type Lens } from "./lens";
+import { choiceLabel, clock, designText, reachText, stageLabel, type Lens } from "./lens";
 import { Tex } from "./Tex";
 import { HeatGlass, type Pane } from "./HeatGlass";
 
@@ -53,7 +53,7 @@ export function LastTry({ verdict, puzzle }: { verdict: Verdict; puzzle: Puzzle 
           </li>
         ))}
       </ul>
-      {missed.map((a) => a.working ? (
+      {missed.map((a) => a.working?.steps ? (
         <details key={a.id} open className="ws-physics">
           <summary>How to get there: {prompts[a.id]}</summary>
           <Tex tex={a.working.equation} />
@@ -115,11 +115,9 @@ export function Debrief({ verdict, puzzle, lens }: { verdict: Verdict; puzzle: P
       {verdict.prediction.kind !== "none" ? <PredictionVsResult verdict={verdict} lens={lens} /> : null}
       {verdict.debrief.misconceptions.map((m) => <p key={m.id} className="ws-misconception">{m.text}</p>)}
       {verdict.passed ? (
-        <p data-testid="ws-stars">Insight stars: {"★".repeat(verdict.stars.insight)}{"☆".repeat(3 - verdict.stars.insight)}
-          <span className="ws-note">{verdict.learning ? " (finishing and a right prediction; hints and the working are free in this chapter)"
-            : " (finishing, a right prediction, no hints)"}</span></p>
+        <StarsLine verdict={verdict} />
       ) : null}
-      {withWorking.map((a, i) => a.working ? (
+      {withWorking.map((a, i) => a.working?.steps ? (
         <details key={a.id} open={i === 0 || !a.passed} className="ws-physics" data-testid={`ws-working-${a.id}`}>
           <summary>{verdict.passed ? "Real physics" : "How to get there"}: {prompts[a.id]}</summary>
           <Tex tex={a.working.equation} />
@@ -194,7 +192,8 @@ export function RequestPanel({ requests, campaign, onDismiss, lens }: {
               <p>{r.proving_title} no longer holds: {r.failing.map((f) => `${f.step} ${f.value ? reachText(f.value) : ""}${f.required ? ` against ${f.required} km` : ""}`).join("; ")}.</p>
               {r.reopens.length ? (
                 <p data-testid="ws-request-reopens">This reopens {r.reopens.map((c) => {
-                  const chose = Object.values(c.design).map((v) => choiceLabel(v, lens)).join(", ");
+                  const units = campaign.chapters.flatMap((ch) => ch.puzzles).find((p) => p.id === c.puzzle)?.units;
+                  const chose = designText(c.design, units, lens);
                   return `${c.title}${chose ? `, where you chose ${chose}` : ""}`;
                 }).join(", and ")}. Your earlier choice is filled in for you to change.</p>
               ) : null}
@@ -216,6 +215,22 @@ export function RequestPanel({ requests, campaign, onDismiss, lens }: {
   );
 }
 
+/** Insight stars with what earned each one, so the line never reads as a list of things the player did. */
+function StarsLine({ verdict }: { verdict: Verdict }) {
+  const n = verdict.stars.insight;
+  const predicted = verdict.prediction.kind === "none" || verdict.prediction.correct === true;
+  const hints = n - 1 - (predicted ? 1 : 0) === 1;
+  const parts: [boolean, string][] = [
+    [true, "finished"],
+    [predicted, verdict.prediction.kind === "none" ? "nothing to predict" : predicted ? "right prediction" : "prediction not right"],
+    [hints, verdict.learning ? "hints are free in this chapter" : hints ? "no hints" : "hints used"],
+  ];
+  return (
+    <p data-testid="ws-stars">Insight stars: {"★".repeat(n)}{"☆".repeat(3 - n)}
+      <span className="ws-note"> ({parts.map(([ok, t]) => `${ok ? "✓" : "✗"} ${t}`).join(" · ")})</span></p>
+  );
+}
+
 /** The chapter's end: every puzzle in it, with the choice made and the stars. */
 export function ChapterEnd({ campaign, save, chapter, lens, onContinue }: { campaign: Campaign; save: SaveGame; chapter: number; lens: Lens; onContinue: () => void }) {
   const ch = campaign.chapters.find((c) => c.number === chapter)!;
@@ -231,7 +246,7 @@ export function ChapterEnd({ campaign, save, chapter, lens, onContinue }: { camp
       <p>The Wing Marshal signs for the guild's work. Your work this chapter:</p>
       <ol>
         {entries.map((e) => (
-          <li key={e.seq}><strong>{titles[e.puzzle]}</strong>{Object.keys(e.diff).length ? ` · ${Object.values(e.design).map((v) => choiceLabel(v, lens)).join(", ")}` : ""}{" "}
+          <li key={e.seq}><strong>{titles[e.puzzle]}</strong>{Object.keys(e.diff).length ? ` · ${designText(e.design, ch.puzzles.find((p) => p.id === e.puzzle)?.units, lens)}` : ""}{" "}
             {"★".repeat(e.result?.stars?.insight ?? 0)}</li>
         ))}
       </ol>

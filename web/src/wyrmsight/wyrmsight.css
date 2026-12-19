@@ -184,6 +184,9 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 .ws-try li.done { color: var(--text-secondary); }
 .ws-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
+/* Chapter lessons: the "read it again" link under the brief */
+.ws-linkish { background: none; border: none; padding: 0 0 8px; min-height: 44px; color: var(--accent-text); text-decoration: underline; cursor: pointer; font: inherit; text-align: left; }
+.ws-control .ws-choice { margin-right: 20px; }
 /* Painted backdrop (art B1, the Aerie at dusk): a scene strip above the Prologue and puzzle cards */
 .ws-backdrop { position: relative; margin: 0; overflow: hidden; border-radius: 8px; border: 1px solid var(--border);
   aspect-ratio: 1060 / 250; background: #3b3558; }

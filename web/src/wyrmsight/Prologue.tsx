@@ -75,7 +75,7 @@ function TryIt({ tried }: { tried: Set<ExploreEvent> }) {
   );
 }
 
-function LessonView({ id, campaign }: { id: string; campaign: Campaign }) {
+export function LessonView({ id, campaign }: { id: string; campaign: Campaign }) {
   const [tried, setTried] = useState<Set<ExploreEvent>>(new Set());
   const [lesson, setLesson] = useState<Lesson | null>(null);
   const [err, setErr] = useState<string | null>(null);

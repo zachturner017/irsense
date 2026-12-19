@@ -50,6 +50,8 @@ export interface PuzzleSummary {
   mentor: string;
   graded: boolean;
   gradeable: boolean;
+  /** unit of each unlocked control ("m", "h"), so a locked choice reads "6000 m" */
+  units?: Record<string, string | null>;
 }
 
 export interface Campaign {
@@ -111,6 +113,8 @@ export interface Range {
 export interface PreviewStep {
   ranges_km: number[];
   snr: (number | null)[];
+  /** IRST page: probability of detection against range */
+  pd?: (number | null)[];
   range_pd90_km: Range;
   range_pd50_km: Range;
   envelope_notices: { keys: string[]; reason: string }[];
@@ -315,6 +319,25 @@ export const checkStep = (puzzle: string, answers: Record<string, number>, hints
   call<Verdict>("api/wyrmsight/check", { puzzle, answers, hints_used });
 
 const PROLOGUE_KEY = "wyrmsight.prologue.v1";
+const LESSONS_KEY = "wyrmsight.lessons.v1";
+
+/** Chapter lessons already read, beside the save like the Prologue's progress (a lesson is not a decision). */
+export function loadLessonsRead(): Set<string> {
+  try {
+    const v = JSON.parse(localStorage.getItem(LESSONS_KEY) ?? "[]");
+    return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+
+export function storeLessonsRead(read: Set<string>): void {
+  localStorage.setItem(LESSONS_KEY, JSON.stringify([...read]));
+}
+
+export function clearLessonsRead(): void {
+  localStorage.removeItem(LESSONS_KEY);
+}
 
 /** Prologue progress lives beside the save, not in it: nothing in the Prologue is a ledger decision (PLAN.md W31). */
 export interface PrologueProgress { step: number; done: boolean }
