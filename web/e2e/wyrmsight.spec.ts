@@ -1465,3 +1465,78 @@ test("art C1, U3 and D6: the Chapter 1 title card opens 1.1 and heads the map, s
   expect(shown.right).toBeGreaterThan(0.9);
   expect((await card.boundingBox())!.width).toBeLessThanOrEqual(390);
 });
+
+test("Menu: Restart this chapter asks first, then resets only the current chapter", async ({ page }) => {
+  test.setTimeout(120_000);
+  await fresh(page);
+  // the Prologue has no Restart chapter item
+  await page.getByTestId("ws-menu").click();
+  await page.getByTestId("ws-open-prologue").click();
+  await expect(page.getByTestId("ws-prologue")).toBeVisible();
+  await page.getByTestId("ws-menu").click();
+  await expect(page.getByTestId("ws-restart")).toBeVisible();
+  await expect(page.getByTestId("ws-restart-chapter")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // Chapter 1 done and two Chapter 2 puzzles locked
+  const ok = await page.evaluate(async () => {
+    const c = await (await fetch("api/wyrmsight/campaign")).json();
+    let save = c.new_save;
+    const steps: [string, Record<string, unknown>][] = [
+      ["ch1-p1-heat-seen", { answers: { "mwir-share": 0.0143, "lwir-share": 0.267 }, prediction: "Far Glow 8–12 µm" }],
+      ["ch1-p2-brightest", { candidate: { band: "MWIR" }, prediction: "MWIR" }],
+      ["ch1-p3-roosting", { candidate: { "site.local_hour": 6.0 }, answers: { "hardest-hours": [6.0, 6.2] }, prediction: "dawn" }],
+      ["ch1-proving", { candidate: { band: "LWIR" }, prediction: "LWIR" }],
+      ["ch2-p1-thirsty", { candidate: { band: "MWIR" }, prediction: "LWIR" }],
+      ["ch2-p2-fog", { answers: { "surviving-share": 0.19 } }],
+    ];
+    for (const [pid, j] of steps) {
+      const r = await fetch("api/wyrmsight/lock", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ save, puzzle: pid, hints_used: 0, ...j }) });
+      if (!r.ok) return `${pid}: ${await r.text()}`;
+      save = (await r.json()).save;
+    }
+    localStorage.setItem("wyrmsight.save.v1", JSON.stringify(save));
+    // every chapter lesson read: a restart shows only the restarted chapter's again
+    const lessons = c.chapters.flatMap((ch: { sequence: { kind: string; id: string }[] }) => ch.sequence.filter((x) => x.kind === "lesson").map((x) => x.id));
+    localStorage.setItem("wyrmsight.lessons.v1", JSON.stringify(lessons));
+    return "ok";
+  });
+  expect(ok).toBe("ok");
+  await page.reload();
+  const pos = page.getByTestId("ws-position");
+  await expect(pos).toContainText("Chapter 2");
+  await expect(pos).toContainText("3 of");
+
+  // it asks first, says it touches this chapter only, and Cancel keeps everything
+  await page.getByTestId("ws-menu").click();
+  await expect(page.getByTestId("ws-restart-chapter")).toHaveText("Restart Chapter 2");
+  await page.getByTestId("ws-restart-chapter").click();
+  const ask = page.getByTestId("ws-confirm-restart-chapter");
+  await expect(ask).toContainText("Restart Chapter 2?");
+  await expect(page.getByTestId("ws-confirm-ch-ledger")).toHaveText("2 locked-in puzzles in this chapter, and their stars");
+  await expect(page.getByTestId("ws-confirm-ch-later")).toHaveCount(0);
+  await expect(page.getByTestId("ws-confirm-ch-keeps")).toContainText("Other chapters and your Prologue progress stay");
+  await axe(page);
+  await page.getByTestId("ws-confirm-ch-cancel").click();
+  await expect(pos).toContainText("3 of");
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("wyrmsight.save.v1")!).ledger.length)).toBe(6);
+
+  // confirmed: back to the chapter's first puzzle (its lesson first), with Chapter 1's decisions untouched
+  await page.getByTestId("ws-menu").click();
+  await page.getByTestId("ws-restart-chapter").click();
+  await page.getByTestId("ws-confirm-ch-yes").click();
+  await expect(page.getByTestId("ws-save-note")).toHaveText("Chapter 2 restarted.");
+  await expect(pos).toContainText("Chapter 2");
+  await expect(pos).toContainText("1 of");
+  await expect(page.getByTestId("ws-chapter-lesson")).toBeVisible();
+  const kept = await page.evaluate(() => JSON.parse(localStorage.getItem("wyrmsight.save.v1")!).ledger.map((e: { puzzle: string }) => e.puzzle));
+  expect(kept).toEqual(["ch1-p1-heat-seen", "ch1-p2-brightest", "ch1-p3-roosting", "ch1-proving"]);
+  const read: string[] = await page.evaluate(() => JSON.parse(localStorage.getItem("wyrmsight.lessons.v1") ?? "[]"));
+  expect(read.length).toBeGreaterThan(0);                                    // Chapter 1's lessons stay read
+  expect(read.some((id) => id.startsWith("ch2"))).toBe(false);
+  // and it survives a reload
+  await page.reload();
+  await expect(pos).toContainText("1 of");
+  await expect(pos).toContainText("Chapter 2");
+});

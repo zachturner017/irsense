@@ -174,7 +174,8 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 .ws-map-locked h3 { color: var(--text-secondary); }
 .ws-map-here { font-weight: 600; }
 .ws-map-unlock { border-left: 3px solid var(--axis); padding-left: 8px; }
-.ws button.danger { background: var(--error); color: #fff; border-color: var(--error); }
+/* white on --error is 4.3:1, under WCAG AA; this darker red is 5.7:1 */
+.ws button.danger { background: #bf2f30; color: #fff; border-color: #bf2f30; }
 
 /* Prologue 0.1: things to try with the spectrum plot */
 .ws-try { margin: 8px 0 12px; border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 6px; padding: 8px 12px; }
