@@ -15,6 +15,7 @@ import { SpectrumPlot } from "./SpectrumPlot";
 import { DesignControls, PdPlot, PreviewView, usePreview } from "./Design";
 import { Coin } from "./Economy";
 import { ProvingMedal } from "./Props";
+import { resetChapter, RestartChapter } from "./RestartChapter";
 import { ChapterEnd, Debrief, LastTry, reasonText, RegradePanel, RequestPanel, StepWhy } from "./Outcome";
 import { choiceLabel, type Lens } from "./lens";
 import { liveEntry, Recap } from "./Recap";
@@ -83,6 +84,7 @@ export function WyrmsightApp() {
   const [lessonsRead, setLessonsRead] = useState<Set<string>>(() => loadLessonsRead());   // chapter lessons (PLAN.md W53)
   const [rereading, setRereading] = useState(false);
   const [confirmRestart, setConfirmRestart] = useState(false);
+  const [confirmChapter, setConfirmChapter] = useState<number | null>(null);   // Menu > Restart this chapter
   const [requests, setRequests] = useState<ChangeRequest[] | null>(null);
   const [chapterEnd, setChapterEnd] = useState<number | null>(null);
   // the chapter whose Proving was just locked: the header keeps naming it through the change request and the chapter's
@@ -108,7 +110,7 @@ export function WyrmsightApp() {
     // the first screen after loading (the brief, or a "not yet" while the puzzle loads) is not a change
     if (prev === null || prev === "not-yet" || prev === key) return;
     if (el.getBoundingClientRect().top < 0) window.scrollTo({ top: 0, behavior: "auto" });
-    if (key === "map" || key === "restart") return;
+    if (key === "map" || key === "restart" || key?.startsWith("restart-ch")) return;
     const h = el.querySelector<HTMLElement>("h2");
     if (h) {
       h.tabIndex = -1;
@@ -305,6 +307,31 @@ export function WyrmsightApp() {
     setSave(campaign.new_save);
   };
 
+  /** Undo one chapter (a development convenience): earlier chapters stay, the chapter starts again at its first puzzle. */
+  const restartChapter = async (number: number) => {
+    const ch = campaign?.chapters.find((c) => c.number === number);
+    if (!campaign || !save || !ch) return;
+    const r = resetChapter(loadStoredSave() ?? save, ch);
+    setSaveNote(null);
+    if (!(await adopt(r.save, campaign, "The restarted chapter"))) return;
+    const read = new Set([...lessonsRead].filter((id) => !r.lessons.includes(id)));
+    storeLessonsRead(read);
+    setLessonsRead(read);
+    setRereading(false);
+    setShowMap(false);
+    setCodex(null);
+    setRegrade(null);
+    setInPrologue(false);
+    // already at the chapter's first puzzle: the puzzle does not reload, so start it afresh here
+    const now = loadStoredSave();
+    if (puzzle && now && now.position.puzzle === puzzle.id) {
+      setVerdict(null);
+      setLastMiss(null);
+      dispatch({ type: "start", puzzle: puzzle.id, candidate: startDesign(puzzle, now) });
+    }
+    setSaveNote(`Chapter ${ch.number} restarted.`);
+  };
+
   const upload = async (f: File | undefined) => {
     if (!f || !campaign) return;
     setSaveNote(null);
@@ -349,6 +376,11 @@ export function WyrmsightApp() {
   const chapter = campaign.chapters.find((c) => c.puzzles.some((p) => p.id === position))
     ?? campaign.chapters[campaign.chapters.length - 1];
   const prologue = campaign.chapters.find((c) => c.prologue);
+  // the chapter Restart this chapter resets: the one the header names (through a Proving's request and the chapter's end,
+  // the chapter just finished)
+  const restartable = inPrologue ? null : campaign.chapters.find((c) => c.number === ((requests || chapterEnd !== null)
+    ? (chapterEnd ?? endedChapter ?? chapter.number) : chapter.number)) ?? null;
+  const confirming = confirmRestart || confirmChapter !== null;
   // the chapter lesson that comes just before this puzzle in its chapter's sequence (lesson.before), read once first
   const lessonFor = (() => {
     if (!puzzle) return null;
@@ -359,7 +391,7 @@ export function WyrmsightApp() {
   const reopening = puzzle ? pendingFor(save, puzzle.id) : null;
   const hasSlate = !!puzzle && (puzzle.answer.length > 0 || puzzle.method !== null || puzzle.equations.length > 0);
   // the painted scene shows above the Prologue and puzzle cards only, not over menus, the map or debrief panels
-  const onPuzzle = !confirmRestart && !showMap && !codex && (inPrologue || (!regrade && !requests && chapterEnd === null && !!puzzle));
+  const onPuzzle = !confirming && !showMap && !codex && (inPrologue || (!regrade && !requests && chapterEnd === null && !!puzzle));
   const scene = onPuzzle ? backdropFor(inPrologue ? (prologue?.number ?? 0) : chapter.number) : null;
   // the copper drake perches on the ledge through Chapter 1's puzzles, and raises its wings over the chapter's end
   const subject = onPuzzle && !inPrologue ? subjectFor(chapter.number) : null;
@@ -370,7 +402,7 @@ export function WyrmsightApp() {
   // the chapter's opener (art C1): on the brief of a chapter's first puzzle, its title card stands in for the scene
   const titleCard = onPuzzle && !inPrologue && !lessonUp && loop.phase === "brief" && chapter.puzzles[0]?.id === puzzle?.id
     ? titleCardFor(chapter.number) : null;
-  const endScene = !confirmRestart && !showMap && !codex && !inPrologue && !regrade && !requests && chapterEnd !== null && subjectFor(chapterEnd) ? backdropFor(chapterEnd) : null;
+  const endScene = !confirming && !showMap && !codex && !inPrologue && !regrade && !requests && chapterEnd !== null && subjectFor(chapterEnd) ? backdropFor(chapterEnd) : null;
 
   // where the header says the player is (Chapter 1 UX item 1): the chapter, the puzzle's number in it and its title; a
   // shorter form on a phone. Through a Proving's change request and the chapter's end it still names the chapter just
@@ -388,7 +420,7 @@ export function WyrmsightApp() {
   })();
 
   // which screen is up: a change of screen fades the new one in, puts the page back at its top and the focus on its heading
-  const screenKey = confirmRestart ? "restart" : codex ? `codex-${codex}` : showMap && recap ? `recap-${recap}` : showMap ? "map" : inPrologue ? "prologue" : regrade ? "regrade"
+  const screenKey = confirmRestart ? "restart" : confirmChapter !== null ? `restart-ch${confirmChapter}` : codex ? `codex-${codex}` : showMap && recap ? `recap-${recap}` : showMap ? "map" : inPrologue ? "prologue" : regrade ? "regrade"
     : requests ? "requests" : chapterEnd !== null ? `end-${chapterEnd}` : !puzzle ? "not-yet"
       : lessonFor && (!lessonsRead.has(lessonFor.id) || rereading) ? `lesson-${lessonFor.id}` : `puzzle-${puzzle.id}`;
 
@@ -424,7 +456,11 @@ export function WyrmsightApp() {
                   data-testid="ws-upload" />
                 <span>Load save</span>
               </label>
-              <button type="button" onClick={() => { close(); setShowMap(false); setConfirmRestart(true); }} data-testid="ws-restart">Start over</button>
+              {restartable && !restartable.prologue ? (
+                <button type="button" onClick={() => { close(); setShowMap(false); setConfirmRestart(false); setConfirmChapter(restartable.number); }}
+                  data-testid="ws-restart-chapter">Restart Chapter {restartable.number}</button>
+              ) : null}
+              <button type="button" onClick={() => { close(); setShowMap(false); setConfirmChapter(null); setConfirmRestart(true); }} data-testid="ws-restart">Start over</button>
               <nav className="ws-expert" aria-label="Expert tools">
                 <span className="ws-menu-head">Expert tools</span>
                 <span className="ws-note ws-expert-note">The full simulator, with every control and no story. Your game stays saved here.</span>
@@ -445,6 +481,10 @@ export function WyrmsightApp() {
         {confirmRestart ? (
           <StartOver save={save} onDownload={download} onCancel={() => setConfirmRestart(false)}
             onConfirm={() => { setConfirmRestart(false); restart(); }} />
+        ) : confirmChapter !== null && campaign.chapters.some((c) => c.number === confirmChapter) ? (
+          <RestartChapter save={save} chapter={campaign.chapters.find((c) => c.number === confirmChapter)!} onDownload={download}
+            onCancel={() => setConfirmChapter(null)}
+            onConfirm={() => { const n = confirmChapter; setConfirmChapter(null); void restartChapter(n); }} />
         ) : codex ? (
           <CodexView id={codex} lens={lens} onBack={() => setCodex(null)}
             backLabel={showMap ? "Back to the map" : chapterEnd !== null ? "Back to the chapter's end" : inPrologue ? "Back to the Prologue" : "Back to your puzzle"} />
