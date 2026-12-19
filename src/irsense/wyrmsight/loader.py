@@ -618,11 +618,43 @@ def _read_prediction(ctx, raw, path, answer_ids=()) -> M.Prediction:
             # {trend: {control: <unlocked id>, same_within: <fraction>}}: a direction prediction, decided by the reach at
             # the control's lowest and highest allowed values; same_within is a game rule for "about the same"
             spec = rv["trend"]
-            if (kind != "direction" or not isinstance(spec, dict) or set(spec) != {"control", "same_within"}
-                    or not isinstance(spec.get("control"), str) or not (_num(spec.get("same_within")) and 0 < spec["same_within"] < 1)):
-                ctx.error(rp + ("trend",), "trend takes control: <unlocked id> and same_within: a fraction, on a direction prediction")
+            if isinstance(spec, dict) and spec.get("metric", "range_pd90_km") in ("range_pd90_km", "revisit_s"):
+                metric = spec.get("metric", "range_pd90_km")
+                spec = {k: v for k, v in spec.items() if k != "metric"}
             else:
-                resolve = dict(kind="trend", control=spec["control"], same_within=float(spec["same_within"]))
+                metric = None
+            if (metric is None or kind != "direction" or not isinstance(spec, dict) or set(spec) != {"control", "same_within"}
+                    or not isinstance(spec.get("control"), str) or not (_num(spec.get("same_within")) and 0 < spec["same_within"] < 1)):
+                ctx.error(rp + ("trend",), "trend takes control: <unlocked id>, same_within: a fraction and optionally metric "
+                          "(range_pd90_km or revisit_s), on a direction prediction")
+            else:
+                resolve = dict(kind="trend", control=spec["control"], same_within=float(spec["same_within"]), metric=metric)
+        elif next(iter(rv)) == "compare_answer":
+            # {compare_answer: {answer: <id>, than: <config key>, below: <choice>, above: <choice>}}: the right choice
+            # is whether the engine's answer is below or above the value of a config key in the puzzle's base (for
+            # example the blur spot against the pixel pitch); the key is checked by the puzzle reader
+            spec = rv["compare_answer"]
+            if (not isinstance(spec, dict) or set(spec) != {"answer", "than", "below", "above"}
+                    or {spec.get("below"), spec.get("above")} != set(choices or ()) or not isinstance(spec.get("than"), str)):
+                ctx.error(rp + ("compare_answer",), "compare_answer takes answer, than: <config key>, and below/above naming both choices")
+            elif spec["answer"] not in answer_ids:
+                ctx.error(rp + ("compare_answer", "answer"), f"answer must be among {sorted(answer_ids)}")
+            else:
+                resolve = dict(kind="compare_answer", **{k: str(v) for k, v in spec.items()})
+        elif next(iter(rv)) == "swapc_scale":
+            # {swapc_scale: {control, at, factor, part, map: {choice: ratio}}}: the right choice is the ratio nearest
+            # (in log) to how the SWaP-C weight of ``part`` grows when the control goes from ``at`` to ``at * factor``
+            # (economy.py; a game rule, not physics)
+            spec = rv["swapc_scale"]
+            mp = spec.get("map") if isinstance(spec, dict) else None
+            if (not isinstance(spec, dict) or set(spec) != {"control", "at", "factor", "part", "map"} or not isinstance(mp, dict)
+                    or set(mp) != set(choices or ()) or not all(_num(v) and v > 0 for v in mp.values())
+                    or not (_num(spec.get("at")) and spec["at"] > 0) or not (_num(spec.get("factor")) and spec["factor"] > 1)
+                    or spec.get("part") not in ("glass", "barrel", "body", "gimbal", "cooler")):
+                ctx.error(rp + ("swapc_scale",), "swapc_scale takes control, at, factor > 1, part, and map: {choice: ratio} for every choice")
+            else:
+                resolve = dict(kind="swapc_scale", control=spec["control"], at=float(spec["at"]), factor=float(spec["factor"]),
+                               part=spec["part"], map={k: float(v) for k, v in mp.items()})
         elif next(iter(rv)) == "verdict":
             # {verdict: {pass: <choice>, fail: <choice>}}: the right choice is whether the design under test holds
             spec = rv["verdict"]
@@ -765,6 +797,18 @@ def _read_method(ctx, raw, path, page) -> M.Method | None:
         t = args.get("temperatures_k") if isinstance(args, dict) else None
         if set(args) != {"temperatures_k"} or not isinstance(t, list) or not t or not all(_num(x) and x > 0 for x in t):
             ctx.error(ap, "a spectrum plot takes temperatures_k: a list of positive temperatures")
+    elif kind == "spec_sheet":
+        # {rows: [{label, key, value}]}: values of the page's config keys the player works from (checked against the
+        # reference ledger's design by tests/wyrmsight/test_content.py, so a sheet never disagrees with the design)
+        rows = args.get("rows") if isinstance(args, dict) else None
+        controls = page_controls(page)
+        if set(args) != {"rows"} or not isinstance(rows, list) or not rows:
+            ctx.error(ap, "a spec sheet takes rows: [{label, key, value}]")
+        else:
+            for j, r in enumerate(rows):
+                if (not isinstance(r, dict) or set(r) != {"label", "key", "value"} or not isinstance(r.get("label"), str)
+                        or r.get("key") not in controls or not _num(r.get("value"))):
+                    ctx.error(ap + ("rows", j), f"a row takes label, key (a {page} control) and a number value")
     elif kind == "page_plot":
         if not isinstance(args, dict) or set(args) != {"plot"} or args.get("plot") not in M.PLOT_IDS[page]:
             ctx.error(ap, f"a page plot takes plot: one of {list(M.PLOT_IDS[page])}")
@@ -940,6 +984,19 @@ def _read_puzzle(ctx, lib, raw, path, chapter_no, mentors) -> M.Puzzle | None:
                 ctx.error(path + ("predict", "resolve", "best_at_step"), f"step '{rs['step']}' is not one of this puzzle's steps")
             elif rs["kind"] == "trend" and (u is None or u.min is None or u.max is None):
                 ctx.error(path + ("predict", "resolve", "trend"), "trend names an unlocked control with min and max")
+        if rs is not None and rs["kind"] == "swapc_scale":
+            u = next((x for x in unlocked if x.id == rs["control"]), None)
+            if u is None or u.key is None or u.min is None or u.max is None or not (u.min <= rs["at"] and rs["at"] * rs["factor"] <= u.max):
+                ctx.error(path + ("predict", "resolve", "swapc_scale"),
+                          "swapc_scale names an unlocked numeric control, and at and at x factor lie inside its limits")
+        if rs is not None and rs["kind"] == "compare_answer":
+            sect, _, name = rs["than"].partition(".")
+            try:
+                cfgv = getattr(getattr(page_config(page, base), sect), name)
+            except (AttributeError, ValueError, TypeError, KeyError):
+                cfgv = None
+            if isinstance(cfgv, bool) or not isinstance(cfgv, (int, float)):
+                ctx.error(path + ("predict", "resolve", "compare_answer", "than"), f"'{rs['than']}' is not a number in this puzzle's {page} config")
     else:
         if graded:
             ctx.error(path, "missing key 'predict' (a graded puzzle asks for a prediction first)")
@@ -1054,7 +1111,7 @@ def _read_chapter(ctx, lib, rel, mentors) -> tuple[M.Chapter | None, list[M.Puzz
     if data is None or _mapping(ctx, data, (), {"chapter", "puzzles"}, {"lessons"}) is None:
         return None, [], []
     ch = data["chapter"]
-    if _mapping(ctx, ch, ("chapter",), {"id", "number", "title", "beat"}, {"plots", "prologue", "learning"}) is None:
+    if _mapping(ctx, ch, ("chapter",), {"id", "number", "title", "beat"}, {"plots", "prologue", "learning", "economy"}) is None:
         return None, [], []
     prologue = ch.get("prologue", False)
     if not isinstance(prologue, bool):
@@ -1064,6 +1121,10 @@ def _read_chapter(ctx, lib, rel, mentors) -> tuple[M.Chapter | None, list[M.Puzz
     if not isinstance(learning, bool):
         ctx.error(("chapter", "learning"), "expected true or false")
         learning = False
+    economy = ch.get("economy", False)
+    if not isinstance(economy, bool) or (economy and (prologue or learning)):
+        ctx.error(("chapter", "economy"), "expected true or false (not in the Prologue or a learning chapter)")
+        economy = False
     number = ch.get("number")
     if not isinstance(number, int) or isinstance(number, bool) or number < 0 or (number == 0) != prologue:
         ctx.error(("chapter", "number"), "expected a positive integer (0 for the Prologue, and only for it)")
@@ -1114,8 +1175,29 @@ def _read_chapter(ctx, lib, rel, mentors) -> tuple[M.Chapter | None, list[M.Puzz
     chapter = M.Chapter(id=_str(ctx, ch, "id", ("chapter",)), number=number, title=_str(ctx, ch, "title", ("chapter",)),
                         beat=_text(ctx, ch.get("beat"), ("chapter", "beat")), puzzles=tuple(p.id for p in puzzles),
                         proving=provings[0].id if provings else "", plots={k: tuple(v or ()) for k, v in plots.items()},
-                        source=rel, prologue=prologue, learning=learning, lessons=tuple(ls.id for ls in lessons), sequence=tuple(sequence))
+                        source=rel, prologue=prologue, learning=learning, lessons=tuple(ls.id for ls in lessons), sequence=tuple(sequence),
+                        economy=economy)
+    if economy:
+        _check_carry(ctx, puzzles)
     return chapter, puzzles, lessons
+
+
+def _check_carry(ctx, puzzles) -> None:
+    """In an economy chapter every puzzle the engine judges flies one drake, and economy.yaml gives its carry limit."""
+    from .economy import EconomyError, load as load_economy
+    try:
+        eco = load_economy(str(ctx.data_dir))
+    except (OSError, EconomyError) as e:
+        ctx.error(("chapter", "economy"), f"economy.yaml: {e}")
+        return
+    for i, p in enumerate(puzzles):
+        if not p.steps:
+            continue
+        drakes = [u.split(":", 1)[1] for u in p.uses if u.startswith("breed:")]
+        if len(drakes) != 1:
+            ctx.error(("puzzles", i, "use"), "a puzzle in an economy chapter flies exactly one breed (its carry limit applies)")
+        elif drakes[0] not in eco.carry_limit_kg:
+            ctx.error(("puzzles", i, "use"), f"economy.yaml has no carry limit for '{drakes[0]}'")
 
 
 def _check_teaching(ctx_issues: list, campaign_parts: dict) -> None:

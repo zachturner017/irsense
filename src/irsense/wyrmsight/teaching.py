@@ -12,6 +12,8 @@ from . import model as M
 def _fmt(formula: str, value: float) -> str:
     if formula == "band_emission_fraction":
         return f"{value * 100:.2f} %"
+    if formula == "airy_diameter_um":
+        return f"{value:.1f}"
     return f"{value:.2f}"
 
 
@@ -50,7 +52,11 @@ def _sub_band(given: dict) -> str:
 
 
 # UX item 8: the equation written once with the numbers put in, never with the result (the player works that out).
-SUBSTITUTIONS = {"peak_wavelength_um": _sub_peak, "band_emission_fraction": _sub_band}
+def _sub_airy(given: dict) -> str:
+    return rf"d = 2.44 \times {_tex_num(given['wavelength_um'])}\ \mu\mathrm{{m}} \times {_tex_num(given['f_number'])}"
+
+
+SUBSTITUTIONS = {"peak_wavelength_um": _sub_peak, "band_emission_fraction": _sub_band, "airy_diameter_um": _sub_airy}
 
 
 def card_numbers(eq: M.Equation, puzzle: M.Puzzle | None = None) -> tuple[dict, str] | None:
@@ -113,6 +119,10 @@ def method(m: M.Method | None) -> dict | None:
     out = dict(kind=m.kind, args=dict(m.args))
     if m.kind == "slice_table":
         out["slices"] = F.emission_slices(**{k: float(v) for k, v in m.args.items()})
+    if m.kind == "spec_sheet":
+        from .loader import page_controls
+        controls = {**page_controls("irst"), **page_controls("imager")}
+        out["rows"] = [dict(r, unit=controls.get(r["key"], {}).get("unit")) for r in m.args["rows"]]
     return out
 
 

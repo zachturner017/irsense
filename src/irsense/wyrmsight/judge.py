@@ -6,7 +6,9 @@ the same verdict. Steps for one puzzle:
 1. Refuse to grade anything still ``PLACEHOLDER`` (PLAN.md W16).
 2. Replay the ledger to the puzzle's page and apply the puzzle's ``base``; reject a candidate that touches a key outside
    ``unlocked`` or leaves the puzzle's limits; build the config with the page's own validation.
-3. Economy design rules: none in slice one (PLAN.md W11); ``imposed`` is reported empty.
+3. Economy design rules (economy.py), in chapters marked ``economy``: the rules set what the engine sees (jitter from
+   the gimbal grade, the cold stop, transmission from the element count, the wavefront-error floor) and ``imposed``
+   lists them; elsewhere ``imposed`` is empty, so the slice-one chapters keep their frozen grades.
 4. Evaluate each step (``irst.evaluate``, or ``engine.evaluate`` and ``headline`` on the imager page).
 5. Validity gate: an envelope notice on a requirement-bearing step fails the puzzle ("outside what the model was built
    for"). Only envelope notices count (``validity.check``, renamed for the IRST page), not the IRST page's standing
@@ -14,7 +16,8 @@ the same verdict. Steps for one puzzle:
 6. Check every requirement on every step it names; a ``beyond`` range is a lower bound and a ``never`` range an upper
    bound (the shortest range), and a requirement passes only if it holds over that whole interval (the rule
    ``guided.check`` uses). The margin is the worst ratio of achieved to required.
-7. Grade slate answers against the engine's own number with the puzzle's tolerance.
+7. Grade slate answers against the engine's own number with the puzzle's tolerance. In an economy chapter, price the
+   design in SWaP-C and hold its weight against the drake's carry limit (a design over it fails).
 8. Stars: margin from the puzzle's thresholds; insight from the prediction and hints (a game rule, see :func:`insight_stars`).
 9. Debrief: the misconception text matching a wrong prediction, explainer keys, the engine's working for answers.
 
@@ -33,7 +36,8 @@ from ..cache import stable_hash
 from ..guided import merge
 from ..radiometry import SIGMA
 from . import model as M
-from .formulas import BAND_FRACTION_STEP_CM, band_emission_fraction, peak_wavelength_um, wien_constant_um_k  # noqa: F401
+from .formulas import (BAND_FRACTION_STEP_CM, airy_diameter_um, airy_factor, band_emission_fraction,  # noqa: F401
+                       peak_wavelength_um, wien_constant_um_k)
 from .ledger import Ledger
 from .loader import candidate_overrides, candidate_problems, page_config
 
@@ -41,6 +45,39 @@ from .loader import candidate_overrides, candidate_problems, page_config
 
 class JudgeError(ValueError):
     """The request cannot be graded (an illegal move, a placeholder, or content the engine cannot evaluate)."""
+
+
+# ----------------------------------------------------------------------------- the economy (Chapter 3 on)
+def economy_on(campaign: M.Campaign, puzzle: M.Puzzle) -> bool:
+    ch = next((c for c in campaign.chapters if c.number == puzzle.chapter), None)
+    return bool(ch is not None and ch.economy)
+
+
+def drake_of(puzzle: M.Puzzle) -> str | None:
+    return next((u.split(":", 1)[1] for u in puzzle.uses if u.startswith("breed:")), None)
+
+
+def engine_config(campaign: M.Campaign, puzzle: M.Puzzle, overrides: dict):
+    """The validated config the engine runs, and the design rules it imposed (none outside economy chapters)."""
+    if not economy_on(campaign, puzzle):
+        return page_config(puzzle.page, overrides), []
+    from .economy import apply_rules
+    ov, imposed = apply_rules(puzzle.page, overrides)
+    return page_config(puzzle.page, ov), imposed
+
+
+def swapc_of(campaign: M.Campaign, puzzle: M.Puzzle, overrides: dict) -> tuple[dict | None, dict | None]:
+    """SWaP-C of the design and its carry check, or (None, None) outside economy chapters. Game layer, not physics."""
+    if not economy_on(campaign, puzzle) or not puzzle.steps:      # a calculation flies nothing
+        return None, None
+    from .economy import carry_check, price
+    sw = price(puzzle.page, overrides)
+    drake = drake_of(puzzle)
+    return sw, (carry_check(sw["weight_kg"], drake) if drake else None)
+
+
+def step_config(campaign: M.Campaign, puzzle: M.Puzzle, overrides: dict, step_overrides: dict):
+    return engine_config(campaign, puzzle, merge(overrides, step_overrides))[0]
 
 
 # ----------------------------------------------------------------------------- engine numbers
@@ -186,16 +223,26 @@ def resolve_by_engine(campaign: M.Campaign, ledger: Ledger, puzzle: M.Puzzle, ov
         if step is None:
             return None
         u = next(x for x in puzzle.unlocked if x.id == r["control"])
-        reach = {c: _reach_interval(evaluate_step(puzzle.page, page_config(puzzle.page, merge(overrides_for({u.id: c}), step.overrides))))
+        reach = {c: _reach_interval(evaluate_step(puzzle.page, step_config(campaign, puzzle, overrides_for({u.id: c}), step.overrides)))
                  for c in u.choices}
         best = max(reach, key=lambda c: reach[c][0])
         # a winner only when its worst case beats every other choice's best case
         return best if all(reach[best][0] > iv[1] for c, iv in reach.items() if c != best) else None
+    if r["kind"] == "swapc_scale":
+        from .economy import price
+        u = next(x for x in puzzle.unlocked if x.id == r["control"])
+        w = [price(puzzle.page, overrides_for({u.id: v}))["parts"][r["part"]]["weight_kg"] for v in (r["at"], r["at"] * r["factor"])]
+        if not w[0] > 0:
+            return None
+        ratio = w[1] / w[0]
+        return min(r["map"], key=lambda c: abs(math.log(r["map"][c] / ratio)))
     if r["kind"] == "trend":
         u = next(x for x in puzzle.unlocked if x.id == r["control"])
         step = puzzle.steps[0]
-        lo, hi = (_reach_interval(evaluate_step(puzzle.page, page_config(puzzle.page, merge(overrides_for({u.id: v}), step.overrides))))[0]
-                  for v in (u.min, u.max))
+        def at(v):
+            st = evaluate_step(puzzle.page, step_config(campaign, puzzle, overrides_for({u.id: v}), step.overrides))
+            return _reach_interval(st)[0] if r.get("metric", "range_pd90_km") == "range_pd90_km" else float(st[r["metric"]])
+        lo, hi = at(u.min), at(u.max)
         if hi > lo * (1 + r["same_within"]):
             return "up"
         if hi < lo * (1 - r["same_within"]):
@@ -255,16 +302,17 @@ def judge(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: di
 
     overrides = puzzle_config(campaign, ledger, puzzle, candidate)
     try:
-        cfg = page_config(puzzle.page, overrides)
+        cfg, imposed = engine_config(campaign, puzzle, overrides)
     except (ValueError, TypeError, KeyError) as e:
         raise JudgeError(f"the design is not a valid {puzzle.page} configuration: {e}") from None
+    swapc, carry = swapc_of(campaign, puzzle, overrides)
 
     steps = tuple(puzzle.steps) + tuple(extra_steps)
     need_steps = bool(puzzle.requirement) or any(M.METRICS[a.metric]["scope"] != "pure" for a in puzzle.answer)
     step_results: dict[str, dict] = {}
     if need_steps:
         for s in steps:
-            step_results[s.label] = evaluate_step(puzzle.page, page_config(puzzle.page, merge(overrides, s.overrides)))
+            step_results[s.label] = evaluate_step(puzzle.page, step_config(campaign, puzzle, overrides, s.overrides))
 
     # requirements and the validity gate
     req_out, gate, margin = [], [], None
@@ -306,9 +354,14 @@ def judge(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: di
     if unknown:
         raise JudgeError(f"unknown answer ids: {sorted(unknown)}")
 
-    passed = all(r["passed"] for r in req_out) and all_answers_ok and not gate
+    passed = all(r["passed"] for r in req_out) and all_answers_ok and not gate and (carry is None or carry["passed"])
     rk = puzzle.predict.resolve["kind"] if puzzle.predict.resolve else None
-    if rk in ("best_at_step", "trend", "verdict"):
+    if rk == "compare_answer":
+        r = puzzle.predict.resolve
+        sect, _, name = r["than"].partition(".")
+        than = float(getattr(getattr(cfg, sect), name))
+        correct_choice = r["below"] if ref[r["answer"]] < than else r["above"]
+    elif rk in ("best_at_step", "trend", "verdict", "swapc_scale"):
         base_ov = merge(ledger.overrides(puzzle.page), copy.deepcopy(puzzle.base))
         correct_choice = resolve_by_engine(campaign, ledger, puzzle,
                                            lambda cand: merge(copy.deepcopy(base_ov), candidate_overrides(puzzle, cand)), passed)
@@ -326,7 +379,7 @@ def judge(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: di
     cfg_hash = stable_hash(cfg.to_dict())
     return dict(
         puzzle=puzzle.id, page=puzzle.page, passed=bool(passed), margin=margin, stars=stars, requirements=req_out,
-        answers=ans_out, validity_gate=gate, imposed=[],
+        answers=ans_out, validity_gate=gate, imposed=imposed, swapc=swapc, carry=carry,
         prediction=dict(kind=puzzle.predict.kind, value=prediction, correct=pred_correct,
                         answer=correct_choice if shown else None,   # hidden until the estimate holds (task 8)
                         reason=_reason_out(puzzle, reason, shown)),
@@ -391,6 +444,8 @@ def _answer_reference(a: M.AnswerItem, steps: dict):
         if not hours:
             raise JudgeError(f"{a.id}: the drake never crosses the background's temperature in this step (content bug)")
         return hours
+    if a.metric == "airy_diameter_um":
+        return airy_diameter_um(a.args["wavelength_um"], a.args["f_number"])
     if a.metric == "range_pd90_ratio":
         num, den = steps[a.args["num"]]["range_pd90_km"], steps[a.args["den"]]["range_pd90_km"]
         if num["status"] != "within" or den["status"] != "within":
@@ -509,6 +564,12 @@ def _working(a: M.AnswerItem, ref: float, steps: dict | None = None) -> dict | N
                     steps=[f"b = {b:.1f} µm·K (found from the exact glow curve; it is the same for every T).",
                            f"λ_peak = {b:.1f} µm·K / {T:g} K = {ref:.2f} µm."],
                     functions=["irsense.wyrmsight.formulas.peak_wavelength_um"])
+    if a.metric == "airy_diameter_um":
+        lam, F = a.args["wavelength_um"], a.args["f_number"]
+        return dict(equation=r"d = 2.44\,\lambda\,F_\#",
+                    steps=[f"2.44 is twice the first dark ring of the diffraction pattern: {airy_factor():.4f}.",
+                           f"d = {airy_factor():.2f} × {lam:g} µm × {F:g} = {ref:.1f} µm."],
+                    functions=["irsense.wyrmsight.formulas.airy_diameter_um"])
     if a.metric == "range_pd90_ratio" and steps:
         num, den = steps[a.args["num"]]["range_pd90_km"], steps[a.args["den"]]["range_pd90_km"]
         return dict(equation=r"\frac{R_{90}(\text{%s})}{R_{90}(\text{%s})}" % (a.args["num"], a.args["den"]),
@@ -529,8 +590,8 @@ def attribution(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, candidate:
     if not puzzle.steps:
         return dict(separable=False, reason="this puzzle has no engine step", stages=[])
     step = puzzle.steps[0].overrides
-    old = page_config(puzzle.page, merge(puzzle_config(campaign, ledger, puzzle), step))
-    new = page_config(puzzle.page, merge(puzzle_config(campaign, ledger, puzzle, candidate), step))
+    old = step_config(campaign, puzzle, puzzle_config(campaign, ledger, puzzle), step)
+    new = step_config(campaign, puzzle, puzzle_config(campaign, ledger, puzzle, candidate), step)
     if puzzle.page == "irst":
         from ..irst_attribution import attribute
     else:
@@ -558,11 +619,11 @@ def preview(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: 
     out = {}
     for s in steps:
         try:
-            cfg = page_config(puzzle.page, merge(overrides, s.overrides))
+            cfg = step_config(campaign, puzzle, overrides, s.overrides)
         except (ValueError, TypeError, KeyError) as e:
             raise JudgeError(f"the design is not a valid {puzzle.page} configuration: {e}") from None
         st = evaluate_step(puzzle.page, cfg)
-        out[s.label] = dict(ranges_km=st["ranges_km"], snr=st["snr"], range_pd90_km=st["range_pd90_km"],
+        out[s.label] = dict(ranges_km=st["ranges_km"], snr=st["snr"], range_pd90_km=st["range_pd90_km"], revisit_s=st.get("revisit_s"),
                             range_pd50_km=st["range_pd50_km"],
                             envelope_notices=[dict(keys=n["keys"], reason=n["reason"]) for n in st["envelope_notices"]])
         if "pd" in st:
@@ -574,7 +635,9 @@ def preview(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: 
             out[s.label]["diurnal"] = dict(hours=[float(x) for x in d["hours"]], target_k=[float(x) for x in d["T_tg_K"]],
                                            background_k=[float(x) for x in d["T_bg_K"]],
                                            crossover_hours=[float(x) for x in d["crossover_hours"]], hour=float(d["hour"]))
-    return dict(puzzle=puzzle.id, page=puzzle.page, steps=out,
+    swapc, carry = swapc_of(campaign, puzzle, overrides)
+    imposed = engine_config(campaign, puzzle, overrides)[1]
+    return dict(puzzle=puzzle.id, page=puzzle.page, steps=out, swapc=swapc, carry=carry, imposed=imposed,
                 provenance=dict(model_version=__version__, content_hash=campaign.content_hash))
 
 
@@ -591,10 +654,10 @@ def step_attribution(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, candi
         from ..irst_attribution import attribute
     else:
         from ..attribution import attribute
-    first = page_config(puzzle.page, merge(ov, steps[0].overrides))
+    first = step_config(campaign, puzzle, ov, steps[0].overrides)
     comps = []
     for s in steps[1:]:
-        a = attribute(first, page_config(puzzle.page, merge(ov, s.overrides)))
+        a = attribute(first, step_config(campaign, puzzle, ov, s.overrides))
         comps.append(dict(from_step=steps[0].label, to_step=s.label, **a))
     return dict(comparisons=comps)
 

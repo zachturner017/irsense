@@ -76,9 +76,9 @@ def test_forced_regrade_of_the_reference_path_changes_nothing(camp):
     out = replay(camp, played(camp), force=True)
     rep = out["regrade"]
     assert [r["puzzle"] for r in rep["regraded"]] == ["ch1-p2-brightest", "ch1-proving", "ch2-p1-thirsty", "ch2-p3-climb",
-                                                      "ch2-proving"]
+                                                      "ch2-proving", "ch3-p2-aperture", "ch3-p3-focal", "ch3-proving"]
     assert not any(r["changed"] for r in rep["regraded"]) and not rep["flagged"] and rep["requests"] == []
-    assert {s["puzzle"] for s in rep["skipped"]} == {"ch1-p1-heat-seen", "ch1-p3-roosting", "ch2-p2-fog"}
+    assert {s["puzzle"] for s in rep["skipped"]} == {"ch1-p1-heat-seen", "ch1-p3-roosting", "ch2-p2-fog", "ch3-p1-blur"}
 
 
 def test_engine_change_regrades_and_flags_a_lost_pass(camp):
@@ -111,8 +111,8 @@ def test_stars_changes_are_reported_both_ways(camp):
 
 def test_progress_of_a_new_save(camp):
     p = progress(camp, L.Ledger())
-    assert p["locked"] == [] and p["next"] == "ch1-p1-heat-seen" and p["total"] == 8
-    assert [ch["number"] for ch in p["chapters"]] == [1, 2]                      # the Prologue has no Proving
+    assert p["locked"] == [] and p["next"] == "ch1-p1-heat-seen" and p["total"] == 12
+    assert [ch["number"] for ch in p["chapters"]] == [1, 2, 3]                    # the Prologue has no Proving
 
 
 # ----------------------------------------------------------------------------- trade study
