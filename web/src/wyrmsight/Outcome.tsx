@@ -94,9 +94,7 @@ export function Debrief({ verdict, puzzle, lens }: { verdict: Verdict; puzzle: P
       {verdict.prediction.kind !== "none" ? <PredictionVsResult verdict={verdict} lens={lens} /> : null}
       {verdict.debrief.misconceptions.map((m) => <p key={m.id} className="ws-misconception">{m.text}</p>)}
       {verdict.passed ? (
-        <p data-testid="ws-stars">Insight stars: {"★".repeat(verdict.stars.insight)}{"☆".repeat(3 - verdict.stars.insight)}
-          <span className="ws-note">{verdict.learning ? " (finishing and a right prediction; hints and the working are free in this chapter)"
-            : " (finishing, a right prediction, no hints)"}</span></p>
+        <StarsLine verdict={verdict} />
       ) : null}
       {withWorking.map((a, i) => a.working?.steps ? (
         <details key={a.id} open={i === 0 || !a.passed} className="ws-physics" data-testid={`ws-working-${a.id}`}>
@@ -193,6 +191,22 @@ export function RequestPanel({ requests, campaign, onDismiss, lens }: {
         </button>
       </div>
     </article>
+  );
+}
+
+/** Insight stars with what earned each one, so the line never reads as a list of things the player did. */
+function StarsLine({ verdict }: { verdict: Verdict }) {
+  const n = verdict.stars.insight;
+  const predicted = verdict.prediction.kind === "none" || verdict.prediction.correct === true;
+  const hints = n - 1 - (predicted ? 1 : 0) === 1;
+  const parts: [boolean, string][] = [
+    [true, "finished"],
+    [predicted, verdict.prediction.kind === "none" ? "nothing to predict" : predicted ? "right prediction" : "prediction not right"],
+    [hints, verdict.learning ? "hints are free in this chapter" : hints ? "no hints" : "hints used"],
+  ];
+  return (
+    <p data-testid="ws-stars">Insight stars: {"★".repeat(n)}{"☆".repeat(3 - n)}
+      <span className="ws-note"> ({parts.map(([ok, t]) => `${ok ? "✓" : "✗"} ${t}`).join(" · ")})</span></p>
   );
 }
 

@@ -836,6 +836,7 @@ test("Chapter 2: lessons first, engine-decided predictions with reasons, the fog
   await expect(page.getByTestId("ws-prediction-result")).toContainText("Far Glow");
   await expect(page.getByTestId("ws-debrief")).toContainText("Which glow-colour wins depends on the air");
   await expect(page.getByTestId("ws-stars")).toContainText("★★☆");
+  await expect(page.getByTestId("ws-stars")).toContainText("✓ finished · ✗ prediction not right · ✓ no hints");   // says which star is missing
   await axe(page);
   await lockWith(page);
 

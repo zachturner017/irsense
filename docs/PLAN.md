@@ -1686,3 +1686,13 @@ Open questions for Zach:
    saves move server-side. Building C3-1 and C3-2 first does not depend on it. C3-3 does.
 3. The puzzle list for Chapter 3 is mine (the doc gives only the area and the Proving).
 
+
+### Fix: the insight-stars line says which star is missing (2026-12-19, Zach)
+
+- The debrief read "Insight stars: ★★☆ (finishing, a right prediction, no hints)". That listed the three rules, so a
+  player with two stars read it as a list of what they had done.
+- The line now marks each rule ✓ or ✗, for example "✓ finished · ✗ prediction not right · ✓ no hints". In a
+  learning chapter the third rule reads "hints are free in this chapter", and a puzzle with nothing to predict says so.
+- On the live site, main at f10f8a7 has no Chapter 2 resolves, so a Chapter 2 prediction can never count there. That
+  is fixed by 7aa933d, which is not yet on main.
+- Test: the Chapter 2 Playwright test checks the 2.1 line. Wyrmsight Playwright 24/24.
