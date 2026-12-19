@@ -35,6 +35,11 @@ def test_campaign(client):
     assert all(p["gradeable"] for ch in c["chapters"] for p in ch["puzzles"])     # every value frozen (task 5)
     assert c["new_save"]["format"] == "wyrmsight-save/1" and c["new_save"]["position"]["puzzle"] == "ch1-p1-heat-seen"
     assert c["mentors"]["alchemist"]["name"]
+    # the Chapter 1 closing scene travels with the campaign; chapters without one say so
+    o = c["chapters"][1]["outro"]
+    assert o["title"] == "What the Glass Saw" and o["mentor"] == "artificer" and "two riders" in o["story"]
+    assert [v["mentor"] for v in o["voices"]] == ["alchemist", "weather-scholar", "old-rider", "artificer"]
+    assert c["chapters"][0]["outro"] is None and c["chapters"][2]["outro"] is None
 
 
 def test_puzzle_hides_the_answers(client):

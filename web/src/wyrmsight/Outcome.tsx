@@ -2,12 +2,14 @@
 // changes between steps), the change requests a lock fires, and the chapter's end.
 import { CoinLedger } from "./Economy";
 import { useEffect, useRef, useState } from "react";
-import { stepAttribution, type Attribution, type Campaign, type ChangeRequest, type Puzzle, type Regrade, type SaveGame, type StepAttribution, type Verdict } from "./api";
+import { stepAttribution, type Attribution, type Campaign, type ChangeRequest, type ChapterOutro, type Puzzle, type Regrade, type SaveGame, type StepAttribution, type Verdict } from "./api";
 import { choiceLabel, clock, designText, reachText, stageLabel, type Lens } from "./lens";
 import { Tex } from "./Tex";
 import { HeatGlass, type Pane } from "./HeatGlass";
 import { scrollBehavior } from "./motion";
-import { Portrait } from "./Portrait";
+import { Portrait, shortRole } from "./Portrait";
+import { Intro, placeFor } from "./Intro";
+import { Paragraphs } from "./Teaching";
 import { ProvingMedal, ProvingSeal } from "./Props";
 
 const pct = (x: number) => `${(x * 100).toPrecision(3)} %`;
@@ -256,7 +258,36 @@ function StarsLine({ verdict }: { verdict: Verdict }) {
   );
 }
 
-/** The chapter's end: every puzzle in it, with the choice made and the stars. */
+/** The chapter's closing scene: the story of what the player's work did, told by one mentor, then a line from each
+    mentor whose puzzle it pays off. The painted scene above the card shows the place, so the head has no map strip. */
+function Outro({ outro, chapter, mentors }: { outro: ChapterOutro; chapter: number; mentors: Campaign["mentors"] }) {
+  return (
+    <section className="ws-outro" aria-labelledby="ws-outro-h" data-testid="ws-outro">
+      <Intro kicker={`Chapter ${chapter} · Epilogue`} title={outro.title} titleId="ws-outro-h" mentorId={outro.mentor}
+        mentors={mentors} where={placeFor("")} banner={false} />
+      <Paragraphs text={outro.story} testId="ws-outro-story" />
+      {outro.voices.length ? (
+        <ul className="ws-outro-voices" aria-label="What the guild says">
+          {outro.voices.map((v, i) => {
+            const m = mentors[v.mentor];
+            return (
+              <li key={i} data-testid={`ws-outro-voice-${v.mentor}`}>
+                {m ? <Portrait id={v.mentor} mentor={m} size="card" /> : null}
+                <figure>
+                  <blockquote><p>{v.text}</p></blockquote>
+                  {m ? <figcaption><span className="ws-mentor-name">{m.name}</span>
+                    <span className="ws-mentor-role">{shortRole(m)}</span></figcaption> : null}
+                </figure>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </section>
+  );
+}
+
+/** The chapter's end: its closing scene where it has one, then every puzzle in it, with the choice made and the stars. */
 export function ChapterEnd({ campaign, save, chapter, lens, onContinue, codex = [], onCodex, onTradeStudy, studyNote }: {
   campaign: Campaign; save: SaveGame; chapter: number; lens: Lens; onContinue: () => void;
   /** codex pages this chapter opened (Chapter 1 UX item 5) */
@@ -272,8 +303,9 @@ export function ChapterEnd({ campaign, save, chapter, lens, onContinue, codex = 
   const stars = entries.reduce((n, e) => n + (e.result?.stars?.insight ?? 0), 0);
   const next = campaign.chapters.find((c) => c.number === chapter + 1);
   return (
-    <article className="ws-card" aria-labelledby="ws-end-h" data-testid="ws-chapter-end">
-      <div className="ws-end-head">
+    <article className="ws-card" aria-labelledby={ch.outro ? "ws-outro-h" : "ws-end-h"} data-testid="ws-chapter-end">
+      {ch.outro ? <Outro outro={ch.outro} chapter={ch.number} mentors={campaign.mentors} /> : null}
+      <div className={`ws-end-head${ch.outro ? " ws-end-after-outro" : ""}`}>
         {ids.has(ch.proving) && entries.some((e) => e.puzzle === ch.proving) ? <ProvingMedal size="end" /> : null}
         <div>
           <h2 id="ws-end-h">Chapter {ch.number} complete: {ch.title}</h2>

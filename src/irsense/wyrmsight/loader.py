@@ -1108,7 +1108,7 @@ def _read_puzzle(ctx, lib, raw, path, chapter_no, mentors) -> M.Puzzle | None:
 # ----------------------------------------------------------------------------- chapters and requests
 def _read_chapter(ctx, lib, rel, mentors) -> tuple[M.Chapter | None, list[M.Puzzle], list[M.Lesson]]:
     data = ctx.read(rel)
-    if data is None or _mapping(ctx, data, (), {"chapter", "puzzles"}, {"lessons"}) is None:
+    if data is None or _mapping(ctx, data, (), {"chapter", "puzzles"}, {"lessons", "outro"}) is None:
         return None, [], []
     ch = data["chapter"]
     if _mapping(ctx, ch, ("chapter",), {"id", "number", "title", "beat"}, {"plots", "prologue", "learning", "economy"}) is None:
@@ -1176,10 +1176,45 @@ def _read_chapter(ctx, lib, rel, mentors) -> tuple[M.Chapter | None, list[M.Puzz
                         beat=_text(ctx, ch.get("beat"), ("chapter", "beat")), puzzles=tuple(p.id for p in puzzles),
                         proving=provings[0].id if provings else "", plots={k: tuple(v or ()) for k, v in plots.items()},
                         source=rel, prologue=prologue, learning=learning, lessons=tuple(ls.id for ls in lessons), sequence=tuple(sequence),
-                        economy=economy)
+                        economy=economy, outro=_read_outro(ctx, data.get("outro"), mentors, prologue))
     if economy:
         _check_carry(ctx, puzzles)
     return chapter, puzzles, lessons
+
+
+def _read_outro(ctx, raw, mentors, prologue) -> M.Outro | None:
+    """The chapter's closing scene. Story only, so it states no numbers: what the player's work did is told in words,
+    and any number belongs on the chapter-end summary, where it comes from the ledger."""
+    if raw is None:
+        return None
+    path = ("outro",)
+    if prologue:
+        ctx.error(path, "the Prologue has no outro (it has no chapter end)")
+        return None
+    if _mapping(ctx, raw, path, {"title", "mentor", "story"}, {"voices"}) is None:
+        return None
+
+    def mentor_of(m, p):
+        if m not in mentors:
+            ctx.error(p, f"unknown mentor '{m}'")
+        return m
+
+    def text_of(v, p):
+        t = _text(ctx, v, p)
+        if any(c.isdigit() for c in t.text):
+            ctx.error(p, "an outro states no numbers (no invented numbers; the summary shows the player's own)")
+        return t
+
+    voices = []
+    if raw.get("voices") is not None and not isinstance(raw["voices"], list):
+        ctx.error(path + ("voices",), "expected a list of {mentor, text}")
+    for i, v in enumerate(raw.get("voices") or []):
+        vp = path + ("voices", i)
+        if _mapping(ctx, v, vp, {"mentor", "text"}, set()) is None:
+            continue
+        voices.append(M.OutroVoice(mentor=mentor_of(v.get("mentor"), vp + ("mentor",)), text=text_of(v.get("text"), vp + ("text",))))
+    return M.Outro(title=_str(ctx, raw, "title", path), mentor=mentor_of(raw.get("mentor"), path + ("mentor",)),
+                   story=text_of(raw.get("story"), path + ("story",)), voices=tuple(voices))
 
 
 def _check_carry(ctx, puzzles) -> None:
