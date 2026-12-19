@@ -1,6 +1,6 @@
 // Run: node --experimental-strip-types src/wyrmsight/state.test.ts   (no test framework needed)
 import assert from "node:assert/strict";
-import { initial, parseNumber, percentToFraction, reduce, toDraft, type Event, type LoopState } from "./state.ts";
+import { initial, parseNumber, percentToFraction, predictionFits, reduce, toDraft, type Event, type LoopState } from "./state.ts";
 import { calc } from "./calc.ts";
 import { parsePrologue } from "./api.ts";
 
@@ -154,5 +154,32 @@ t("predict: none goes straight to the design and resumes there", () => {
   assert.equal(s.phase, "design");
   assert.equal(s.prediction, null);
   assert.equal(run(initial("p"), { type: "resume", draft: toDraft(s), none: true }).phase, "design");
+});
+t("a saved prediction the puzzle no longer offers is dropped on resume (ch2-p1 once asked yes/no)", () => {
+  const spec = { kind: "choice", choices: ["MWIR", "LWIR"], reasons: [{ id: "same-everywhere" }] };
+  // Zach's save: "no" committed with his own words when ch2-p1 still asked yes/no, then the puzzle changed
+  const old = run(initial("p", { band: "MWIR" }), { type: "toPredict" }, { type: "predict", value: "no" },
+    { type: "reason", text: "less of the band" }, { type: "commitPrediction" }, { type: "set", id: "band", value: "MWIR" });
+  assert.equal(old.phase, "design");
+  const back = run(initial("p", { band: "MWIR" }), { type: "resume", draft: JSON.parse(JSON.stringify(toDraft(old))), predict: spec });
+  assert.equal(back.phase, "predict");                   // predict again before test-fire, instead of a judge error
+  assert.equal(back.prediction, null);
+  assert.deepEqual(back.reason, { id: null, text: "" });
+  assert.equal(back.candidate.band, "MWIR");             // the design is kept
+  // a prediction that still fits resumes as before
+  const ok = run(initial("p"), { type: "toPredict" }, { type: "predict", value: "LWIR" }, { type: "reason", id: "same-everywhere" }, { type: "commitPrediction" });
+  const okBack = run(initial("p"), { type: "resume", draft: toDraft(ok), predict: spec });
+  assert.equal(okBack.phase, "design");
+  assert.equal(okBack.prediction, "LWIR");
+  assert.equal(okBack.reason.id, "same-everywhere");
+  // a reason id the puzzle no longer lists is dropped; with no reason left, the pick is kept and a reason asked for
+  const gone = run(initial("p"), { type: "resume", draft: toDraft(ok), predict: { ...spec, reasons: [{ id: "other" }] } });
+  assert.equal(gone.phase, "predict");
+  assert.equal(gone.prediction, "LWIR");
+  assert.equal(gone.reason.id, null);
+  // number predictions must still be finite numbers
+  assert.equal(predictionFits("no", { kind: "number", choices: null }), false);
+  assert.equal(predictionFits(4.5, { kind: "number", choices: null }), true);
+  assert.equal(predictionFits("up", { kind: "direction", choices: ["up", "down"] }), true);
 });
 console.log(`${n} tests passed`);
