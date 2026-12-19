@@ -881,3 +881,34 @@ test("Chapter 2: lessons first, engine-decided predictions with reasons, the fog
   await expect(page.getByTestId("ws-chapter-end")).toContainText("Climb Above It · 6000 m");      // with its unit
   await axe(page);
 });
+
+test("art B1: the Aerie at dusk shows above the Prologue and Chapter 1 cards, and a phone keeps the brass tower", async ({ page }) => {
+  await newcomer(page);
+  const backdrop = page.getByTestId("ws-backdrop");
+  await expect(backdrop).toHaveAttribute("data-scene", "aerie-dusk");
+  await expect(backdrop).toHaveAttribute("aria-hidden", "true");
+  await expect.poll(() => backdrop.locator("img").evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
+
+  await fresh(page);
+  await expect(backdrop).toBeVisible();
+  // not over the chapter map
+  await page.getByTestId("ws-position").click();
+  await expect(page.getByTestId("ws-map")).toBeVisible();
+  await expect(backdrop).toHaveCount(0);
+  await page.getByTestId("ws-position").click();
+
+  // phone: the crop shifts right so the tower (77% across the 1680 px painting) is inside the strip
+  await page.setViewportSize({ width: 390, height: 844 });
+  const shown = await backdrop.locator("img").evaluate((i: HTMLImageElement) => {
+    const box = i.getBoundingClientRect();
+    const scale = Math.max(box.width / i.naturalWidth, box.height / i.naturalHeight);
+    const pos = parseFloat(getComputedStyle(i).objectPosition.split(" ")[0]) / 100;
+    const left = (i.naturalWidth * scale - box.width) * pos / scale;
+    const k = 1680 / i.naturalWidth;            // srcset may pick the 840 px copy; measure in the 1680 px painting
+    return { left: left * k, right: (left + box.width / scale) * k };
+  });
+  expect(shown.left).toBeLessThan(1170);      // tower's left edge in the painting
+  expect(shown.right).toBeGreaterThan(1400);  // and its right edge
+  const box = await backdrop.boundingBox();
+  expect(box!.width).toBeLessThanOrEqual(390);
+});

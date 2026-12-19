@@ -17,7 +17,13 @@ KaTeX renders the equations in the "How this is computed" drawer. It is a separa
 (`tex-*.js`, `tex-*.css`) loaded the first time a drawer opens. Its 20 math fonts (`KaTeX_*.woff2`)
 are served from `web/dist/assets/` and covered by the KaTeX licence (the package's `LICENSE` file
 names no separate font licence). The build keeps only the woff2 copies (`web/vite.config.ts`). The
-UI text uses the operating system's fonts; no other fonts, icons or images are bundled.
+UI text uses the operating system's fonts; no other fonts or icons are bundled.
+
+### Wyrmsight art
+
+| File | What it is | Source and terms |
+| --- | --- | --- |
+| `web/public/wyrmsight/art/backdrop/aerie-dusk-{840,1680}.webp` | Art B1, the Aerie ledge at dusk, shown above the Prologue and Chapter 1 cards | Made by the project owner with an image generator from the prompt in the Wyrmsight art brief, then converted to WebP. The generator and its terms are not recorded yet (art brief, section 6.4). |
 
 ## Frontend build and test tools (not shipped)
 
