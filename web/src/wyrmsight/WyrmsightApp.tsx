@@ -12,6 +12,7 @@ import { Backdrop, backdropFor, subjectFor } from "./Backdrop";
 import { HintLadder, MethodView, EquationCardView, Paragraphs } from "./Teaching";
 import { SpectrumPlot } from "./SpectrumPlot";
 import { DesignControls, PdPlot, PreviewView, usePreview } from "./Design";
+import { Coin } from "./Economy";
 import { ChapterEnd, Debrief, LastTry, reasonText, RegradePanel, RequestPanel, StepWhy } from "./Outcome";
 import { choiceLabel, type Lens } from "./lens";
 import "./wyrmsight.css";
@@ -411,7 +412,8 @@ export function WyrmsightApp() {
             {puzzle.requirement.length ? (
               <p className="ws-needed" data-testid="ws-needed">
                 {lens === "guild" ? "The Marshal needs" : "Requirement"}: {puzzle.requirement.map((r) =>
-                  `${lens === "guild" ? "sighting reach" : "detection range at Pd 0.9"} ${r.op === ">=" ? "of at least" : r.op} ${r.value} km${r.steps ? ` at ${r.steps.join(", ")}` : puzzle.steps.length > 1 ? ` at every step (${puzzle.steps.join(", ")})` : ""}`).join("; ")}.
+                  `${lens === "guild" ? "sighting reach" : "detection range at Pd 0.9"} ${r.op === ">=" ? "of at least" : r.op} ${r.value} km${r.steps ? ` at ${r.steps.join(", ")}` : puzzle.steps.length > 1 ? ` at every step (${puzzle.steps.join(", ")})` : ""}`).join("; ")}
+                {puzzle.carry ? <>, and <Coin /> a weight within the {puzzle.carry.drake.toLowerCase()}'s {puzzle.carry.limit_kg} kg carry limit</> : null}.
               </p>
             ) : null}
 

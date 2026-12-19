@@ -1642,7 +1642,7 @@ outside Chapter 1's 1.0 (its screens are unchecked and its predictions have no `
 - Known, fixed in the next commit (3dc9352): the chapter end showed 2.3's choice as "6000" without its unit. Design puzzles show the
   prediction's answer after a failed test-fire, because they have no estimate to hide it behind (as in Chapter 1).
 
-## Wyrmsight Chapter 3: Darkglass (plan, 2026-12-18, awaiting Zach's review)
+## Wyrmsight Chapter 3: Darkglass (plan, 2026-12-18; built 2026-12-19, results below)
 
 Zach asked to "build the next sections". After slice one comes Chapter 3, Darkglass (optics), from the game design
 doc. That doc says Chapter 3 is only "partly" gradeable today. Optimize puzzles reward unrealistic optics (the "free
@@ -1651,7 +1651,7 @@ the physics engine. Like slice one, it is one task at a time, each reviewed.
 
 Proposed tasks:
 
-- [ ] **C3-1 Economy and design rules.** Add `wyrmsight/economy.yaml` and `economy.py`, from the technical doc's
+- [x] **C3-1 Economy and design rules.** Add `wyrmsight/economy.yaml` and `economy.py`, from the technical doc's
   module layout. The rules close the optics free lunches:
   - a wavefront-error floor that rises as the f-number falls and the aperture grows;
   - optics transmission set by element count;
@@ -1659,13 +1659,13 @@ Proposed tasks:
   - cold-shield efficiency set by the detector and dewar.
   The judge applies them before the engine runs. The verdict's `imposed` list (empty today) shows what was imposed.
   Every rule is labelled a rule of thumb. The loader validates the file, and tests check each rule at its limits.
-- [ ] **C3-2 SWaP-C and the carry limit.**
+- [x] **C3-2 SWaP-C and the carry limit.**
   - Weight, power, size and cost for each design. Optics mass grows roughly with aperture cubed. A cooled detector
     adds a fixed weight and power.
   - The dragon's carry limit is a requirement the judge checks.
   - Thrift stars against a chapter budget. The loader already refuses `stars.thrift` without the economy.
   - The UI marks every SWaP-C number with a coin icon, so none is mistaken for an engine result.
-- [ ] **C3-3 Chapter 3 content.**
+- [x] **C3-3 Chapter 3 content.**
   - Lessons: aperture and diffraction; IFOV against FOV; the f-number.
   - Three puzzles and the Third Proving: Pd 0.9 at the Chapter 2 range under an aperture limit set by the carry
     weight. Proposed:
@@ -1676,7 +1676,7 @@ Proposed tasks:
   - Reasons and resolves as in Chapter 2, and every number frozen by `solve`/`freeze`.
   - The game design doc's Chapter 3 change request, "Night raids begin", which adds 03:00 and the dusk crossover to
     every Proving and can reopen Chapter 1's band.
-- [ ] **C3-4 Screens and playthrough.** Chapter 3 in the browser, any optics plot it needs (spot size against pixel,
+- [x] **C3-4 Screens and playthrough.** Chapter 3 in the browser, any optics plot it needs (spot size against pixel,
   reach against aperture), a full Playwright playthrough, and phone checks.
 
 Open questions for Zach:
@@ -1686,6 +1686,64 @@ Open questions for Zach:
    saves move server-side. Building C3-1 and C3-2 first does not depend on it. C3-3 does.
 3. The puzzle list for Chapter 3 is mine (the doc gives only the area and the Proving).
 
+
+### Chapter 3 results: Darkglass (2026-12-19)
+
+Zach chose to build Chapter 3 now, alongside the flaky-test fix, and decided Wyrmsight stays single-player with local
+saves (open question 2 above: no classroom mode). One PR, two commits: C3-1 to C3-3 (game layer and content), then
+C3-4 (screens and playthrough).
+
+- **C3-1 design rules.** `wyrmsight/economy.yaml` and `economy.py`. Four rules, each with a player-facing line and
+  labelled a rule of thumb: a wavefront-error floor `0.05 (D/50 mm)^0.5 (4/F#)` waves; transmission `0.96^elements`
+  with elements set by the F-number (5 below F/1.4, 4 below F/2, 3 below F/4, else 2); jitter from the gimbal grade
+  (plain 15, steady 5, fine 2 µrad; Chapter 3 flies steady); and a cooled detector's cold stop at F/2, which clips
+  faster glass to `f/2` and sets the cold-shield efficiency by geometry, `(1 − 1/(4·2²)) / (1 − 1/(4F#²))`. The judge
+  applies them before every engine run (verdict, preview, prediction resolves, attributions, solve, change requests)
+  and returns them as `imposed`.
+- **C3-2 SWaP-C and the carry limit.** `economy.price` gives weight, power, size and silver by part: glass
+  `840 kg/m³ × elements × D³` (so twice the width is eight times the glass), barrel `1 kg/m × f`, body, frost engine
+  for a cooled crystal, gimbal. `carry_check` holds the weight against the drake's limit (copper drake 6 kg). A design
+  over the limit fails, and solve's `at` rule adds the nearest too-heavy design that meets the reach as a second
+  must-fail. Verdict and preview carry `swapc` and `carry`; the puzzle brief names the carry limit.
+- **C3-3 content.** Three lessons (The Blur of Light, The Weight of Glass, Wide or Narrow), concepts diffraction,
+  f-number, swapc and ifov-fov, the equation card `d = 2.44 λ F#` (2.44 computed from Bessel J₁'s first zero), four
+  lexicon terms, and the setting `darkglass-watch` (step-stare over a 90° × 6° sector, 13–90 km, inside the envelope).
+  - 3.1 The Blur Spot (estimate): the old 25 mm, F/12 glass at 4.2 µm, from a data sheet (new method kind
+    `spec_sheet`, checked against the reference ledger by `test_chapter_three_numbers_match_the_design`); the
+    prediction "smaller or bigger than a pixel" is decided by the exact spot (123 µm) against the 15 µm pitch.
+  - 3.2 Wider Glass (optimize, aperture 30–120 mm): reach ≥ 65.7 km over the Steaming South, frozen at 70 mm;
+    reference 70 mm, must-fail 60 mm (short) and 100 mm (6.52 kg, over the carry limit). Prediction: how much heavier
+    is the glass at twice the width (about 8 times), decided by the economy.
+  - 3.3 Wide or Narrow (optimize, focal length 100–500 mm): reach ≥ 64.6 km, frozen at 200 mm; reference 200 mm,
+    must-fail 150 mm. The reach peaks near 250 mm and falls for longer glass; the search time grows from 3 s to 58 s.
+    Prediction: the search time grows with focal length, decided by the engine's revisit time.
+  - The Third Proving: both skies with the locked band, height, lens width and focal length, reach ≥ 64 km (reference
+    rule) and the carry limit.
+- **C3-4 screens.** The Quartermaster's ledger (`Economy.tsx`): a coin on every SWaP-C number, a carry bar, where
+  the weight goes, and the rules imposed with the values they replaced; on the bench it updates with the design and
+  the reach table gains the search time. Lens sizes read in millimetres on the slider and the chapter end. The step
+  comparison now says when it compares signal in dB because a reach runs past the sweep (it said km before).
+- **Tests.** `tests/wyrmsight/test_economy.py` (21: rules at their limits, broken files refused, weight scaling, the
+  carry check, the judge's new fields, slice-one chapters impose nothing); content and fairness tests cover Chapter 3;
+  e2e "Chapter 3" plays it through in the browser with axe checks, and "Chapter 3 on a phone" checks the ledger fits
+  390 px. pytest 808 passed (5 skipped); Playwright 63/63 (the known "saving: a reload" flake passed on re-run).
+
+**Deviations.**
+- **W55.** The Third Proving asks for more than "the Chapter 2 range" (game doc): the old 25 mm glass already meets
+  31 km, so there would be no decision. The Marshal now wants a sector searched further out; every value is frozen
+  from the reference design.
+- **W56.** The carry limit is a price-list number in `economy.yaml` (a game rule, like a cost), not a requirement
+  frozen by solve. The judge checks it, and solve treats an over-limit design as failing.
+- **W57.** Thrift stars are not built: they need a chapter budget, and the loader still refuses `stars.thrift`.
+- **W58.** The change request "Night raids begin" (03:00 and the dusk crossover in every Proving) is not built yet.
+- **W59.** The design rules apply only in chapters marked `economy: true` (Chapter 3 on), so the slice-one grades
+  stay as frozen. To keep Chapter 2's Proving on its own glass after Chapter 3 locks new optics, the settings
+  `aerie-patrol` and `high-patrol` now pin the old 300 mm focal length (the default, so no Chapter 1–2 value moved).
+- **W60.** New content vocabulary: method `spec_sheet`, metric `airy_diameter_um`, resolves `compare_answer` and
+  `swapc_scale`, and `trend` may resolve on `revisit_s`.
+- **W61.** UX item 8's substitution line shows 3.1's own numbers (`2.44 × 4.2 µm × 12`), so the calculation that
+  remains is the multiplication; working out F/12 and 4.2 µm is done for the player by the card. Kept for
+  consistency with item 8; worth watching in the playtest.
 
 ### Fix: the insight-stars line says which star is missing (2026-12-19, Zach)
 

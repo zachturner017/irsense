@@ -117,14 +117,35 @@ export interface PreviewStep {
   pd?: (number | null)[];
   range_pd90_km: Range;
   range_pd50_km: Range;
+  /** IRST page: time to search the whole field of regard once, in seconds */
+  revisit_s?: number | null;
   envelope_notices: { keys: string[]; reason: string }[];
   diurnal?: { hours: number[]; target_k: number[]; background_k: number[]; crossover_hours: number[]; hour: number };
 }
+
+/** SWaP-C of a design (economy.yaml): game-layer rules of thumb, always shown with a coin, never as physics */
+export interface Swapc {
+  weight_kg: number;
+  power_w: number;
+  size_l: number;
+  cost_silver: number;
+  elements: number;
+  gimbal: string;
+  parts: Record<string, { weight_kg: number; power_w: number; cost_silver: number }>;
+}
+
+export interface Carry { drake: string; limit_kg: number; weight_kg: number; passed: boolean; ratio: number }
+
+/** A design rule the economy imposed before the simulator ran */
+export interface Imposed { rule: string; key: string; value: number; was: number; text: string }
 
 export interface Preview {
   puzzle: string;
   page: string;
   steps: Record<string, PreviewStep>;
+  swapc?: Swapc | null;
+  carry?: Carry | null;
+  imposed?: Imposed[];
 }
 
 export interface Stage {
@@ -140,6 +161,8 @@ export interface Attribution {
   old?: number;
   new?: number;
   unit?: string;
+  /** where an SNR comparison is made when a reach runs past the sweep (unit dB) */
+  range_km?: number;
   stages: Stage[];
 }
 
@@ -186,6 +209,8 @@ export interface Puzzle extends PuzzleSummary {
   steps: string[];
   unlocked: Unlocked[];
   requirement: { metric: string; op: string; value: number; steps: string[] | null }[];
+  /** Chapter 3 on: the drake's carry limit (a guild rule of thumb, economy.yaml) */
+  carry?: { drake: string; limit_kg: number } | null;
   hints: string[];
   hint_ladder: { tier: string; text: string; equation?: EquationCard | string }[];
   locks: string[];
@@ -212,7 +237,8 @@ export interface EquationCard {
 export type Method =
   | { kind: "slice_table"; args: Record<string, number>; slices: { lo_um: number; hi_um: number; fraction: number }[] }
   | { kind: "spectrum_plot"; args: { temperatures_k: number[] } }
-  | { kind: "page_plot"; args: { plot: string } };
+  | { kind: "page_plot"; args: { plot: string } }
+  | { kind: "spec_sheet"; args: Record<string, unknown>; rows: { label: string; key: string; value: number; unit: string | null }[] };
 
 export type LessonSection =
   | { kind: "text"; text: string }
@@ -261,6 +287,9 @@ export interface Verdict {
   graded?: boolean;
   learning?: boolean;
   debrief: { misconceptions: { id: string; text: string }[]; explain: string[] };
+  imposed?: Imposed[];
+  swapc?: Swapc | null;
+  carry?: Carry | null;
 }
 
 export interface Judging {

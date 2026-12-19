@@ -1,5 +1,6 @@
 // After the test-fire: the debrief (requirements, slate answers, prediction, misconceptions, working, why the reach
 // changes between steps), the change requests a lock fires, and the chapter's end.
+import { CoinLedger } from "./Economy";
 import { useEffect, useRef, useState } from "react";
 import { stepAttribution, type Attribution, type Campaign, type ChangeRequest, type Puzzle, type Regrade, type SaveGame, type StepAttribution, type Verdict } from "./api";
 import { choiceLabel, clock, designText, reachText, stageLabel, type Lens } from "./lens";
@@ -96,6 +97,7 @@ export function Debrief({ verdict, puzzle, lens }: { verdict: Verdict; puzzle: P
           </tbody>
         </table>
       ) : null}
+      {verdict.swapc ? <CoinLedger swapc={verdict.swapc} carry={verdict.carry} imposed={verdict.imposed} lens={lens} /> : null}
       {verdict.validity_gate.length ? (
         <p className="banner error" role="note">Outside what the model was built for, so this cannot pass: {verdict.validity_gate.map((g) => `${g.step}: ${g.reason}`).join("; ")}</p>
       ) : null}
@@ -156,15 +158,21 @@ export function AttributionView({ a, from, to, lens }: { a: Attribution; from: s
   if (!a.separable) return <p className="ws-note">From {from} to {to}: {a.reason ?? "the stages cannot be separated"}.</p>;
   const moved = a.stages.filter((s) => s.changed && Math.abs(s.effect) >= 0.05).sort((x, y) => Math.abs(y.effect) - Math.abs(x.effect));
   const top = moved[0];
+  const db = a.unit === "dB";
+  const unit = db ? "dB" : "km";
   return (
     <div className="ws-attr" data-testid={`ws-attr-${to}`}>
       <p>
-        From {from} to {to} the reach goes from {a.old?.toPrecision(3)} to {a.new?.toPrecision(3)} km.
-        {top ? <> Most of that is <strong>{stageLabel(top.stage, top.label, lens)}</strong> ({top.effect > 0 ? "+" : ""}{top.effect.toPrecision(3)} km).</> : null}
+        {db
+          // a reach past the end of the sweep has no number to split, so the signal at one range is compared instead
+          ? <>A reach runs past the end of the sweep, so this compares the signal at {a.range_km?.toPrecision(3)} km instead: from {from} to {to} it
+            goes from {a.old?.toPrecision(3)} to {a.new?.toPrecision(3)} dB.</>
+          : <>From {from} to {to} the reach goes from {a.old?.toPrecision(3)} to {a.new?.toPrecision(3)} km.</>}
+        {top ? <> Most of that is <strong>{stageLabel(top.stage, top.label, lens)}</strong> ({top.effect > 0 ? "+" : ""}{top.effect.toPrecision(3)} {unit}).</> : null}
       </p>
       {moved.length > 1 ? (
         <table className="ws-table">
-          <caption>Change in reach by stage (km); the rest is how the stages interact</caption>
+          <caption>{db ? "Change in signal by stage (dB)" : "Change in reach by stage (km)"}; the rest is how the stages interact</caption>
           <tbody>{moved.map((s) => <tr key={s.stage}><td>{stageLabel(s.stage, s.label, lens)}</td><td>{s.effect > 0 ? "+" : ""}{s.effect.toPrecision(3)}</td></tr>)}</tbody>
         </table>
       ) : null}

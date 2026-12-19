@@ -17,7 +17,9 @@ export function designText(design: Record<string, unknown>, units: Record<string
   return Object.entries(design).map(([k, v]) => {
     if (typeof v !== "number") return choiceLabel(v, lens);
     const u = units?.[k];
-    return u === "h" ? clock(v) : `${Number(v.toPrecision(4))}${u ? ` ${u}` : ""}`;
+    if (u === "h") return clock(v);
+    if (u === "m" && k.startsWith("optics.")) return `${Number((v * 1000).toPrecision(4))} mm`;     // lens sizes in mm
+    return `${Number(v.toPrecision(4))}${u ? ` ${u}` : ""}`;
   }).join(", ");
 }
 

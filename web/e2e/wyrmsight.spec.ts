@@ -1014,3 +1014,123 @@ test("motion: one timing set; screens and steps fade in, a new screen opens at t
   expect(await rm.getByTestId("ws-menu-panel").evaluate((e) => getComputedStyle(e).animationDuration)).toBe("0s");
   await ctx.close();
 });
+
+async function afterChapterTwo(page: Page) {
+  await fresh(page);
+  const ok = await page.evaluate(async () => {
+    const c = await (await fetch("api/wyrmsight/campaign")).json();
+    let save = c.new_save;
+    const steps: [string, Record<string, unknown>][] = [
+      ["ch1-p1-heat-seen", { answers: { "mwir-share": 0.0143, "lwir-share": 0.267 }, prediction: "Far Glow 8–12 µm" }],
+      ["ch1-p2-brightest", { candidate: { band: "MWIR" }, prediction: "MWIR" }],
+      ["ch1-p3-roosting", { candidate: { "site.local_hour": 6.0 }, answers: { "hardest-hours": [6.0, 6.2] }, prediction: "dawn" }],
+      ["ch1-proving", { candidate: { band: "LWIR" }, prediction: "LWIR" }],
+      ["ch2-p1-thirsty", { candidate: { band: "MWIR" }, prediction: "LWIR" }],
+      ["ch2-p2-fog", { answers: { "surviving-share": 0.19 } }],
+      ["ch2-p3-climb", { candidate: { "geometry.sensor_altitude_m": 6000.0 }, prediction: "up" }],
+      ["ch2-proving", { prediction: "yes" }],
+    ];
+    for (const [pid, j] of steps) {
+      const r = await fetch("api/wyrmsight/lock", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ save, puzzle: pid, hints_used: 0, ...j }) });
+      if (!r.ok) return `${pid}: ${await r.text()}`;
+      save = (await r.json()).save;
+    }
+    localStorage.setItem("wyrmsight.save.v1", JSON.stringify(save));
+    return "ok";
+  });
+  expect(ok).toBe("ok");
+  await page.reload();
+  await expect(page.getByTestId("ws-position")).toContainText("Chapter 3");
+}
+
+test("Chapter 3: the blur spot from a data sheet, a lens the drake can carry, a focal length that searches fast, the Third Proving", async ({ page }) => {
+  test.setTimeout(240_000);
+  await afterChapterTwo(page);
+
+  // 3.1: the spot of the old F/12 glass, worked from its data sheet and the card
+  await readLesson(page, "The Blur of Light");
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByTestId("ws-predict-bigger").check();
+  await page.getByTestId("ws-reason-slow-glass").check();
+  await page.getByTestId("ws-commit").click();
+  await expect(page.getByTestId("ws-spec-sheet")).toContainText("15 µm");
+  await page.getByTestId("ws-answer-spot").fill("123");
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The estimate holds", { timeout: 30_000 });
+  await expect(page.getByTestId("ws-prediction-result")).toContainText("(right)");
+  await expect(page.getByTestId("ws-ref-spot")).toContainText("123");
+  await expect(page.getByTestId("ws-coins")).toHaveCount(0);                     // a calculation flies nothing
+  await axe(page);
+  await lockWith(page);
+
+  // 3.2: the reach and the carry limit; the coin ledger shows a lens too heavy to fly
+  await readLesson(page, "The Weight of Glass");
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByTestId("ws-predict-about 8 times").check();
+  await page.getByTestId("ws-reason-volume").check();
+  await page.getByTestId("ws-commit").click();
+  await expect(page.getByTestId("ws-needed")).toContainText("6 kg carry limit");
+  await page.getByTestId("ws-u-optics.aperture_diameter_m").fill("0.1");
+  await expect(page.getByTestId("ws-carry-result")).toContainText("too heavy to fly", { timeout: 30_000 });
+  await expect(page.getByTestId("ws-u-optics.aperture_diameter_m-value")).toContainText("100 mm");
+  await page.getByTestId("ws-u-optics.aperture_diameter_m").fill("0.07");
+  await expect(page.getByTestId("ws-carry-result")).toContainText("it can carry it", { timeout: 30_000 });
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The design holds", { timeout: 30_000 });
+  await expect(page.getByTestId("ws-prediction-result")).toContainText("(right)");
+  await page.getByTestId("ws-debrief").getByTestId("ws-rules").locator("summary").click();
+  await expect(page.getByTestId("ws-debrief").getByTestId("ws-rules")).toContainText("light through the glass");
+  await axe(page);
+  await lockWith(page);
+
+  // 3.3: a longer focal length searches the sector more slowly
+  await readLesson(page, "Wide or Narrow");
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByTestId("ws-predict-up").check();
+  await page.getByTestId("ws-reason-narrow-view").check();
+  await page.getByTestId("ws-commit").click();
+  await page.getByTestId("ws-u-optics.focal_length_m").fill("0.2");
+  await expect(page.getByTestId("ws-revisit-Steaming South")).toContainText(" s", { timeout: 30_000 });
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The design holds", { timeout: 30_000 });
+  await expect(page.getByTestId("ws-prediction-result")).toContainText("(right)");
+  await lockWith(page);
+
+  // the Third Proving: both skies, within the carry limit; the step comparison speaks in dB when a reach runs off the sweep
+  await expect(page.getByTestId("ws-position")).toContainText("The Third Proving");
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByTestId("ws-predict-yes").check();
+  await page.getByTestId("ws-reason-dry-is-easier").check();
+  await page.getByTestId("ws-commit").click();
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The design holds", { timeout: 60_000 });
+  await expect(page.getByTestId("ws-why")).toContainText("dB", { timeout: 60_000 });
+  await lockWith(page);
+  await expect(page.getByTestId("ws-chapter-end")).toContainText("Chapter 3 complete", { timeout: 30_000 });
+  await expect(page.getByTestId("ws-chapter-end")).toContainText("Wider Glass · 70 mm");
+  await axe(page);
+});
+
+test("Chapter 3 on a phone: the coin ledger fits the screen", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await afterChapterTwo(page);
+  const pass = await page.evaluate(async () => {
+    const save = JSON.parse(localStorage.getItem("wyrmsight.save.v1")!);
+    const r = await fetch("api/wyrmsight/lock", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ save, puzzle: "ch3-p1-blur", answers: { spot: 123 }, prediction: "bigger", hints_used: 0 }) });
+    localStorage.setItem("wyrmsight.save.v1", JSON.stringify((await r.json()).save));
+    localStorage.setItem("wyrmsight.lessons.v1", JSON.stringify(["ch3-l1-blur", "ch3-l2-weight"]));
+    return r.ok;
+  });
+  expect(pass).toBe(true);
+  await page.reload();
+  await predictAndDesign(page, "about 8 times");
+  await page.getByTestId("ws-u-optics.aperture_diameter_m").fill("0.07");
+  const ledger = page.getByTestId("ws-coins");
+  await expect(ledger).toBeVisible({ timeout: 30_000 });
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+  expect((await ledger.boundingBox())!.width).toBeLessThanOrEqual(390);
+});
