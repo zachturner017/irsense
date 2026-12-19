@@ -26,7 +26,7 @@ def trade_study(campaign: M.Campaign, save: M.SaveGame) -> str:
     active = {e.seq for e in led.active()}
     eng = save.engine or {}
     lines = [f"# {campaign.title}: trade study", "",
-             f"Campaign {campaign.id} {campaign.version}; engine {eng.get('model_version', 'unknown')}. "
+             f"Campaign {campaign.id} {campaign.version}; simulator {eng.get('model_version', 'unknown')}. "
              f"{len(led.active())} decisions locked, {sum(1 for e in save.ledger if e.supersedes is not None)} reopened.", ""]
     for ch in campaign.chapters:
         es = [e for e in save.ledger if e.seq in active and e.puzzle in campaign.puzzles

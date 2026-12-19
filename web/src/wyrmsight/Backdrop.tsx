@@ -49,12 +49,12 @@ export function DrakeImg(props: { subject: Subject; className: string; sizes: st
 }
 
 /** B1 the Aerie at dusk: the painting plus a violet sky wash, since the painted sky runs grey to tan; a drake on top. */
-export function Backdrop(props: { scene: string; subject?: Subject | null; hero?: boolean }) {
-  const { scene, subject, hero } = props;
+export function Backdrop(props: { scene: string; subject?: Subject | null; hero?: boolean; compact?: boolean }) {
+  const { scene, subject, hero, compact } = props;
   const [ref, loaded, onLoad] = useLoaded();
   return (
-    <figure className={`ws-backdrop ws-backdrop-${scene}${hero ? " ws-backdrop-hero" : ""}`} aria-hidden="true"
-      data-testid="ws-backdrop" data-scene={scene} data-subject={subject ?? ""}>
+    <figure className={`ws-backdrop ws-backdrop-${scene}${hero ? " ws-backdrop-hero" : ""}${compact ? " ws-backdrop-compact" : ""}`} aria-hidden="true"
+      data-testid="ws-backdrop" data-compact={compact ? "true" : "false"} data-scene={scene} data-subject={subject ?? ""}>
       <img ref={ref} onLoad={onLoad} data-loaded={loaded} className="ws-backdrop-art" src={`${ART}/backdrop/${scene}-1680.webp`} srcSet={`${ART}/backdrop/${scene}-840.webp 840w, ${ART}/backdrop/${scene}-1680.webp 1680w`}
         sizes="(max-width: 1100px) 100vw, 1060px" width={1680} height={720} alt="" decoding="async" />
       <span className="ws-backdrop-sky" />

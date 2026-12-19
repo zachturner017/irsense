@@ -683,6 +683,18 @@ test("UX 7: a chapter map from the title, a ledger that explains itself, a Start
   await expect(page.getByTestId("ws-map-ch1")).toContainText("you are here");
   await expect(page.getByTestId("ws-map-unlock-2")).toContainText("Unlocks when you lock The First Proving");
   await expect(page.getByTestId("ws-map-ch2")).toContainText("(locked)");
+  // the painted world map: you are at the Aerie; picking a place (by its shape or its button) marks its chapters
+  await expect(page.getByTestId("ws-world")).toBeVisible();
+  await expect(page.getByTestId("ws-world-here-aerie")).toHaveCount(1);
+  await expect(page.getByTestId("ws-world-here-frostmarch")).toHaveCount(0);
+  await expect(page.getByTestId("ws-world-frostmarch")).toContainText("(locked)");
+  await page.getByTestId("ws-world-hit-steaming-south").click();
+  await expect(page.getByTestId("ws-world-about")).toContainText("The Steaming South");
+  await expect(page.getByTestId("ws-world-steaming-south")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("ws-map-ch2")).toHaveClass(/ws-map-sel/);
+  await page.getByTestId("ws-world-aerie").click();
+  await expect(page.getByTestId("ws-map-ch1")).toHaveClass(/ws-map-sel/);
+  await expect(page.getByTestId("ws-map-ch2")).not.toHaveClass(/ws-map-sel/);
   await axe(page);
   await page.getByTestId("ws-map-close").click();
   await expect(page.getByTestId("ws-brief")).toBeVisible();
@@ -1012,6 +1024,11 @@ test("motion: one timing set; screens and steps fade in, a new screen opens at t
   expect(await rm.getByTestId("ws-screen").evaluate((e) => getComputedStyle(e).animationDuration)).toBe("0s");
   await rm.getByTestId("ws-menu").click();
   expect(await rm.getByTestId("ws-menu-panel").evaluate((e) => getComputedStyle(e).animationDuration)).toBe("0s");
+  await rm.keyboard.press("Escape");
+  await rm.getByTestId("ws-position").click();                                      // the world map's ring is still too
+  await expect(rm.getByTestId("ws-world-here-aerie")).toHaveCount(1);
+  expect(await rm.locator(".ws-world-here-pulse").evaluate((e) => getComputedStyle(e).animationDuration)).toBe("0s");
+  expect(await rm.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length)).toBe(0);
   await ctx.close();
 });
 
@@ -1133,4 +1150,121 @@ test("Chapter 3 on a phone: the coin ledger fits the screen", async ({ page }) =
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
   expect((await ledger.boundingBox())!.width).toBeLessThanOrEqual(390);
+});
+
+test("Chapter 1 UX: place in the header, Continue on the landing, look back from the map, a thin scene while working, keyboard, codex, trade study", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(page.getByTestId("landing-continue")).toHaveCount(0);                 // a newcomer is not offered Continue
+  await fresh(page);
+
+  // item 1: a phone header names the puzzle's number and title
+  await expect(page.getByTestId("ws-position").locator(".ws-pos-short")).toBeVisible();
+  await expect(page.getByTestId("ws-position").locator(".ws-pos-short")).toHaveText("Ch 1 · 1/4 · Can Heat Be Seen?");
+  await expect(page.getByTestId("ws-position").locator(".ws-pos-long")).toBeHidden();       // the long form is for wide screens
+
+  // item 3: the full scene on the brief, a thin strip once working
+  await expect(page.getByTestId("ws-backdrop")).toHaveAttribute("data-compact", "false");
+  const tall = (await page.getByTestId("ws-backdrop").boundingBox())!.height;
+  await page.getByTestId("ws-to-predict").click();
+  await expect(page.getByTestId("ws-backdrop")).toHaveAttribute("data-compact", "true");
+  expect((await page.getByTestId("ws-backdrop").boundingBox())!.height).toBeLessThan(tall * 0.6);
+
+  // item 4: Enter in the own-reason box commits; Enter in an answer box test-fires
+  await page.getByLabel("Far Glow 8–12 µm").check();
+  await page.getByTestId("ws-reason-own").fill("Warm things glow long.");
+  await page.getByTestId("ws-reason-own").press("Enter");
+  await expect(page.getByTestId("ws-work")).toBeVisible();
+  await page.getByTestId("ws-answer-mwir-share").fill("1.5");
+  await page.getByTestId("ws-answer-lwir-share").fill("27");
+  await page.getByTestId("ws-answer-lwir-share").press("Enter");
+  await expect(page.getByTestId("ws-debrief")).toContainText("The estimate holds");
+  await page.getByTestId("ws-lock").click();
+  await expect(page.getByTestId("ws-chapter-lesson")).toBeVisible();
+
+  // the landing page now offers Continue at the right puzzle
+  await page.goto("/");
+  await expect(page.getByTestId("landing-continue")).toContainText("Chapter 1, Brightest Is Not Best");
+  await page.getByTestId("landing-learn").click();
+  await expect(page.getByTestId("ws-position").locator(".ws-pos-short")).toHaveText("Ch 1 · 2/4 · Brightest Is Not Best");
+
+  // the skip link takes the focus past the header
+  await page.keyboard.press("Tab");
+  await expect(page.getByTestId("ws-skip")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#ws-main")).toBeFocused();
+
+  // through 1.2 and 1.3 to the First Proving
+  await readLesson(page, "Reach, and the Whole Crystal");
+  await predictAndDesign(page, "MWIR");
+  await page.getByTestId("ws-u-band-MWIR").check();
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The design holds", { timeout: 20_000 });
+  await page.getByTestId("ws-lock").click();
+  await readLesson(page, "When Rock and Drake Glow Alike");
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByTestId("ws-predict-dawn").check();
+  await giveReason(page);
+  await page.getByTestId("ws-commit").click();
+  await page.getByTestId("ws-answer-hardest-hours-lo").fill("5.5");
+  await page.getByTestId("ws-answer-hardest-hours-hi").fill("7");
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The estimate holds", { timeout: 20_000 });
+  await page.getByTestId("ws-lock").click();
+  await predictAndDesign(page, "LWIR");
+  await page.getByTestId("ws-u-band-LWIR").check();
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-attr-dusk")).toBeVisible({ timeout: 20_000 });
+
+  // item 3: the reach-by-stage table fits a phone, numbers included
+  const box = await page.getByTestId("ws-attr-dusk").locator("table").boundingBox();
+  expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+  await page.getByTestId("ws-lock").click();
+
+  // item 1: the header keeps naming Chapter 1 through the letter and the chapter's end
+  await expect(page.getByTestId("ws-request")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("ws-position")).toContainText("Ch 1 · complete");
+  await page.getByTestId("ws-request-continue").click();
+  await expect(page.getByTestId("ws-chapter-end")).toBeVisible();
+  await expect(page.getByTestId("ws-position")).not.toContainText("Chapter 2");
+
+  // item 6: the trade study downloads from the chapter's end
+  const dl = page.waitForEvent("download");
+  await page.getByTestId("ws-trade-study").click();
+  const file = await dl;
+  expect(file.suggestedFilename()).toBe("wyrmsight-trade-study.md");
+  const text = await (await import("node:fs/promises")).readFile((await file.path())!, "utf8");
+  expect(text).toContain("The First Proving");
+  expect(text).not.toMatch(/engine/i);
+
+  // item 5: the copper drake's codex page opens from the chapter's end
+  await page.getByTestId("ws-chapter-codex-copper-drake").click();
+  await expect(page.getByTestId("ws-codex")).toContainText("Copper drake");
+  await expect(page.getByTestId("ws-codex-bands")).toContainText("Far Glow");
+  await expect(page.getByTestId("ws-codex")).not.toContainText(/engine|PLAN\.md/);
+  await axe(page);
+  await page.getByTestId("ws-codex-back").click();
+  await expect(page.getByTestId("ws-chapter-end")).toBeVisible();
+  await axe(page);
+  await page.getByTestId("ws-chapter-continue").click();
+  await expect(page.getByTestId("ws-position")).toContainText("Ch 2");
+
+  // item 2: the map shows stars and opens a recap of a locked puzzle, as it was graded
+  await page.getByTestId("ws-position").click();
+  await expect(page.getByTestId("ws-map-stars-ch1-p1-heat-seen")).toContainText("3 of 3 stars");
+  await expect(page.getByTestId("ws-map-codex-copper-drake")).toBeVisible();
+  await page.getByTestId("ws-map-recap-ch1-p1-heat-seen").click();
+  await expect(page.getByTestId("ws-recap")).toContainText("Can Heat Be Seen?");
+  await expect(page.getByTestId("ws-debrief")).toContainText("The estimate holds", { timeout: 30_000 });
+  await expect(page.getByTestId("ws-ref-lwir-share")).toHaveText("26.7 %");
+  await expect(page.getByTestId("ws-prediction-result")).toContainText("Warm things glow long");
+  await axe(page);
+  await page.getByTestId("ws-recap-back").click();
+  await expect(page.getByTestId("ws-map")).toBeVisible();
+
+  // the menu holds the codex and the trade study too
+  await page.getByTestId("ws-menu").click();
+  await expect(page.getByTestId("ws-menu-codex-copper-drake")).toBeVisible();
+  await expect(page.getByTestId("ws-menu-trade-study")).toBeVisible();
 });

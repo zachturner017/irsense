@@ -66,10 +66,10 @@ export function LastTry({ verdict, puzzle }: { verdict: Verdict; puzzle: Puzzle 
   );
 }
 
-export function Debrief({ verdict, puzzle, lens }: { verdict: Verdict; puzzle: Puzzle; lens: Lens }) {
+export function Debrief({ verdict, puzzle, lens, still }: { verdict: Verdict; puzzle: Puzzle; lens: Lens; still?: boolean }) {
   const here = useRef<HTMLElement>(null);
-  // bring the result into view when it arrives (UX item 4: it sat below the slate, off screen)
-  useEffect(() => { here.current?.scrollIntoView({ block: "nearest", behavior: scrollBehavior() }); }, [verdict]);
+  // bring the result into view when it arrives (UX item 4: it sat below the slate, off screen); a recap stays put
+  useEffect(() => { if (!still) here.current?.scrollIntoView({ block: "nearest", behavior: scrollBehavior() }); }, [verdict, still]);
   const prompts = Object.fromEntries(puzzle.answer.map((a) => [a.id, a.prompt]));
   const metrics = Object.fromEntries(puzzle.answer.map((a) => [a.id, a.metric]));
   const withWorking = verdict.answers.filter((a) => a.working);
@@ -241,7 +241,13 @@ function StarsLine({ verdict }: { verdict: Verdict }) {
 }
 
 /** The chapter's end: every puzzle in it, with the choice made and the stars. */
-export function ChapterEnd({ campaign, save, chapter, lens, onContinue }: { campaign: Campaign; save: SaveGame; chapter: number; lens: Lens; onContinue: () => void }) {
+export function ChapterEnd({ campaign, save, chapter, lens, onContinue, codex = [], onCodex, onTradeStudy, studyNote }: {
+  campaign: Campaign; save: SaveGame; chapter: number; lens: Lens; onContinue: () => void;
+  /** codex pages this chapter opened (Chapter 1 UX item 5) */
+  codex?: { id: string; name: string }[]; onCodex?: (id: string) => void;
+  /** download the design so far as a trade study (Chapter 1 UX item 6) */
+  onTradeStudy?: () => void; studyNote?: string | null;
+}) {
   const ch = campaign.chapters.find((c) => c.number === chapter)!;
   const ids = new Set(ch.puzzles.map((p) => p.id));
   const dead = new Set(save.ledger.map((e) => e.supersedes).filter((x) => x !== null && x !== undefined));
@@ -260,6 +266,18 @@ export function ChapterEnd({ campaign, save, chapter, lens, onContinue }: { camp
         ))}
       </ol>
       <p data-testid="ws-chapter-stars">Insight stars: {stars} of {entries.length * 3}.</p>
+      {codex.length && onCodex ? (
+        <p data-testid="ws-chapter-codex">New in the codex:{" "}
+          {codex.map((c) => <button key={c.id} type="button" className="ws-linkish" onClick={() => onCodex(c.id)}
+            data-testid={`ws-chapter-codex-${c.id}`}>{c.name}</button>)}</p>
+      ) : null}
+      {onTradeStudy ? (
+        <p className="ws-study">
+          <button type="button" onClick={onTradeStudy} data-testid="ws-trade-study">Download your trade study</button>
+          <span className="ws-note"> Every decision so far, why you made it, and how it was graded, as a Markdown file.</span>
+          {studyNote ? <span className="ws-note" role="status" data-testid="ws-trade-study-note"> {studyNote}</span> : null}
+        </p>
+      ) : null}
       <div className="ws-nav">
         <button type="button" className="primary" onClick={onContinue} data-testid="ws-chapter-continue">
           {next ? `On to Chapter ${next.number}: ${next.title}` : "Back to the guild"}
