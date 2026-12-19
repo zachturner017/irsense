@@ -16,6 +16,7 @@ import { ChapterEnd, Debrief, LastTry, reasonText, RegradePanel, RequestPanel, S
 import { choiceLabel, type Lens } from "./lens";
 import { liveEntry, Recap } from "./Recap";
 import { codexFor, CodexView, openCodex } from "./Codex";
+import { PLACES, WorldMap, type PlaceId } from "./WorldMap";
 import "./wyrmsight.css";
 
 /** The open change request that reopens ``pid``, if any. */
@@ -738,16 +739,36 @@ function ChapterMap({ campaign, save, position, inPrologue, onPrologue, onClose,
   const ref = useRef<HTMLHeadingElement>(null);
   useEffect(() => { ref.current?.focus(); }, []);
   const chapters = [...campaign.chapters].sort((a, b) => a.number - b.number);
+  const isOpen = (n: number) => {
+    const i = chapters.findIndex((c) => c.number === n);
+    const c = chapters[i];
+    const prev = chapters[i - 1];
+    return !!c && (c.prologue || c.number <= 1 || (prev !== undefined && done.has(prev.proving)));
+  };
+  // the painted map (art M1): picking a place marks its chapters in the list and brings the first into view
+  const [place, setPlace] = useState<PlaceId | null>(null);
+  const listRef = useRef<HTMLOListElement>(null);
+  const inPlace = new Set(PLACES.find((p) => p.id === place)?.chapters ?? []);
+  const pick = (id: PlaceId) => {
+    setPlace(id);
+    const first = PLACES.find((p) => p.id === id)?.chapters[0];
+    const li = listRef.current?.querySelector(`[data-chapter="${first}"]`);
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    li?.scrollIntoView?.({ block: "nearest", behavior: still ? "auto" : "smooth" });
+  };
+  const here = inPrologue ? 0 : chapters.find((c) => c.puzzles.some((p) => p.id === position))?.number ?? null;
   return (
     <article className="ws-card ws-map" aria-labelledby="ws-map-h" data-testid="ws-map">
       <h2 id="ws-map-h" tabIndex={-1} ref={ref}>Chapter map</h2>
-      <ol className="ws-map-chapters">
+      <WorldMap open={isOpen} here={here} selected={place} onSelect={pick} />
+      <ol className="ws-map-chapters" ref={listRef}>
         {chapters.map((c, i) => {
           const prev = chapters[i - 1];
-          const open = c.prologue || c.number <= 1 || (prev !== undefined && done.has(prev.proving));
+          const open = isOpen(c.number);
           const provingTitle = prev?.puzzles.find((p) => p.id === prev.proving)?.title ?? "its Proving";
           return (
-            <li key={c.id} className={open ? "ws-map-open" : "ws-map-locked"} data-testid={`ws-map-ch${c.number}`}>
+            <li key={c.id} className={`${open ? "ws-map-open" : "ws-map-locked"}${inPlace.has(c.number) ? " ws-map-sel" : ""}`}
+              data-chapter={c.number} data-testid={`ws-map-ch${c.number}`}>
               <h3>{c.prologue ? `Prologue: ${c.title}` : `Chapter ${c.number}: ${c.title}`}{open ? null : <span className="ws-note"> (locked)</span>}</h3>
               <p className="ws-note">{c.beat}</p>
               {!open && prev ? (

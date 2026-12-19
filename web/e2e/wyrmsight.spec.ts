@@ -683,6 +683,18 @@ test("UX 7: a chapter map from the title, a ledger that explains itself, a Start
   await expect(page.getByTestId("ws-map-ch1")).toContainText("you are here");
   await expect(page.getByTestId("ws-map-unlock-2")).toContainText("Unlocks when you lock The First Proving");
   await expect(page.getByTestId("ws-map-ch2")).toContainText("(locked)");
+  // the painted world map: you are at the Aerie; picking a place (by its shape or its button) marks its chapters
+  await expect(page.getByTestId("ws-world")).toBeVisible();
+  await expect(page.getByTestId("ws-world-here-aerie")).toHaveCount(1);
+  await expect(page.getByTestId("ws-world-here-frostmarch")).toHaveCount(0);
+  await expect(page.getByTestId("ws-world-frostmarch")).toContainText("(locked)");
+  await page.getByTestId("ws-world-hit-steaming-south").click();
+  await expect(page.getByTestId("ws-world-about")).toContainText("The Steaming South");
+  await expect(page.getByTestId("ws-world-steaming-south")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("ws-map-ch2")).toHaveClass(/ws-map-sel/);
+  await page.getByTestId("ws-world-aerie").click();
+  await expect(page.getByTestId("ws-map-ch1")).toHaveClass(/ws-map-sel/);
+  await expect(page.getByTestId("ws-map-ch2")).not.toHaveClass(/ws-map-sel/);
   await axe(page);
   await page.getByTestId("ws-map-close").click();
   await expect(page.getByTestId("ws-brief")).toBeVisible();
@@ -1012,6 +1024,11 @@ test("motion: one timing set; screens and steps fade in, a new screen opens at t
   expect(await rm.getByTestId("ws-screen").evaluate((e) => getComputedStyle(e).animationDuration)).toBe("0s");
   await rm.getByTestId("ws-menu").click();
   expect(await rm.getByTestId("ws-menu-panel").evaluate((e) => getComputedStyle(e).animationDuration)).toBe("0s");
+  await rm.keyboard.press("Escape");
+  await rm.getByTestId("ws-position").click();                                      // the world map's ring is still too
+  await expect(rm.getByTestId("ws-world-here-aerie")).toHaveCount(1);
+  expect(await rm.locator(".ws-world-here-pulse").evaluate((e) => getComputedStyle(e).animationDuration)).toBe("0s");
+  expect(await rm.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length)).toBe(0);
   await ctx.close();
 });
 

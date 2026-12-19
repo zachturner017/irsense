@@ -339,3 +339,58 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 .ws-codex-facts { padding-left: 20px; }
 .ws-map-codex ul { list-style: none; padding-left: 20px; margin: 0 0 12px; }
 .ws-study { margin: 12px 0; }
+
+/* The painted world map (art M1) at the top of the chapter map. The canvas holds the whole 1344 x 896 painting with its
+   traced shapes and name chips in the same coordinates; the frame shows a crop of it. Desktop trims only the dark
+   border; a phone also drops the crowded right edge (islands and scribble), keeping the compass, the Aerie and both
+   regions. Chip and shape positions are percentages of the painting, so they follow either crop. */
+.ws-world { margin: 4px 0 12px; max-width: 900px; }
+.ws-world-frame {
+  --cx: 8; --cy: 8; --cw: 1328; --ch: 878;
+  position: relative; overflow: hidden; border-radius: 6px; background: #2a2118;
+  aspect-ratio: calc(var(--cw) / var(--ch));
+}
+@media (max-width: 600px) {
+  .ws-world-frame { --cx: 10; --cy: 14; --cw: 1222; --ch: 866; }
+}
+.ws-world-canvas {
+  position: absolute; aspect-ratio: 1344 / 896;
+  width: calc(1344 / var(--cw) * 100%);
+  left: calc(var(--cx) / var(--cw) * -100%);
+  top: calc(var(--cy) / var(--ch) * -100%);
+}
+.ws-world-art { display: block; width: 100%; height: 100%; max-width: none; opacity: 0; transition: opacity var(--ws-slow) var(--ws-ease); }
+.ws-world-art[data-loaded="true"] { opacity: 1; }
+.ws-world-shapes { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* The traced shapes are hit areas with no hard outline: hover and the picked place light a soft, blurred warm glow
+   over the paint (the blur hides the straight edges of the tracing). Locked places are not tinted; their chip says so. */
+.ws-world-shape {
+  fill: #ffd68c; fill-opacity: 0; filter: url(#ws-world-soft); cursor: pointer; mix-blend-mode: screen;
+  transition: fill-opacity var(--ws-fast) var(--ws-ease);
+}
+.ws-world-shape:hover { fill-opacity: 0.18; }
+.ws-world-shape-sel, .ws-world-shape-sel:hover { fill-opacity: 0.32; }
+.ws-world-here { pointer-events: none; }
+.ws-world-here-dot { fill: #f2b45a; stroke: #2a2118; stroke-width: 3; }
+/* the ring settles in once as the map arrives and then stays still (nothing on the page loops) */
+.ws-world-here-pulse { fill: none; stroke: #f2b45a; stroke-width: 3; opacity: 0.8; transform-box: fill-box; transform-origin: center;
+  animation: ws-ring calc(var(--ws-slow) * 2) var(--ws-ease) var(--ws-base) both; }
+@keyframes ws-ring { from { opacity: 0; transform: scale(2.2); } }
+.ws-world-label {
+  position: absolute; transform: translate(-50%, -50%); pointer-events: none; white-space: nowrap;
+  padding: 3px 9px; border-radius: 4px; background: rgba(36, 27, 18, 0.9); color: #f6ead0;
+  font-size: 13px; line-height: 1.25; font-weight: 600; letter-spacing: 0.02em; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+.ws-world-label-locked { color: #e6d8bb; }
+.ws-world-lock { font-weight: 400; }
+@media (max-width: 600px) {
+  .ws-world-label { font-size: 11px; padding: 2px 6px; }
+  .ws-world-lock { display: none; }
+}
+.ws-world-caption { margin-top: 8px; }
+.ws-world-places { display: flex; flex-wrap: wrap; gap: 6px; }
+.ws-world-places button { min-height: 44px; }
+.ws-world-places button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.ws-world-about { margin: 8px 0 0; min-height: 2.6em; }
+/* the chapters in the picked place */
+.ws-map-sel { border-left: 3px solid var(--accent); padding-left: 8px; margin-left: -11px; }

@@ -1782,3 +1782,24 @@ A play-through of Chapter 1 at 390x844 and 1440x900 found six gaps; Zach approve
 Tests: one new e2e test covers all six at 390 px, with axe on the codex, chapter end and recap. pytest 779 passed;
 Playwright 62 (60 in the full run plus the known "saving: a reload" and "UX 2" flakes, which pass alone). Screenshots are in
 project files wyrmsight/ux-ch1/after/.
+
+### World map results (2026-12-19, Zach approved art M1 candidate A: "Save it and wire it in")
+
+The painted world map (Midjourney, 1344 x 896, parchment) now heads the chapter map (`WorldMap.tsx`), as WebP at 1344 and
+720 px in `web/public/wyrmsight/art/map/`. The master stays in project files art/incoming/.
+
+- **Places.** The Aerie (Prologue, Chapter 1), the Steaming South and the Frostmarch (both Chapter 2; ids match
+  regions.yaml). Each has a traced shape over its painted area (a pointer extra, `aria-hidden`) and a real button in a row
+  under the map (the keyboard and screen-reader way in). Picking a place lights a soft blurred glow over it, shows one line
+  about it, marks its chapters in the list below and scrolls the first into view. A ring marks every place set in the
+  chapter you are in.
+- **Readability.** The painting's own lettering is fake scribble, so names sit on solid dark chips placed on plain parchment
+  or beside a shape. Locked places say "locked" on the chip and the button; their paint is not darkened (straight-edged
+  tints looked crude).
+- **Crop.** Desktop trims only the dark border; a phone (max-width 600 px) also drops the crowded right edge, keeping the
+  compass, the Aerie and both regions. The slight tilt is left as part of the parchment.
+- **Motion.** The ring settles in once (nothing loops, so the page settles for axe); under reduced motion it is instant.
+
+Tests: the UX 7 map test picks places by shape and by button; the motion test checks the ring under reduced motion.
+pytest 779 passed; Playwright 62 (61 in the full run plus the known "saving: a reload" flake, which passes alone).
+Screenshots are in project files wyrmsight/map/.
