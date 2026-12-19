@@ -27,7 +27,7 @@ import yaml
 
 from .. import __version__
 from . import model as M
-from .judge import JudgeError, _interval, _metric, evaluate_step, puzzle_config
+from .judge import JudgeError, _interval, _metric, evaluate_step, puzzle_config, step_config, swapc_of
 from .ledger import Ledger
 from .loader import DATA_DIR, load_campaign, page_config
 from ..guided import merge
@@ -87,7 +87,7 @@ def evaluate(campaign: M.Campaign, ledger: Ledger, p: M.Puzzle, candidate: dict)
     for s in p.steps:
         if s.label not in labels:
             continue
-        st = evaluate_step(p.page, page_config(p.page, merge(overrides, s.overrides)))
+        st = evaluate_step(p.page, step_config(campaign, p, overrides, s.overrides))
         value = _metric(req.metric, req.args, st)
         iv = _interval(req.metric, value, st)
         bound = iv[0] if req.op in (">=", ">") else iv[1]
@@ -95,7 +95,9 @@ def evaluate(campaign: M.Campaign, ledger: Ledger, p: M.Puzzle, candidate: dict)
         notices += [dict(step=s.label, reason=n["reason"]) for n in st["envelope_notices"]]
         if worst is None or (bound < worst if req.op in (">=", ">") else bound > worst):
             worst = bound
-    return dict(candidate=candidate, steps=steps, worst=worst, notices=notices)
+    carry = swapc_of(campaign, p, overrides)[1]
+    return dict(candidate=candidate, steps=steps, worst=worst, notices=notices,
+                over_carry=bool(carry is not None and not carry["passed"]), weight_kg=carry["weight_kg"] if carry else None)
 
 
 def solve(campaign: M.Campaign, pid: str) -> dict:
@@ -121,8 +123,10 @@ def solve(campaign: M.Campaign, pid: str) -> dict:
         key = p.unlocked[0].key
         d = p.solve["design"][key]
         at = next(r for r in rows if r["candidate"][key] == float(d))
+        if at["over_carry"]:
+            raise SolveError(f"{pid}: the authored design is over the drake's carry limit")
         value = sig_round(at["worst"], 3, "down")
-        ok = [r for r in rows if r["worst"] >= value]
+        ok = [r for r in rows if r["worst"] >= value and not r["over_carry"]]
         bad = [r for r in rows if r["worst"] < value]
         if not ok or not bad:
             raise SolveError(f"{pid}: every swept design {'passes' if not bad else 'fails'}: no real decision")
@@ -132,7 +136,13 @@ def solve(campaign: M.Campaign, pid: str) -> dict:
         if not side:
             raise SolveError(f"{pid}: no failing design on the far side of the reference solution")
         must_fail = [(max if p.solve["objective"] == "min" else min)(side, key=lambda r: r["candidate"][key])["candidate"]]
+        # an economy chapter: the nearest design that meets the reach but is too heavy to carry fails too
+        heavy = [r for r in rows if r["over_carry"] and r["worst"] >= value]
+        if heavy:
+            must_fail.append(min(heavy, key=lambda r: abs(r["candidate"][key] - ref[key]))["candidate"])
     else:
+        if rows[0]["over_carry"]:
+            raise SolveError(f"{pid}: the reference ledger's design is over the drake's carry limit")
         value = sig_round(rows[0]["worst"], 2, "down")
         ref, must_fail = None, []
     gate = [dict(candidate=r["candidate"], **n) for r in rows
@@ -148,8 +158,9 @@ def report(sol: dict) -> str:
     for r in sol["rows"]:
         cand = ", ".join(f"{k}={v}" for k, v in r["candidate"].items()) or "(reference ledger design)"
         steps = "; ".join(f"{k}: {_fmt(v['value'])}" for k, v in r["steps"].items())
-        mark = "pass" if r["worst"] >= sol["requirement"] else "fail"
-        lines.append(f"  {cand:<40} worst {r['worst']:.4g}  {mark}  [{steps}]" + (f"  envelope: {len(r['notices'])}" if r["notices"] else ""))
+        mark = "pass" if r["worst"] >= sol["requirement"] and not r.get("over_carry") else "fail"
+        lines.append(f"  {cand:<40} worst {r['worst']:.4g}  {mark}  [{steps}]" + (f"  envelope: {len(r['notices'])}" if r["notices"] else "")
+                     + (f"  weight {r['weight_kg']:.2f} kg" if r.get("weight_kg") is not None else "") + ("  OVER CARRY" if r.get("over_carry") else ""))
     lines.append(f"  requirement: {sol['metric']} {sol['op']} {sol['requirement']:g}")
     lines.append(f"  reference solution: {sol['reference_solution']}")
     lines.append(f"  must fail: {sol['must_fail']}")

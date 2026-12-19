@@ -65,11 +65,26 @@ def emission_slices(temperature_k: float, from_um: float, to_um: float, step_um:
             for lo, hi in zip(edges[:-1], edges[1:])]
 
 
+@lru_cache(maxsize=1)
+def airy_factor() -> float:
+    """The 2.44 in d = 2.44 λ F#: twice the first zero of the Airy pattern, j₁,₁ / π (Bessel J₁'s first root)."""
+    from scipy.special import jn_zeros
+    return float(2 * jn_zeros(1, 1)[0] / math.pi)
+
+
+def airy_diameter_um(wavelength_um: float, f_number: float) -> float:
+    """Diameter of the diffraction blur spot to its first dark ring: d = 2.44 λ F# (µm when λ is in µm)."""
+    if not (wavelength_um > 0 and f_number > 0):
+        raise ValueError("wavelength and F-number must be positive")
+    return airy_factor() * wavelength_um * f_number
+
+
 # Formulas an equation card may name: id -> (function, argument names). Worked examples and the check that every
 # equation can be evaluated use this table.
 FORMULAS = {
     "peak_wavelength_um": (peak_wavelength_um, ("temperature_k",)),
     "band_emission_fraction": (band_emission_fraction, ("lambda_min_um", "lambda_max_um", "temperature_k")),
+    "airy_diameter_um": (airy_diameter_um, ("wavelength_um", "f_number")),
 }
 
 

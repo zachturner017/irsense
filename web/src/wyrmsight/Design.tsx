@@ -7,6 +7,7 @@ import { axis, Chart, vline } from "../plots/Chart";
 import { preview, type LexiconEntry, type Preview, type Puzzle, type SaveGame, type Unlocked } from "./api";
 import { choiceLabel, clock, keyLabel, reachText, type Lens } from "./lens";
 import { useDark } from "./SpectrumPlot";
+import { CoinLedger, searchTime } from "./Economy";
 
 export function DesignControls({ puzzle, candidate, onSet, editable, lens, lexicon }: {
   puzzle: Puzzle; candidate: Record<string, unknown>; onSet: (id: string, v: unknown) => void; editable: boolean;
@@ -42,7 +43,9 @@ function Control({ u, value, onSet, editable, lens, lexicon }: {
   const lo = u.min ?? c?.min ?? 0, hi = u.max ?? c?.max ?? 1;
   const step = c?.step ?? (hi - lo) / 100;
   const v = typeof value === "number" ? value : lo;
-  const shown = u.key === "site.local_hour" ? clock(v) : `${fmt(v, 4)}${c?.unit ? ` ${c.unit}` : ""}`;
+  // lens widths and focal lengths read in millimetres, as a lensgrinder would say them
+  const mm = c?.unit === "m" && !!u.key?.startsWith("optics.");
+  const shown = u.key === "site.local_hour" ? clock(v) : mm ? `${fmt(v * 1000, 4)} mm` : `${fmt(v, 4)}${c?.unit ? ` ${c.unit}` : ""}`;
   return (
     <label className="ws-control ws-slider">
       <span>{label}</span>
@@ -90,16 +93,18 @@ export function PreviewView({ p, busy, error, showDiurnal, lens }: {
         <>
           <table className="ws-table" data-testid="ws-preview-table">
             <caption>{lens === "guild" ? "Sighting reach" : "Detection range at Pd 0.9"} by step (no grade until you test-fire)</caption>
-            <thead><tr><th scope="col">Step</th><th scope="col">Reach</th></tr></thead>
+            <thead><tr><th scope="col">Step</th><th scope="col">Reach</th>{p.swapc ? <th scope="col">{lens === "guild" ? "Sweep of the sector" : "Revisit time"}</th> : null}</tr></thead>
             <tbody>
               {Object.entries(p.steps).map(([label, st]) => (
-                <tr key={label}><td>{label}</td><td data-testid={`ws-reach-${label}`}>{reachText(st.range_pd90_km)}</td></tr>
+                <tr key={label}><td>{label}</td><td data-testid={`ws-reach-${label}`}>{reachText(st.range_pd90_km)}</td>
+                  {p.swapc ? <td data-testid={`ws-revisit-${label}`}>{searchTime(st.revisit_s)}</td> : null}</tr>
               ))}
             </tbody>
           </table>
           {Object.values(p.steps).some((s) => s.envelope_notices.length) ? (
             <p className="banner warn" role="note">Outside what the model was built for: {Object.values(p.steps).flatMap((s) => s.envelope_notices.map((n) => n.reason)).join("; ")}</p>
           ) : null}
+          {p.swapc ? <CoinLedger swapc={p.swapc} carry={p.carry} imposed={p.imposed} lens={lens} live /> : null}
           {showDiurnal && Object.values(p.steps)[0]?.diurnal ? <DiurnalPlot d={Object.values(p.steps)[0].diurnal!} lens={lens} /> : <ReachPlot p={p} />}
         </>
       )}

@@ -36,3 +36,7 @@ lexicon:
   - {term: Hour of the day, real: Local solar time, key: site.local_hour}
   - {term: Patrol altitude, real: Sensor altitude, key: geometry.sensor_altitude_m, page: irst}
   - {term: Sighting reach, real: Detection range at Pd 0.9, output: range_pd90_km}
+  - {term: Glass speed, real: F-number (focal length / aperture), concept: true}
+  - {term: Blur spot, real: Diffraction (Airy) spot, concept: true}
+  - {term: Search time, real: Revisit time of the search pattern, output: revisit_s}
+  - {term: Carry limit, real: Payload weight limit, concept: true, note: "a SWaP-C item from economy.yaml, not physics"}

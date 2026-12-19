@@ -30,19 +30,23 @@ def test_shipped_content_has_no_errors():
     assert all("PLACEHOLDER" in i.message for i in issues if i.level == "warning")
 
 
-def test_slice_one_shape(campaign):
-    """Prologue plus Chapters 1-2: six puzzles, two Provings, one change request (game design doc, "Slice one"); the
-    Prologue's two guided steps are ungraded (PLAN.md W26)."""
-    assert [ch.number for ch in campaign.chapters] == [0, 1, 2]
+def test_campaign_shape(campaign):
+    """Prologue plus Chapters 1-2 (slice one: six puzzles, two Provings, one change request, game design doc "Slice
+    one"), then Chapter 3 (three puzzles and its Proving, PLAN.md C3-3); the Prologue's two guided steps are ungraded
+    (PLAN.md W26)."""
+    assert [ch.number for ch in campaign.chapters] == [0, 1, 2, 3]
     assert campaign.chapters[0].prologue and not campaign.chapters[0].proving
     ps = [p for p in campaign.puzzles.values() if p.graded]
     assert [p.id for p in campaign.puzzles.values() if not p.graded] == ["ch0-p2-peak", "ch0-p3-slices"]
-    assert sum(not p.is_proving for p in ps) == 6
-    assert [p.id for p in ps if p.is_proving] == ["ch1-proving", "ch2-proving"]
+    assert sum(not p.is_proving for p in ps if p.chapter <= 2) == 6
+    assert sum(not p.is_proving for p in ps if p.chapter == 3) == 3
+    assert [p.id for p in ps if p.is_proving] == ["ch1-proving", "ch2-proving", "ch3-proving"]
     assert list(campaign.requests) == ["cr-steaming-south"]
     for ch in campaign.chapters[1:]:
         assert ch.puzzles[-1] == ch.proving
     assert campaign.puzzle_order() == [p.id for p in ps]
+    # the economy starts with Chapter 3, so the slice-one chapters keep the grades they were frozen with
+    assert [ch.number for ch in campaign.chapters if ch.economy] == [3]
 
 
 def test_unlocked_keys_and_presets_exist(campaign):
@@ -261,7 +265,7 @@ def test_missing_file(tmp_path):
 def test_cli_check_ok(capsys):
     assert wyrmsight_main(["check", "-q"]) == 0
     out = capsys.readouterr().out
-    assert "0 error(s)" in out and "8 puzzles (2 Provings), 2 guided steps, 6 lessons" in out
+    assert "0 error(s)" in out and "12 puzzles (3 Provings), 2 guided steps, 9 lessons" in out
 
 
 def test_cli_check_reports_errors(tmp_path, capsys):
@@ -323,3 +327,18 @@ def test_card_substitution_uses_the_puzzles_first_number(campaign):
     assert band.count("+") == 3 and "(T = 250" in band
     alone = T.equation_card(campaign.equations["wien-peak"])["substitution"]
     assert alone["source"] == "example" and "{1000\\ \\mathrm{K}}" in alone["tex"]
+
+
+def test_chapter_three_numbers_match_the_design(campaign):
+    """3.1's spec sheet and answer arguments are the glass the reference ledger has at that point, not typed numbers."""
+    from irsense.wyrmsight.judge import puzzle_config
+    from irsense.wyrmsight.loader import page_config
+    from irsense.wyrmsight.solve import reference_ledger
+    p = campaign.puzzles["ch3-p1-blur"]
+    cfg = page_config(p.page, puzzle_config(campaign, reference_ledger(campaign, p.id), p))
+    for row in p.method.args["rows"]:
+        sect, name = row["key"].split(".")
+        assert getattr(getattr(cfg, sect), name) == pytest.approx(row["value"]), row
+    a = p.answer[0].args
+    assert a["f_number"] == pytest.approx(cfg.optics.focal_length_m / cfg.optics.aperture_diameter_m)
+    assert a["wavelength_um"] == pytest.approx((cfg.band.lambda_min_um + cfg.band.lambda_max_um) / 2)

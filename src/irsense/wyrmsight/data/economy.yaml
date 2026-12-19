@@ -1,0 +1,66 @@
+# Wyrmsight economy: the game layer's design rules and SWaP-C prices (game design doc, "Scoring and the SWaP-C
+# economy" and "Free lunches"). Everything in this file is a RULE OF THUMB invented for the game. None of it is
+# physics and none of it is in the engine: the judge applies the design rules to a design before the engine runs
+# (technical doc, judge step 3) and prices the design afterwards (step 7). The UI marks every SWaP-C number with a
+# coin so it is never mistaken for a simulator result. Loaded and checked by economy.py.
+version: 1
+
+# Design rules close the optics "free lunches": inputs the engine takes as independent that reality couples.
+rules:
+  wavefront_floor:
+    # Fast, large glass is harder to grind well: the wavefront error can't go below
+    #   floor = waves * (D / aperture_ref_m)^aperture_power * (f_number_ref / F#)^f_number_power
+    # and the design's own value is raised to the floor when it is lower.
+    waves: 0.05
+    aperture_ref_m: 0.05
+    f_number_ref: 4.0
+    aperture_power: 0.5
+    f_number_power: 1.0
+    text: Fast, wide glass is harder to grind true, so its blur from grinding errors can't go below a floor.
+  elements:
+    # Faster glass needs more lens elements to stay sharp, and each element passes only part of the light:
+    #   transmission = per_element ^ elements
+    per_element: 0.96
+    by_f_number:                 # the first row whose f_number_below the design's F# is under; the last row has none
+      - {f_number_below: 1.4, elements: 5}
+      - {f_number_below: 2.0, elements: 4}
+      - {f_number_below: 4.0, elements: 3}
+      - {elements: 2}
+    text: Faster glass needs more lens elements, and each element passes only part of the light.
+  gimbal:
+    # Jitter is set by the gimbal grade, which costs weight, power and silver (below), never chosen for free.
+    default: steady
+    grades:
+      plain: {jitter_urad_rms: 15.0}
+      steady: {jitter_urad_rms: 5.0}
+      fine: {jitter_urad_rms: 2.0}
+    text: The shake of the sight line comes from the gimbal's grade, not a free choice.
+  cold_stop:
+    # A cooled detector sits in a dewar behind a cold stop of fixed F-number (a geometric rule, not a fit):
+    # - glass slower than the stop leaves a ring of warm housing in view; the stop blocks the rest, so the
+    #   cold-shield efficiency is (1 - 1/(4 F_stop^2)) / (1 - 1/(4 F#^2));
+    # - glass faster than the stop is clipped by it: the working aperture is at most focal length / F_stop.
+    # A detector warmer than cooled_below_k has no cold stop and the rule does not apply.
+    f_number: 2.0
+    cooled_below_k: 200.0
+    text: The cooled crystal looks out through a cold stop of fixed size, which decides how much warm housing it sees.
+
+# SWaP-C prices: weight (the drake's carry limit), power, size and cost in guild silver.
+swapc:
+  body: {weight_kg: 1.0, power_w: 8.0, cost_silver: 100.0}          # electronics, case and saddle mount
+  cooler: {weight_kg: 1.2, power_w: 15.0, cost_silver: 300.0}       # dewar and frost engine, for a cooled detector
+  glass:
+    # optics weight grows with the aperture cubed (game doc): kg_per_m3 * elements * D^3; cost with glass area
+    kg_per_m3: 840.0
+    silver_per_m2: 4000.0       # per element
+  barrel_kg_per_m: 1.0          # the tube that holds the glass at its focal length
+  size_margin_m: 0.03           # case wall around the glass, for size
+  size_extra_length_m: 0.08     # detector and dewar behind the focus, for size
+  gimbals:
+    plain: {weight_kg: 0.8, power_w: 5.0, cost_silver: 50.0}
+    steady: {weight_kg: 1.5, power_w: 10.0, cost_silver: 120.0}
+    fine: {weight_kg: 2.5, power_w: 20.0, cost_silver: 300.0}
+
+# How much instrument each drake can carry on the saddle (the carry limit the judge checks).
+carry_limit_kg:
+  copper-drake: 6.0

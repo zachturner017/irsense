@@ -60,6 +60,14 @@ def puzzle_summary(p: M.Puzzle) -> dict:
                 units={u.id: controls[u.key].get("unit") for u in p.unlocked if u.key and u.key in controls})
 
 
+def _carry(c: M.Campaign, p: M.Puzzle) -> dict | None:
+    if not J.economy_on(c, p) or not p.steps:
+        return None
+    from irsense.wyrmsight.economy import load
+    drake = J.drake_of(p)
+    return dict(drake=c.breeds[drake].name, limit_kg=load().carry_limit_kg[drake])
+
+
 def puzzle_public(p: M.Puzzle, c: M.Campaign | None = None) -> dict:
     """What the player may see before judging (no misconception text, no prediction resolution, no fairness designs)."""
     from irsense.wyrmsight import teaching as T
@@ -83,6 +91,8 @@ def puzzle_public(p: M.Puzzle, c: M.Campaign | None = None) -> dict:
                 requirement=[dict(metric=r.metric, op=r.op, value=r.value, steps=list(r.steps or ()) or None)
                              for r in p.requirement if not M.is_placeholder(r.value)],
                 story=_text(p.story), teaches=list(p.teaches),
+                # Chapter 3 on: the drake's carry limit is part of what the customer asks (economy.yaml, a game rule)
+                carry=_carry(c, p),
                 # UX item 4: hints and the working are free in a learning chapter; the stars rule is shown once
                 learning=J.is_learning(c, p), stars_note=J.stars_note(c, p),
                 hints=[h["text"] for h in T.hint_ladder(c, p)], hint_ladder=T.hint_ladder(c, p),

@@ -27,7 +27,7 @@ def body(save_, **kw):
 
 def test_campaign(client):
     c = client.get("/api/wyrmsight/campaign").json()
-    assert c["title"] == "Wyrmsight" and [ch["number"] for ch in c["chapters"]] == [0, 1, 2]
+    assert c["title"] == "Wyrmsight" and [ch["number"] for ch in c["chapters"]] == [0, 1, 2, 3]
     assert c["chapters"][0]["prologue"] is True
     assert [s["kind"] for s in c["chapters"][0]["sequence"]] == ["lesson", "puzzle", "puzzle"]
     p11 = c["chapters"][1]["puzzles"][0]

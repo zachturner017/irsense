@@ -1,5 +1,6 @@
 // Shared teaching blocks: story paragraphs, reference cards, "work it through" derivations, methods (slice table,
 // spectrum) and the hint ladder. Used by the Prologue and by graded puzzles.
+import { SpecSheet } from "./Economy";
 import { useState } from "react";
 import type { EquationCard, Method, Puzzle } from "./api";
 import { SpectrumPlot } from "./SpectrumPlot";
@@ -86,6 +87,7 @@ export function MethodView({ method, bands = [], peaks = false }: { method: Meth
       </div>
     );
   }
+  if (method.kind === "spec_sheet") return <SpecSheet rows={method.rows} />;
   return <p className="ws-note">Read the {method.args.plot} plot.</p>;
 }
 

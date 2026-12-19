@@ -44,3 +44,20 @@ equations:
       text: >
         For a 1500 K forge, the 3–4 µm and 4–5 µm slices together hold {result} of its glow, so a 3–5 µm heat-glass sees
         that share.
+
+  - id: airy-spot
+    name: The size of the blur spot
+    concept: diffraction
+    formula: airy_diameter_um
+    latex: 'd = 2.44\,\lambda\,F_\#'
+    plain: "d = 2.44 × λ × F#"
+    symbols:
+      d: width of the blur spot across its first dark ring, in µm
+      '\lambda': wavelength of the light, in µm
+      'F_\#': F-number of the glass, its focal length divided by its width
+    card: >
+      Multiply 2.44 by the wavelength and by the F-number to get the width of the blur spot. A wavelength in microns
+      gives a spot width in microns, the same unit as the crystal grain (pixel pitch).
+    worked_example:
+      given: {wavelength_um: 10.0, f_number: 2.0}
+      text: A Far Glow lens at F/2 looking at 10 µm light makes a blur spot {result} µm across.

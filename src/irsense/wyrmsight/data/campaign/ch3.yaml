@@ -1,0 +1,291 @@
+# Chapter 3: Darkglass (optics). Plan in docs/PLAN.md, "Wyrmsight Chapter 3: Darkglass". The economy applies from here
+# on (economy: true): the judge imposes the design rules of economy.yaml before the engine runs, prices every design
+# in SWaP-C and holds its weight against the drake's carry limit. PLACEHOLDERs are set by solve/freeze.
+chapter:
+  id: ch3
+  number: 3
+  title: Darkglass
+  beat: The Lensgrinder's first darkglass is cut, and the Marshal wants to see further.
+  economy: true
+  plots:
+    irst: [budget, scan]
+
+lessons:
+  - id: ch3-l1-blur
+    before: ch3-p1-blur
+    title: The Blur of Light
+    mentor: lensgrinder
+    story: >
+      Lensgrinder Odo Harrow holds a disc of darkglass up to the window. It is black to the eye and clear to heat-light,
+      and he says even a perfect one cannot make a perfect point.
+    teaches: [diffraction, f-number]
+    builds_on: [detection-range]
+    sections:
+      - text: >
+          Light that passes through a round lens does not come to a perfect point. It spreads into a small blur spot
+          ringed with faint dark and bright circles. Better grinding cannot remove it: it comes from light being a wave.
+      - text: >
+          The F-number says how "fast" the glass is: its focal length divided by its width. A 100 mm lens 50 mm wide is
+          F/2. Fast glass (a small F-number) makes a small spot; slow glass makes a wide one.
+      - text: >
+          The spot is also wider for longer wavelengths, so Far Glow light blurs more than Middle Glow light through the
+          same glass.
+      - {equation: airy-spot}
+      - text: >
+          If the spot is much wider than a crystal grain (one pixel), the drake's glow is smeared over many pixels, and
+          each pixel holds only a little of it against the background.
+  - id: ch3-l2-weight
+    before: ch3-p2-aperture
+    title: The Weight of Glass
+    mentor: quartermaster
+    story: >
+      Quartermaster Bram Tollock weighs every buckle that goes onto a saddle, and he has weighed the Lensgrinder's
+      glass.
+    teaches: [swapc]
+    builds_on: [diffraction, f-number]
+    sections:
+      - text: >
+          A wider lens gathers more heat-light: twice the width catches four times the light, because the area grows
+          with the width squared. It also makes a smaller blur spot.
+      - text: >
+          But glass is solid. A lens twice as wide is also thicker, so its weight grows roughly with the width cubed:
+          twice the width, about eight times the weight.
+      - text: >
+          The guild keeps its own rules of thumb for what glass costs. Fast glass needs more lens elements, each
+          passing only part of the light, and fast, wide glass is harder to grind true. Every number with a coin beside
+          it comes from these rules, not from the simulator.
+      - text: >
+          A copper drake can carry only so much on its saddle. An instrument over the carry limit does not fly, however
+          far it sees.
+  - id: ch3-l3-view
+    before: ch3-p3-focal
+    title: Wide or Narrow
+    mentor: clockwright
+    story: >
+      Clockwright Tamsin Gear times the glass as it steps across the sky, tile by tile, and she does not like waiting.
+    teaches: [ifov-fov]
+    builds_on: [f-number, swapc]
+    sections:
+      - text: >
+          Each crystal grain looks at a small patch of sky. A longer focal length makes that patch smaller, so the
+          drake's glow is measured against less of the bright sky behind it.
+      - text: >
+          But the whole view shrinks too. To search the Marshal's sector the glass steps from one view to the next, and
+          a narrow view needs many more steps, so each search of the sector takes longer.
+      - text: >
+          With the width of the glass fixed, a longer focal length also makes it slower glass, with a wider blur spot.
+          So the reach does not keep growing: there is a best focal length, and past it the reach falls again.
+
+puzzles:
+  - id: ch3-p1-blur
+    type: estimate
+    page: irst
+    title: The Blur Spot
+    mentor: lensgrinder
+    story: >
+      The riders' new orders are to see further. Before the Lensgrinder grinds anything new, he wants to know how sharp
+      the guild's old glass really is: how wide is its blur spot, next to one crystal grain?
+    teaches: [diffraction, f-number]
+    needs: [airy-spot]
+    support: {airy-spot: [card, worked_example]}
+    method:
+      kind: spec_sheet
+      args:
+        # the glass as Chapters 1 and 2 left it (checked against the reference ledger by test_content)
+        rows:
+          - {label: Lens width (aperture), key: optics.aperture_diameter_m, value: 0.025}
+          - {label: Focal length, key: optics.focal_length_m, value: 0.3}
+          - {label: Middle Glow band starts at, key: band.lambda_min_um, value: 3.4}
+          - {label: Middle Glow band ends at, key: band.lambda_max_um, value: 5.0}
+          - {label: Crystal grain (pixel pitch), key: detector.pitch_um, value: 15.0}
+    hints:
+      nudge: The blur spot needs two numbers, the wavelength and the F-number. Both can be worked out from the sheet.
+      equation: airy-spot
+      worked_example: airy-spot
+      first_step: >
+        The F-number is the focal length divided by the lens width, 0.3 m ÷ 0.025 m. For the wavelength, take the middle
+        of the band.
+    brief: >
+      Work out the width of the old glass's blur spot in the middle of the Middle Glow band, and compare it with one
+      crystal grain.
+    use: [breed:copper-drake, setting:darkglass-watch]
+    base:
+      optics: {aperture_diameter_m: 0.025}    # the old glass of Chapters 1 and 2 (setting aerie-patrol)
+    predict:
+      kind: choice
+      prompt: Is the old glass's blur spot smaller or bigger than one crystal grain?
+      choices: [smaller, bigger]
+      # decided by the exact spot width against the detector's pitch in this puzzle's config
+      resolve: {compare_answer: {answer: spot, than: detector.pitch_um, below: smaller, above: bigger}}
+      reasons:
+        - id: tiny-light
+          text: Light is tiny, so the spot must be smaller than a pixel.
+          note: >
+            The wavelength is tiny, but the old glass is very slow, F/12. Multiplied together the spot comes out many
+            crystal grains wide.
+        - id: slow-glass
+          text: The old glass is narrow for its focal length, so it is slow and blurs a lot.
+          note: >
+            That is it. F/12 is slow glass: the spot spans about eight crystal grains, so each one holds only a sliver
+            of the drake's glow.
+        - id: good-grinding
+          text: The Lensgrinder grinds well, so the spot is sharp.
+          note: >
+            Grinding can't help here: the blur spot comes from light being a wave, and even a perfect F/12 lens makes a
+            spot many crystal grains wide.
+    answer:
+      - id: spot
+        kind: number
+        metric: airy_diameter_um
+        args: {wavelength_um: 4.2, f_number: 12.0}     # middle of 3.4-5.0 µm; 0.3 m / 0.025 m
+        unit: µm
+        prompt: Width of the blur spot
+        tolerance: {rel: 0.1}      # game rule: a calculation from the card, within 10 %
+
+  - id: ch3-p2-aperture
+    type: optimize
+    page: irst
+    title: Wider Glass
+    mentor: quartermaster
+    story: >
+      The Marshal wants the riders to see drakes coming across a whole sector of the Steaming South, much further out
+      than before. A wider lens sees further, but the Quartermaster reminds you that the copper drake has to carry it.
+    teaches: [swapc, diffraction]
+    hints:
+      nudge: A wider lens gathers more light, but its weight grows fast. Watch both the reach and the coin weight.
+      first_step: Test-fire the narrowest and the widest lens you are allowed, then look for the narrowest that still meets the reach.
+    brief: >
+      Choose the lens width. The glass must meet the reach over the Steaming South sector and stay within the copper
+      drake's carry limit.
+    use: [breed:copper-drake, region:steaming-south, setting:darkglass-watch]
+    base:
+      atmosphere: {visibility_km: 5.0}        # authoring input: the coast haze of Chapter 2's Proving
+    steps:
+      - {label: Steaming South}
+    unlocked:
+      - {key: optics.aperture_diameter_m, min: 0.03, max: 0.12}
+    predict:
+      kind: choice
+      prompt: If you make the lens twice as wide, how much heavier does the glass itself get?
+      choices: [about 2 times, about 4 times, about 8 times]
+      # the guild's weight rule (economy.yaml) between a 35 mm and a 70 mm lens at the base focal length
+      resolve: {swapc_scale: {control: optics.aperture_diameter_m, at: 0.035, factor: 2, part: glass,
+                              map: {about 2 times: 2, about 4 times: 4, about 8 times: 8}}}
+      reasons:
+        - id: width
+          text: It is twice as wide, so twice as heavy.
+          note: >
+            Width is only one of three directions. The lens is also twice as tall and, to stay strong, about twice as
+            thick, so the glass weighs about eight times as much.
+        - id: area
+          text: The light-gathering area grows four times, so the weight does too.
+          note: >
+            The area does grow four times, which is why the reach improves. But the glass also gets thicker, so its
+            weight grows with the width cubed: about eight times.
+        - id: volume
+          text: It grows in every direction, so the weight grows with the width cubed.
+          note: >
+            That is the guild's rule: glass weight grows with the width cubed, so twice the width is about eight times
+            the weight.
+    requirement:
+      - {metric: range_pd90_km, op: ">=", value: 65.7}
+    # authoring input: the reach is what a 70 mm lens gives; the sweep finds the narrowest lens that matches it, and the
+    # nearest lens that meets the reach but is too heavy for the copper drake is a second must-fail
+    solve: {rule: at, design: {optics.aperture_diameter_m: 0.07}, points: 10, objective: min, frozen_with: "0.2.0.dev0"}
+    locks: [optics.aperture_diameter_m]
+    test:
+      reference_solution: {optics.aperture_diameter_m: 0.07}
+      must_fail: [{optics.aperture_diameter_m: 0.06}, {optics.aperture_diameter_m: 0.1}]
+
+  - id: ch3-p3-focal
+    type: optimize
+    page: irst
+    title: Wide or Narrow
+    mentor: clockwright
+    story: >
+      The Clockwright wants the sector searched as quickly as possible, so a drake is seen soon after it appears. A
+      shorter focal length gives a wider view and a faster search, as long as the reach still holds.
+    teaches: [ifov-fov, f-number]
+    hints:
+      nudge: A shorter focal length searches faster. Find how short you can go before the reach falls below the Marshal's.
+      first_step: Test-fire the shortest and the longest focal length and compare the reach and the search time.
+    brief: >
+      Choose the focal length for your lens. Find the shortest focal length, for the fastest search of the sector, that
+      still meets the reach over the Steaming South.
+    use: [breed:copper-drake, region:steaming-south, setting:darkglass-watch]
+    base:
+      atmosphere: {visibility_km: 5.0}        # authoring input: the coast haze of Chapter 2's Proving
+    steps:
+      - {label: Steaming South}
+    unlocked:
+      - {key: optics.focal_length_m, min: 0.1, max: 0.5}
+    predict:
+      kind: direction
+      prompt: As the focal length grows, does the time to search the whole sector grow or shrink?
+      # the search time at the shortest and longest allowed focal length; within 5 % counts as "about the same"
+      resolve: {trend: {control: optics.focal_length_m, same_within: 0.05, metric: revisit_s}}
+      reasons:
+        - id: narrow-view
+          text: A longer focal length narrows the view, so the glass takes more steps to cover the sector.
+          note: >
+            That is it: each view covers less sky, so the glass needs many more steps to search the same sector.
+        - id: sharper-faster
+          text: A sharper view sees the drake sooner, so the search is quicker.
+          note: >
+            The view is sharper per pixel, but each search of the sector takes longer because every view is narrower.
+        - id: same-sector
+          text: The sector is the same size, so the search takes the same time.
+          note: >
+            The sector is the same, but the view is not: a narrower view needs more steps to cover it.
+    requirement:
+      - {metric: range_pd90_km, op: ">=", value: 64.6}
+    # authoring input: the reach is what a 200 mm focal length gives with the locked lens; the sweep finds the shortest
+    # focal length that still matches it
+    solve: {rule: at, design: {optics.focal_length_m: 0.2}, points: 9, objective: min, frozen_with: "0.2.0.dev0"}
+    locks: [optics.focal_length_m]
+    test:
+      reference_solution: {optics.focal_length_m: 0.2}
+      must_fail: [{optics.focal_length_m: 0.15}]
+
+  - id: ch3-proving
+    type: proving
+    page: irst
+    title: "The Third Proving: The Darkglass Flies"
+    mentor: wing-marshal
+    story: >
+      The Marshal straps the new glass onto a copper drake and flies the sector in both skies. If the drake can't lift
+      it, it doesn't fly at all.
+    teaches: [swapc, ifov-fov]
+    brief: >
+      The Marshal flies your locked lens width, focal length, glow-colour and patrol height across the sector in both
+      the Frostmarch and the Steaming South, within the copper drake's carry limit.
+    use: [breed:copper-drake, setting:darkglass-watch]
+    base:
+      atmosphere: {visibility_km: 5.0}        # authoring input: the coast haze of Chapter 2's Proving
+    steps:
+      - {label: Frostmarch, use: [region:frostmarch]}
+      - {label: Steaming South, use: [region:steaming-south]}
+    predict:
+      kind: choice
+      prompt: Will your darkglass meet the reach in both skies and stay within the carry limit?
+      choices: ["yes", "no"]
+      resolve: {verdict: {pass: "yes", fail: "no"}}     # decided by your own design's test-fire
+      reasons:
+        - id: each-held
+          text: The lens width and focal length each met the reach and the carry limit when I locked them.
+          note: >
+            That is why it holds. Both were chosen against the Steaming South, the harder sky, and within the carry
+            limit.
+        - id: dry-is-easier
+          text: The Frostmarch's dry air is easier, so the Steaming South decides it.
+          note: >
+            Right: with the new glass the Frostmarch reach runs past the end of the sweep, so the Steaming South decides
+            the Proving.
+        - id: focal-changed
+          text: Changing the focal length after the lens width might have broken the reach.
+          note: >
+            It could have, but the focal length was chosen with the lens width already locked, against the same reach.
+    requirement:
+      - {metric: range_pd90_km, op: ">=", value: 64.0}
+    solve: {rule: reference, frozen_with: "0.2.0.dev0"}
+    depends_on: [ch2-p1-thirsty, ch2-p3-climb, ch3-p2-aperture, ch3-p3-focal]

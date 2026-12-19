@@ -9,7 +9,7 @@ settings:
       at 55 km is 2.6°, above the 2.5° floor, so verdicts never rest on extrapolated atmosphere (PLAN.md W22).
     overrides:
       irst:
-        optics: {aperture_diameter_m: 0.025}
+        optics: {aperture_diameter_m: 0.025, focal_length_m: 0.3}    # the old glass, kept when Chapter 3 locks new optics
         geometry: {sensor_altitude_m: 3000.0, source_altitude_m: 500.0, range_start_km: 3.0, range_stop_km: 55.0, range_num: 36}
   - id: high-patrol
     name: The high patrol
@@ -19,8 +19,20 @@ settings:
       stays under the 68.8° ceiling of the validated envelope (PLAN.md W22).
     overrides:
       irst:
-        optics: {aperture_diameter_m: 0.025}
+        optics: {aperture_diameter_m: 0.025, focal_length_m: 0.3}    # the old glass, kept when Chapter 3 locks new optics
         geometry: {source_altitude_m: 500.0, range_start_km: 13.0, range_stop_km: 55.0, range_num: 36}
+  - id: darkglass-watch
+    name: The Darkglass watch
+    note: >
+      Chapter 3's search: the glass steps across a 90° by 6° sector instead of staring at one spot, and the range sweep
+      reaches 90 km because the new glass sees further. The aperture and focal length are left to the player and the
+      patrol height to the ledger (locked in Chapter 2 at 6 km or higher), so this setting sets none of them. From 6 km
+      down to a drake at 500 m the sight line at 90 km still looks down at more than 2.5°, inside the validated
+      envelope (PLAN.md W22); the 13 km start keeps the steepest line under the 68.8° ceiling up to 12 km.
+    overrides:
+      irst:
+        geometry: {source_altitude_m: 500.0, range_start_km: 13.0, range_stop_km: 90.0, range_num: 40}
+        scan: {mode: step_stare, for_az_deg: 90.0, for_el_deg: 6.0}
   - id: aerie-watch
     name: The Aerie's watch
     note: >

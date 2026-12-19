@@ -34,3 +34,23 @@ concepts:
   - id: path-length
     name: The length and height of the path
     text: Flying higher changes how much air, and how much wet air, lies between the instrument and the target.
+  - id: diffraction
+    name: The blur of light through a lens
+    text: >
+      Light passing through a round lens spreads into a small blur spot, even through perfect glass. The spot is wider
+      for longer wavelengths and for slower glass (a larger F-number).
+  - id: f-number
+    name: The speed of the glass
+    text: >
+      The F-number is the focal length divided by the width of the lens. Small F-numbers are "fast" glass: bright, with
+      a small blur spot, but harder to make well.
+  - id: swapc
+    name: Weight, power, size and cost
+    text: >
+      Every part of the instrument costs weight, power, space and silver, and a drake can carry only so much. These
+      prices are the guild's rules of thumb, not physics.
+  - id: ifov-fov
+    name: Narrow pixels against a wide view
+    text: >
+      A longer focal length makes each pixel look at a smaller patch of sky, so a drake's light stands out against less
+      background. But the whole view gets narrower, so searching a wide sector takes more looks and more time.

@@ -17,7 +17,9 @@ PUZZLE_TYPES = ("choose", "window", "optimize", "diagnose", "estimate", "trade",
 UNSUPPORTED_TYPES = {"diagnose": "needs the limiting-factor verdict", "map": "needs the 2D design-space sweep"}
 PREDICTION_KINDS = ("choice", "direction", "number", "none")   # none: a pure calculation, nothing to predict (UX item 2)
 # best_at_step, trend and verdict are decided by running the engine on the design (Chapter 2 work, PLAN.md W51)
-RESOLVE_KINDS = ("largest_answer", "nearest_hour", "reference_choice", "best_at_step", "trend", "verdict")
+RESOLVE_KINDS = ("largest_answer", "nearest_hour", "reference_choice", "best_at_step", "trend", "verdict",
+                 # Chapter 3: an answer against a config value, and how a SWaP-C part scales (economy.py)
+                 "compare_answer", "swapc_scale")
 OPS = (">=", "<=", ">", "<")
 
 # Metric vocabulary (technical doc, "Judge and grading"). scope: "step" is computed for each step's result,
@@ -36,6 +38,7 @@ METRICS: dict[str, dict] = {
     "peak_wavelength_um": dict(scope="pure", pages=("irst", "imager"), unit="µm", args=("temperature_k",)),
     "range_pd90_ratio": dict(scope="puzzle", pages=("irst", "imager"), unit="", args=("num", "den")),
     "crossover_hours": dict(scope="step", pages=("imager",), unit="h", args=()),
+    "airy_diameter_um": dict(scope="pure", pages=("irst", "imager"), unit="µm", args=("wavelength_um", "f_number")),
 }
 REQUIREMENT_METRICS = ("range_pd90_km", "range_pd50_km", "range_pd90_cum_km", "snr_at_km", "well_fill_max",
                        "false_alarms_per_hour", "revisit_s")
@@ -50,7 +53,8 @@ SOLVE_RULES = ("split", "at", "reference")
 # Teaching (Zach's teaching principles, PLAN.md W25-W29).
 SUPPORT_KINDS = ("card", "derivation", "worked_example")       # how an equation a puzzle needs is given to the player
 HINT_TIERS = ("nudge", "equation", "worked_example", "first_step")   # the hint ladder, in the order it is climbed
-METHOD_KINDS = ("slice_table", "spectrum_plot", "page_plot")    # how an estimate is reached (principle 4)
+METHOD_KINDS = ("slice_table", "spectrum_plot", "page_plot",    # how an estimate is reached (principle 4)
+                "spec_sheet")                                    # the glass's data sheet: config values to work from
 LESSON_SECTION_KINDS = ("text", "plot", "equation", "derivation")
 LESSON_PLOTS = ("spectrum",)                                    # plots a lesson can show (served by formulas.py)
 
@@ -165,7 +169,7 @@ class Requirement:
 @dataclass(frozen=True)
 class Stars:
     margin: Any = None          # (1, 2, 3 stars) thresholds on value / required, or PLACEHOLDER, or None
-    thrift: Any = None          # needs the economy (not in slice one, PLAN.md W11)
+    thrift: Any = None          # needs the economy's chapter budget (not built yet, PLAN.md W11 and W57)
 
 
 @dataclass(frozen=True)
@@ -347,6 +351,7 @@ class Chapter:
     learning: bool = False       # hints and the working cost no stars, and no margin stars (UX item 4, PLAN.md W48)
     lessons: tuple[str, ...] = ()
     sequence: tuple[tuple[str, str], ...] = ()   # ("lesson" | "puzzle", id) in play order
+    economy: bool = False        # design rules, SWaP-C and the carry limit apply (economy.py; Chapter 3 on)
 
 
 @dataclass(frozen=True)

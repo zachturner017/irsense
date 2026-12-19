@@ -38,9 +38,8 @@ from .. import __version__
 from ..cache import stable_hash
 from ..guided import merge
 from . import model as M
-from .judge import JudgeError, judge, puzzle_config
+from .judge import JudgeError, judge, puzzle_config, step_config
 from .ledger import DESIGN_PREFIX, Ledger, LedgerError, shared_part
-from .loader import page_config
 
 MAX_REOPENS = 2                 # decisions one request reopens
 MAX_REOPENS_PER_PROVING = 2     # times the same Proving may reopen one decision
@@ -218,8 +217,8 @@ def _attribution(campaign: M.Campaign, ledger: Ledger, proving_id: str, step_lab
     steps = {s.label: s for s in tuple(p.steps) + added_steps(campaign, ledger, proving_id)}
     if not p.steps or step_label not in steps:
         return dict(separable=False, reason="no step to compare", stages=[])
-    old = page_config(p.page, merge(puzzle_config(campaign, then, p, entry.design), p.steps[0].overrides))
-    new = page_config(p.page, merge(puzzle_config(campaign, ledger, p, entry.design), steps[step_label].overrides))
+    old = step_config(campaign, p, puzzle_config(campaign, then, p, entry.design), p.steps[0].overrides)
+    new = step_config(campaign, p, puzzle_config(campaign, ledger, p, entry.design), steps[step_label].overrides)
     if p.page == "irst":
         from ..irst_attribution import attribute
     else:
