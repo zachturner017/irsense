@@ -52,6 +52,8 @@ export interface PuzzleSummary {
   gradeable: boolean;
   /** unit of each unlocked control ("m", "h"), so a locked choice reads "6000 m" */
   units?: Record<string, string | null>;
+  /** the earlier puzzles, in any chapter, whose locked choices this one tests (a Proving's bench lists them) */
+  depends_on?: string[];
 }
 
 export interface Campaign {

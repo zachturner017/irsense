@@ -54,9 +54,9 @@ equations:
     symbols:
       d: width of the blur spot across its first dark ring, in µm
       '\lambda': wavelength of the light, in µm
-      'F_\#': F-number of the glass, its focal length divided by its width
+      'F_\#': F‑number of the glass, its focal length divided by its width
     card: >
-      Multiply 2.44 by the wavelength and by the F-number to get the width of the blur spot. A wavelength in microns
+      Multiply 2.44 by the wavelength and by the F‑number to get the width of the blur spot. A wavelength in microns
       gives a spot width in microns, the same unit as the crystal grain (pixel pitch).
     worked_example:
       given: {wavelength_um: 10.0, f_number: 2.0}

@@ -621,7 +621,7 @@ export function WyrmsightApp() {
               <>
                 <DesignControls puzzle={puzzle} candidate={loop.candidate} editable={loop.phase === "design"}
                   onSet={(id, v) => dispatch({ type: "set", id, value: v })} lens={lens} lexicon={campaign.lexicon} />
-                {!puzzle.unlocked.length && chapter?.proving === puzzle.id ? <LockedChoices save={save} chapter={chapter} lens={lens} /> : null}
+                {!puzzle.unlocked.length && chapter?.proving === puzzle.id ? <LockedChoices save={save} chapter={chapter} campaign={campaign} lens={lens} /> : null}
                 {puzzle.unlocked.length ? (
                   <PreviewView p={pv.preview} busy={pv.busy} error={pv.error} lens={lens}
                     showDiurnal={puzzle.unlocked.some((u) => u.key === "site.local_hour")} />

@@ -3,7 +3,7 @@
 import { CoinLedger } from "./Economy";
 import { useEffect, useRef, useState } from "react";
 import { stepAttribution, type Attribution, type Campaign, type ChangeRequest, type ChapterOutro, type Puzzle, type Regrade, type SaveGame, type StepAttribution, type Verdict } from "./api";
-import { choiceLabel, clock, designText, reachText, stageLabel, type Lens } from "./lens";
+import { choiceLabel, clock, designText, keyLabel, reachText, stageLabel, type Lens } from "./lens";
 import { Tex } from "./Tex";
 import { HeatGlass, type Pane } from "./HeatGlass";
 import { scrollBehavior } from "./motion";
@@ -226,19 +226,28 @@ export function AttributionView({ a, from, to, lens }: { a: Attribution; from: s
   );
 }
 
-/** A Proving with nothing left to set (the Second Proving) tests the choices already locked this chapter: name them, so
-    the bench does not read as an empty card with a Test-fire button. */
-export function LockedChoices({ save, chapter, lens }: { save: SaveGame; chapter: Campaign["chapters"][number]; lens: Lens }) {
+/** A Proving with nothing left to set tests choices already locked: the puzzles it depends on (the Third Proving also
+    tests Chapter 2's glow-colour and patrol height), or else this chapter's. Name each with what it sets ("Lens width:
+    70 mm"), so the bench does not read as an empty card with a Test-fire button, nor as bare numbers. */
+export function LockedChoices({ save, chapter, campaign, lens }: {
+  save: SaveGame; chapter: Campaign["chapters"][number]; campaign: Campaign; lens: Lens;
+}) {
   const dead = new Set(save.ledger.map((e) => e.supersedes).filter((x) => x !== null && x !== undefined));
-  const rows = chapter.puzzles.filter((p) => p.id !== chapter.proving).flatMap((p) => {
+  const all = campaign.chapters.flatMap((c) => c.puzzles);
+  const deps = all.find((p) => p.id === chapter.proving)?.depends_on ?? [];
+  const tested = deps.length ? all.filter((p) => deps.includes(p.id)) : chapter.puzzles.filter((p) => p.id !== chapter.proving);
+  const rows = tested.flatMap((p) => {
     const e = [...save.ledger].reverse().find((x) => x.puzzle === p.id && !dead.has(x.seq));
-    return e && Object.keys(e.diff).length ? [{ id: p.id, title: p.title, chose: designText(e.design, p.units, lens) }] : [];
+    if (!e || !Object.keys(e.diff).length) return [];
+    const what = Object.keys(e.design).map((k) => keyLabel(k.includes(".") ? k : null, k.includes(".") ? null : k, undefined,
+      campaign.lexicon, lens)).filter(Boolean).join(", ");
+    return [{ id: p.id, title: p.title, what, chose: designText(e.design, p.units, lens) }];
   });
   if (!rows.length) return null;
   return (
     <section className="ws-design" aria-labelledby="ws-locked-h" data-testid="ws-locked-choices">
       <h3 id="ws-locked-h">Your locked choices under test</h3>
-      <ul>{rows.map((r) => <li key={r.id}><strong>{r.chose}</strong>, locked in {r.title}</li>)}</ul>
+      <ul>{rows.map((r) => <li key={r.id}>{r.what ? <>{r.what}: </> : null}<strong>{r.chose}</strong>, locked in {r.title}</li>)}</ul>
     </section>
   );
 }

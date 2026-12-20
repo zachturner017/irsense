@@ -230,8 +230,14 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
    fog sinks. */
 .ws-backdrop-valley-fog { background: #9a9a8c; }
 .ws-backdrop-valley-fog img.ws-backdrop-art { object-position: 50% 64%; }
+/* Art B6 the Lensgrinder's workshop (Chapter 3's bench): the lathe on the left, the stair and gallery in the middle, the
+   racks of ground lenses on the right. A dark, busy painting, so it stays a strip with no words on it but the place chip;
+   the crop keeps the lathe and the lens racks, the two things Chapter 3 is about. */
+.ws-backdrop-workshop { background: #3a2e22; }
+.ws-backdrop-workshop img.ws-backdrop-art { object-position: 50% 58%; }
 .ws-backdrop .ws-backdrop-place { top: auto; bottom: 10px; right: 10px; max-width: calc(100% - 20px); }
 @media (max-width: 600px) {
+  .ws-backdrop-workshop img.ws-backdrop-art { object-position: 60% 60%; }
   .ws-backdrop-steaming-south img.ws-backdrop-art { object-position: 100% 60%; }
   .ws-backdrop-frostmarch img.ws-backdrop-art { object-position: 6% 50%; }
   .ws-backdrop-high-patrol img.ws-backdrop-art { object-position: 72% 40%; }
@@ -382,6 +388,7 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 .ws-coins .ws-table { width: 100%; }
 .ws-coins .ws-table caption { width: auto; max-width: none; }
 .ws-coins .ws-table th, .ws-coins .ws-table td { padding: 3px 6px; }
+.ws-coins .ws-table td:not(:first-child) { white-space: nowrap; }   /* "0.864 kg" stays on one line on a phone */
 .ws-attr .ws-table caption { width: auto; }
 /* Chapter 1 UX item 1: the header's place, long on a wide screen, short on a phone so the puzzle's name still shows */
 .ws-pos-short { display: none; }
@@ -404,6 +411,7 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 .ws-backdrop-steaming-south.ws-backdrop-compact img.ws-backdrop-art { object-position: 50% 64%; }
 .ws-backdrop-frostmarch.ws-backdrop-compact img.ws-backdrop-art { object-position: 50% 46%; }
 .ws-backdrop-high-patrol.ws-backdrop-compact img.ws-backdrop-art { object-position: 50% 30%; }
+.ws-backdrop-workshop.ws-backdrop-compact img.ws-backdrop-art { object-position: 50% 66%; }
 .ws-backdrop-both-skies.ws-backdrop-compact img.ws-backdrop-art { object-position: 0% 46%; }
 .ws-backdrop-both-skies.ws-backdrop-compact img.ws-backdrop-blend { object-position: 100% 64%; }
 .ws-backdrop-valley-fog.ws-backdrop-compact img.ws-backdrop-art, .ws-backdrop-valley-fog.ws-backdrop-compact .ws-fog-banks { object-position: 50% 74%; }
@@ -411,6 +419,7 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
   .ws-backdrop-steaming-south.ws-backdrop-compact img.ws-backdrop-art { object-position: 100% 64%; }
   .ws-backdrop-frostmarch.ws-backdrop-compact img.ws-backdrop-art { object-position: 10% 46%; }
   .ws-backdrop-high-patrol.ws-backdrop-compact img.ws-backdrop-art { object-position: 72% 38%; }
+  .ws-backdrop-workshop.ws-backdrop-compact img.ws-backdrop-art { object-position: 70% 66%; }
   .ws-backdrop-valley-fog.ws-backdrop-compact img.ws-backdrop-art, .ws-backdrop-valley-fog.ws-backdrop-compact .ws-fog-banks { object-position: 30% 76%; }
 }
 /* a wide table's caption no longer stretches the table past a phone's width (the debrief's reach-by-stage table was cut off) */

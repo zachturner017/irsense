@@ -25,8 +25,8 @@ lessons:
           Light that passes through a round lens does not come to a perfect point. It spreads into a small blur spot
           ringed with faint dark and bright circles. Better grinding cannot remove it: it comes from light being a wave.
       - text: >
-          The F-number says how "fast" the glass is: its focal length divided by its width. A 100 mm lens 50 mm wide is
-          F/2. Fast glass (a small F-number) makes a small spot; slow glass makes a wide one.
+          The F‑number says how “fast” the glass is: its focal length divided by its width. A 100 mm lens 50 mm wide is
+          F/2. Fast glass (a small F‑number) makes a small spot; slow glass makes a wide one.
       - text: >
           The spot is also wider for longer wavelengths, so Far Glow light blurs more than Middle Glow light through the
           same glass.
@@ -84,7 +84,7 @@ puzzles:
     mentor: lensgrinder
     story: >
       The riders' new orders are to see further. Before the Lensgrinder grinds anything new, he wants to know how sharp
-      the guild's old glass really is: how wide is its blur spot, next to one crystal grain?
+      the guild's old glass really is, the glass the riders have flown with all along.
     teaches: [diffraction, f-number]
     needs: [airy-spot]
     support: {airy-spot: [card, worked_example]}
@@ -99,11 +99,11 @@ puzzles:
           - {label: Middle Glow band ends at, key: band.lambda_max_um, value: 5.0}
           - {label: Crystal grain (pixel pitch), key: detector.pitch_um, value: 15.0}
     hints:
-      nudge: The blur spot needs two numbers, the wavelength and the F-number. Both can be worked out from the sheet.
+      nudge: The blur spot needs two numbers, the wavelength and the F‑number. Both can be worked out from the sheet.
       equation: airy-spot
       worked_example: airy-spot
       first_step: >
-        The F-number is the focal length divided by the lens width, 0.3 m ÷ 0.025 m. For the wavelength, take the middle
+        The F‑number is the focal length divided by the lens width, 0.3 m ÷ 0.025 m. For the wavelength, take the middle
         of the band.
     brief: >
       Work out the width of the old glass's blur spot in the middle of the Middle Glow band, and compare it with one
@@ -126,8 +126,8 @@ puzzles:
         - id: slow-glass
           text: The old glass is narrow for its focal length, so it is slow and blurs a lot.
           note: >
-            That is it. F/12 is slow glass: the spot spans about eight crystal grains, so each one holds only a sliver
-            of the drake's glow.
+            That is it. F/12 is slow glass: the spot spans about eight crystal grains, so each grain holds only a
+            sliver of the drake's glow.
         - id: good-grinding
           text: The Lensgrinder grinds well, so the spot is sharp.
           note: >
@@ -141,6 +141,16 @@ puzzles:
         unit: µm
         prompt: Width of the blur spot
         tolerance: {rel: 0.1}      # game rule: a calculation from the card, within 10 %
+    debrief:
+      misconceptions:
+        # claims checked in tests/wyrmsight/test_judge.py (test_ch3_p1_claims): the spot is about eight grains wide at
+        # F/12, and even F/1 glass makes a Middle Glow spot of about two-thirds of a grain
+        - id: wavelength-is-the-spot
+          when: smaller
+          text: >
+            The wavelength is only a few microns, smaller than a crystal grain, but the blur spot is not the wavelength.
+            It is 2.44 times the wavelength times the F‑number, and the old glass is slow, F/12, so the spot comes out
+            about eight crystal grains wide. Only very fast glass, near F/1, brings a Middle Glow spot inside one grain.
 
   - id: ch3-p2-aperture
     type: optimize
@@ -149,7 +159,7 @@ puzzles:
     mentor: quartermaster
     story: >
       The Marshal wants the riders to see drakes coming across a whole sector of the Steaming South, much further out
-      than before. A wider lens sees further, but the Quartermaster reminds you that the copper drake has to carry it.
+      than before. The Quartermaster has the copper drake's saddle on his scales, and every gram of glass rides on it.
     teaches: [swapc, diffraction]
     hints:
       nudge: A wider lens gathers more light, but its weight grows fast. Watch both the reach and the coin weight.
@@ -203,8 +213,8 @@ puzzles:
     title: Wide or Narrow
     mentor: clockwright
     story: >
-      The Clockwright wants the sector searched as quickly as possible, so a drake is seen soon after it appears. A
-      shorter focal length gives a wider view and a faster search, as long as the reach still holds.
+      The Clockwright wants the sector searched as quickly as possible, so a drake is seen soon after it appears. The
+      Marshal will not give up any of the reach for it.
     teaches: [ifov-fov, f-number]
     hints:
       nudge: A shorter focal length searches faster. Find how short you can go before the reach falls below the Marshal's.

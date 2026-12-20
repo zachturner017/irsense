@@ -117,6 +117,32 @@ def test_misconception_waits_for_the_estimate(camp):
     assert [m["id"] for m in v["debrief"]["misconceptions"]] == ["hot-means-short"]      # asking for the working shows it
 
 
+def test_ch3_p1_claims(camp):
+    """3.1's misconception and its slow-glass note: the old F/12 glass makes a Middle Glow spot about eight crystal grains
+    wide, and only glass near F/1 brings it inside one grain (W65)."""
+    from irsense.wyrmsight.formulas import airy_diameter_um
+    p = camp.puzzles["ch3-p1-blur"]
+    rows = {r["key"]: r["value"] for r in p.method.args["rows"]}
+    f_number = rows["optics.focal_length_m"] / rows["optics.aperture_diameter_m"]
+    lam = (rows["band.lambda_min_um"] + rows["band.lambda_max_um"]) / 2
+    pitch = rows["detector.pitch_um"]
+    assert f_number == pytest.approx(12.0) and lam == pytest.approx(4.2)
+    assert round(airy_diameter_um(lam, f_number) / pitch) == 8                               # "about eight crystal grains"
+    assert airy_diameter_um(rows["band.lambda_max_um"], 1.0) < pitch < airy_diameter_um(lam, 1.5)   # "near F/1"
+    assert [m.when for m in p.debrief.misconceptions] == ["smaller"]
+
+
+def test_ch3_p1_misconception_on_a_held_estimate(camp):
+    # a wrong "smaller" with a held estimate gets the misconception; a missed estimate or a right prediction does not
+    def j(spot, prediction):
+        return J.judge(camp, Ledger(), "ch3-p1-blur", answers={"spot": spot}, prediction=prediction, hints_used=0)
+    v = j(123.0, "smaller")
+    assert v["passed"] and v["prediction"]["correct"] is False
+    assert [m["id"] for m in v["debrief"]["misconceptions"]] == ["wavelength-is-the-spot"]
+    assert j(40.0, "smaller")["debrief"]["misconceptions"] == []
+    assert j(123.0, "bigger")["debrief"]["misconceptions"] == []
+
+
 def test_missing_answer_fails(camp):
     v = J.judge(camp, Ledger(), P11, answers={"mwir-share": 0.015}, prediction=LW)
     assert not v["passed"] and v["answers"][1]["given"] is None

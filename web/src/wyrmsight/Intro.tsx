@@ -28,6 +28,9 @@ const place = (id: PlaceId, zoom = 2.2): IntroPlace => ({ name: pin(id).name, at
 const BOTH_SKIES: IntroPlace = { name: "Frostmarch · Steaming South", at: pin("frostmarch").pin, zoom: 3,
   parts: [{ at: pin("frostmarch").pin, zoom: 3, name: pin("frostmarch").name }, { at: pin("steaming-south").pin, zoom: 3, name: pin("steaming-south").name }] };
 
+/** the Lensgrinder's workshop is in the Aerie: the map strip (where no painting stands) still shows the fortress */
+const WORKSHOP: IntroPlace = { ...place("aerie"), name: "The Lensgrinder's workshop" };
+
 /** Screens set somewhere other than their chapter's home: Chapters 2 and 3 travel to the coast and the north. A puzzle
     whose data names a region (its `use` or every step) is listed here under that region, so the strip never names the
     Aerie over a puzzle set elsewhere (e2e "puzzle briefs" checks every brief). */
@@ -40,8 +43,12 @@ export const SCREEN_PLACE: Record<string, IntroPlace> = {
   "ch2-l3-path": place("steaming-south"),
   "ch2-p3-climb": place("steaming-south"),
   "ch2-proving": BOTH_SKIES,
-  // Chapter 3's lessons and its first puzzle are at the Lensgrinder's bench in the Aerie; the lens and focal puzzles
-  // are for the Steaming South sector
+  // Chapter 3's lessons and its first puzzle are at the Lensgrinder's bench in the Aerie (its painting, art B6, names the
+  // workshop); the lens and focal puzzles are for the Steaming South sector
+  "ch3-l1-blur": WORKSHOP,
+  "ch3-p1-blur": WORKSHOP,
+  "ch3-l2-weight": WORKSHOP,
+  "ch3-l3-view": WORKSHOP,
   "ch3-p2-aperture": place("steaming-south"),
   "ch3-p3-focal": place("steaming-south"),
   "ch3-proving": BOTH_SKIES,

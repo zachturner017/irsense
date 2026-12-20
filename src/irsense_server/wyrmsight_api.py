@@ -57,7 +57,9 @@ def puzzle_summary(p: M.Puzzle) -> dict:
     return dict(id=p.id, chapter=p.chapter, title=p.title, type=p.type, page=p.page, mentor=p.mentor, graded=p.graded,
                 gradeable=not [x for x in p.placeholders() if not x.startswith("test.")],
                 # the unit of each unlocked control, so a locked choice can be written out ("6000 m")
-                units={u.id: controls[u.key].get("unit") for u in p.unlocked if u.key and u.key in controls})
+                units={u.id: controls[u.key].get("unit") for u in p.unlocked if u.key and u.key in controls},
+                # the earlier puzzles whose locked choices this one tests (a Proving names them on its bench)
+                depends_on=list(p.depends_on))
 
 
 def _carry(c: M.Campaign, p: M.Puzzle) -> dict | None:
