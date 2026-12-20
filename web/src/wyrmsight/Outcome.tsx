@@ -9,6 +9,7 @@ import { HeatGlass, type Pane } from "./HeatGlass";
 import { scrollBehavior } from "./motion";
 import { Portrait } from "./Portrait";
 import { ProvingMedal, ProvingSeal } from "./Props";
+import { MapBanner, type IntroPlace } from "./Intro";
 
 const pct = (x: number) => `${(x * 100).toPrecision(3)} %`;
 
@@ -257,8 +258,11 @@ function StarsLine({ verdict }: { verdict: Verdict }) {
 }
 
 /** The chapter's end: every puzzle in it, with the choice made and the stars. */
-export function ChapterEnd({ campaign, save, chapter, lens, onContinue, codex = [], onCodex, onTradeStudy, studyNote }: {
+export function ChapterEnd({ campaign, save, chapter, lens, onContinue, codex = [], onCodex, onTradeStudy, studyNote, where }: {
   campaign: Campaign; save: SaveGame; chapter: number; lens: Lens; onContinue: () => void;
+  /** a chapter with no painted end scene (Chapter 2 on, until its art exists) heads the card with the world map strip of
+      the places its Proving flew, as the briefs do */
+  where?: IntroPlace | null;
   /** codex pages this chapter opened (Chapter 1 UX item 5) */
   codex?: { id: string; name: string }[]; onCodex?: (id: string) => void;
   /** download the design so far as a trade study (Chapter 1 UX item 6) */
@@ -273,6 +277,12 @@ export function ChapterEnd({ campaign, save, chapter, lens, onContinue, codex = 
   const next = campaign.chapters.find((c) => c.number === chapter + 1);
   return (
     <article className="ws-card" aria-labelledby="ws-end-h" data-testid="ws-chapter-end">
+      {where ? (
+        <div className="ws-end-banner" data-testid="ws-end-map" data-place={where.name}>
+          <MapBanner where={where} />
+          <p className={where.parts ? "ws-visually-hidden" : "ws-intro-place"}>{where.name}</p>
+        </div>
+      ) : null}
       <div className="ws-end-head">
         {ids.has(ch.proving) && entries.some((e) => e.puzzle === ch.proving) ? <ProvingMedal size="end" /> : null}
         <div>

@@ -350,6 +350,7 @@ test("Chapter 1: band choice, roosting hours, First Proving, redeploy report, ch
   await page.getByTestId("ws-request-continue").click();
 
   await expect(page.getByTestId("ws-chapter-end")).toContainText("Chapter 1 complete");
+  await expect(page.getByTestId("ws-end-map")).toHaveCount(0);                   // Chapter 1 has its painted end scene
   await expect(page.getByTestId("ws-chapter-end")).toContainText("Choose the Glow · Far Glow");
   await expect(page.getByTestId("ws-drake-wings-raised")).toBeVisible();        // art: the drake raises its wings
   await expect(page.getByTestId("ws-medal-end")).toBeVisible();
@@ -903,6 +904,51 @@ test("Chapter 2: lessons first, engine-decided predictions with reasons, the fog
   await expect(page.getByTestId("ws-chapter-end")).toContainText("Chapter 2 complete", { timeout: 30_000 });
   await expect(page.getByTestId("ws-chapter-end")).toContainText("The Thirsty Sky · Middle Glow");
   await expect(page.getByTestId("ws-chapter-end")).toContainText("Climb Above It · 6000 m");      // with its unit
+  // no painted end scene yet: the map strip of both skies the Proving flew heads the card instead
+  await expect(page.getByTestId("ws-backdrop")).toHaveCount(0);
+  await expect(page.getByTestId("ws-end-map")).toHaveAttribute("data-place", "Frostmarch · Steaming South");
+  await expect(page.getByTestId("ws-end-map").getByTestId("ws-intro-map")).toBeVisible();
+  await axe(page);
+});
+
+test("Chapter 2 on a phone: the brief, the controls and the fog plot fit the screen; the map rings Chapter 2's places", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await afterChapterOne(page);
+  const fits = async () => {
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+  };
+
+  // the map: Chapter 2 travels to both skies, away from the Aerie
+  await page.getByTestId("ws-position").click();
+  for (const id of ["steaming-south", "frostmarch"]) await expect(page.getByTestId(`ws-world-here-${id}`)).toHaveCount(1);
+  await expect(page.getByTestId("ws-world-here-aerie")).toHaveCount(0);
+  await page.getByTestId("ws-map-close").click();
+
+  // 2.1: the brief opens on its region strip, and the band choice and the reach table fit
+  await readLesson(page, "The Thirsty Sky");
+  await expect(page.getByTestId("ws-intro-map")).toBeVisible();
+  await expect(page.getByTestId("ws-intro-place")).toHaveText("The Steaming South");
+  await fits();
+  await predictAndDesign(page, "MWIR");
+  await page.getByTestId("ws-u-band-MWIR").check();
+  await expect(page.getByTestId("ws-reach-Frostmarch")).toContainText("km", { timeout: 30_000 });
+  await fits();
+  expect((await page.getByTestId("ws-preview-table").boundingBox())!.width).toBeLessThanOrEqual(390);
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The design holds", { timeout: 30_000 });
+  await fits();
+  await lockWith(page);
+
+  // 2.2: the Pd plot and the answer box fit, and the box is reachable straight after the plot
+  await readLesson(page, "Fog and Haze");
+  await page.getByTestId("ws-to-predict").click();
+  const plot = page.getByTestId("ws-pd-plot");
+  await expect(plot).toBeVisible({ timeout: 30_000 });
+  await fits();
+  expect((await plot.boundingBox())!.width).toBeLessThanOrEqual(390);
+  await expect(page.getByTestId("ws-answer-surviving-share")).toBeVisible();
   await axe(page);
 });
 
@@ -1163,13 +1209,18 @@ test("Chapter 3: the blur spot from a data sheet, a lens the drake can carry, a 
   await lockWith(page);
   await expect(page.getByTestId("ws-chapter-end")).toContainText("Chapter 3 complete", { timeout: 30_000 });
   await expect(page.getByTestId("ws-chapter-end")).toContainText("Wider Glass · 70 mm");
+  await expect(page.getByTestId("ws-end-map")).toHaveAttribute("data-place", "Frostmarch · Steaming South");
   await axe(page);
 });
 
-test("Chapter 3 on a phone: the coin ledger fits the screen", async ({ page }) => {
+test("Chapter 3 on a phone: the map rings its places, the coin ledger fits the screen", async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 390, height: 844 });
   await afterChapterTwo(page);
+  // the map rings Chapter 3's places: the Lensgrinder's bench in the Aerie and both skies of its Proving
+  await page.getByTestId("ws-position").click();
+  for (const id of ["aerie", "steaming-south", "frostmarch"]) await expect(page.getByTestId(`ws-world-here-${id}`)).toHaveCount(1);
+  await page.getByTestId("ws-map-close").click();
   const pass = await page.evaluate(async () => {
     const save = JSON.parse(localStorage.getItem("wyrmsight.save.v1")!);
     const r = await fetch("api/wyrmsight/lock", { method: "POST", headers: { "Content-Type": "application/json" },

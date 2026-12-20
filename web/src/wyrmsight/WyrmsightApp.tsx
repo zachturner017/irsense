@@ -509,6 +509,7 @@ export function WyrmsightApp() {
         ) : chapterEnd !== null ? (
           <ChapterEnd campaign={campaign} save={save} chapter={chapterEnd} lens={lens} onContinue={() => { setChapterEnd(null); setEndedChapter(null); }}
             codex={codexFor(campaign, chapterEnd)} onCodex={setCodex}
+            where={endScene ? null : endPlace(campaign, chapterEnd)}
             onTradeStudy={() => void downloadStudy()} studyNote={studyNote} />
         ) : !puzzle ? (
           <NotYet campaign={campaign} position={position} />
@@ -880,6 +881,12 @@ function ChapterMap({ campaign, save, position, inPrologue, onPrologue, onClose,
 
 /** Start over, asked first (UX item 7): what is lost, a download first, or cancel. */
 /** What the prediction is keeping back, named for this puzzle (it was "the table" everywhere, which 1.3 has none of). */
+/** Where a chapter's end is set, for the map strip on a chapter with no painted end scene: where its Proving flew. */
+function endPlace(campaign: Campaign, number: number) {
+  const ch = campaign.chapters.find((c) => c.number === number);
+  return ch && !ch.prologue ? placeFor(ch.proving) : null;
+}
+
 /** The line over a puzzle's title: its chapter and its place in it ("Chapter 2 · Puzzle 1 of 3", or the Proving). */
 function puzzleKicker(chapter: Campaign["chapters"][number], pid: string): string {
   if (pid === chapter.proving) return `Chapter ${chapter.number} · The Proving`;

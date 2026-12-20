@@ -620,3 +620,11 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
   /* the left half's chip would sit under the rising portrait: it goes to the top of its half instead */
   .ws-intro-map-split .ws-intro-map-part:first-child .ws-intro-place-part { bottom: auto; top: 8px; }
 }
+
+/* A chapter's end with no painted scene yet (Chapter 2 on): the world map strip of where its Proving flew heads the card,
+   taller than a brief's, with no portrait rising over it, so every place chip sits at the strip's foot. */
+.ws-end-banner { position: relative; margin: -16px 0 14px; }
+.ws-end-banner .ws-intro-map { height: 180px; border-radius: 8px 8px 0 0; }
+.ws-end-banner .ws-intro-place { top: auto; bottom: 8px; right: -4px; max-width: calc(100% - 16px); }
+.ws-end-banner .ws-intro-map-split .ws-intro-map-part:first-child .ws-intro-place-part { top: auto; bottom: 8px; }
+@media (max-width: 600px) { .ws-end-banner .ws-intro-map { height: 128px; } }

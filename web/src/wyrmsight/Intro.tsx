@@ -54,7 +54,7 @@ export function placeFor(id: string): IntroPlace {
 
 /** The map banner: the world map scaled up and moved so the place's point sits in the middle of the strip (or of each
     half, for a screen set in two places). */
-function MapBanner({ where }: { where: IntroPlace }) {
+export function MapBanner({ where }: { where: IntroPlace }) {
   const parts = where.parts ?? [{ at: where.at, zoom: where.zoom, name: where.name }];
   return (
     <div className={`ws-intro-map${parts.length > 1 ? " ws-intro-map-split" : ""}`} aria-hidden="true" data-testid="ws-intro-map">
