@@ -891,6 +891,7 @@ test("Chapter 2: lessons first, engine-decided predictions with reasons, the fog
   await expect(page.getByTestId("ws-debrief")).toContainText("Which glow-colour wins depends on the air");
   await expect(page.getByTestId("ws-stars")).toContainText("★★☆");
   await expect(page.getByTestId("ws-stars")).toContainText("✓ finished · ✗ prediction not right · ✓ no hints");   // says which star is missing
+  await expect(page.getByTestId("ws-sightlines")).toHaveCount(0);               // the sight-lines picture is 2.3's alone
   await axe(page);
   await lockWith(page);
 
@@ -909,14 +910,21 @@ test("Chapter 2: lessons first, engine-decided predictions with reasons, the fog
   await readLesson(page, "Height and Path");
   await page.getByTestId("ws-to-predict").click();
   await page.getByTestId("ws-predict-up").check();
-  await page.getByTestId("ws-reason-above-the-wet").check();
+  await page.getByTestId("ws-reason-less-in-the-wet").check();
   await page.getByTestId("ws-commit").click();
   await page.getByTestId("ws-u-geometry.sensor_altitude_m").fill("6000");
   await expect(page.getByTestId("ws-reach-humid haze")).toContainText("km", { timeout: 30_000 });
+  await expect(page.getByTestId("ws-sightlines")).toHaveCount(0);               // the pictogram waits for the graded answer
   await page.getByTestId("ws-fire").click();
   await expect(page.getByTestId("ws-debrief")).toContainText("The design holds", { timeout: 30_000 });
   await expect(page.getByTestId("ws-prediction-result")).toContainText("(right)");
   await expect(page.getByTestId("ws-debrief")).toContainText("24.1 km at 3 km up to 40.6 km");
+  // after grading: the sight-lines pictogram, with its alt text, follows the prediction
+  const lines = page.getByTestId("ws-debrief").getByTestId("ws-sightlines");
+  await expect(lines).toBeVisible();
+  await expect(lines.getByRole("img", { name: "Two sight lines of the same length to a low drake" })).toBeVisible();
+  await expect(lines).toContainText("Same length, different air.");
+  await axe(page);
   await expect(page.getByTestId("ws-stars")).toContainText("★★★");
   await lockWith(page);
 
