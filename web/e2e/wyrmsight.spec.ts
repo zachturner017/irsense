@@ -1732,11 +1732,19 @@ test("Chapter 2 region backdrops: the coast over its lessons and puzzles, both s
   const backdrop = page.getByTestId("ws-backdrop");
   const art = backdrop.locator("img.ws-backdrop-art");
   const loaded = () => art.first().evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0);
-  // 2.1's lesson and brief: the Steaming South (art B2), with no dusk wash and no drake, named on a chip, not the map strip
+  // 2.1's lesson: the Steaming South (art B2), with no dusk wash, named on a chip, not the map strip; the copper drake flies
+  // across its sky (art D2), in the upper part of the strip, clear of the haze
   await expect(page.getByTestId("ws-chapter-lesson")).toBeVisible();
   await expect(backdrop).toHaveAttribute("data-scene", "steaming-south");
   await expect(backdrop.locator(".ws-backdrop-sky")).toHaveCount(0);
-  await expect(backdrop).toHaveAttribute("data-subject", "");
+  await expect(backdrop).toHaveAttribute("data-subject", "flying");
+  const drake = page.getByTestId("ws-drake-flying");
+  await expect.poll(() => drake.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
+  await expect(drake).toHaveAttribute("alt", "");
+  const strip = (await backdrop.boundingBox())!;
+  const bird = (await drake.boundingBox())!;
+  expect(bird.y + bird.height).toBeLessThan(strip.y + strip.height * 0.6);
+  expect(bird.x + bird.width).toBeLessThanOrEqual(strip.x + strip.width + 1);
   await expect(page.getByTestId("ws-backdrop-place")).toHaveText("The Steaming South");
   await expect(page.getByTestId("ws-intro-map")).toHaveCount(0);
   await expect.poll(loaded).toBe(true);
@@ -1945,6 +1953,7 @@ test("Chapter 3 sweep: the Lensgrinder's workshop and the high patrol, guild lab
   // the lesson and 3.1 sit at the Lensgrinder's bench (art B6), named on the chip; no map strip in the head
   await expect(page.getByTestId("ws-chapter-lesson")).toContainText("The Blur of Light");
   await expect(scene).toHaveAttribute("data-scene", "workshop");
+  await expect(scene).toHaveAttribute("data-subject", "");                      // indoors: no drake in the workshop
   await expect(art.first()).toHaveAttribute("data-file", "workshop");
   await expect(page.getByTestId("ws-backdrop-place")).toHaveText("The Lensgrinder's workshop");
   await expect(page.getByTestId("ws-intro-map")).toHaveCount(0);
@@ -1993,6 +2002,7 @@ test("Chapter 3 sweep: the Lensgrinder's workshop and the high patrol, guild lab
   await page.getByTestId("ws-lesson-continue").click();
   await expect(scene).toHaveAttribute("data-scene", "high-patrol");
   await expect(page.getByTestId("ws-backdrop-place")).toHaveText("The Steaming South");
+  await expect(scene).toHaveAttribute("data-subject", "flying");                // out on patrol, the drake flies
   await expect(page.getByTestId("ws-story")).not.toContainText("sees further");
   await predictAndDesign(page, "about 8 times");
   await expect(page.getByTestId("ws-design")).toContainText("Lens width");

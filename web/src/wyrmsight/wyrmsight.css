@@ -274,7 +274,10 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 /* Chapter end: the strip grows taller and the drake raises its wings over the ledge */
 .ws-backdrop-hero { aspect-ratio: 1060 / 330; }
 .ws-backdrop .ws-drake-wings-raised { width: 30%; left: 35%; bottom: 2%; }
+/* Art D2: in Chapters 2 and 3 the drake flies across the upper sky, small and clear of any haze or fog below */
+.ws-backdrop .ws-drake-flying { width: 20%; left: 54%; top: 6%; }
 @media (max-width: 600px) {
+  .ws-backdrop .ws-drake-flying { width: 40%; left: 44%; top: 5%; }
   .ws-backdrop .ws-drake-perched { width: 54%; left: 3%; bottom: 11%; }
   .ws-backdrop-hero { aspect-ratio: 4 / 3; }
   .ws-backdrop .ws-drake-wings-raised { width: 62%; left: 2%; bottom: 13%; }
@@ -403,10 +406,12 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 .ws-backdrop.ws-backdrop-compact { aspect-ratio: 1060 / 120; }
 .ws-backdrop-compact img.ws-backdrop-art { object-position: 50% 78%; }
 .ws-backdrop-compact .ws-drake-perched { width: 11%; left: 51%; bottom: 3%; }
+.ws-backdrop-compact .ws-drake-flying { width: 9%; left: 62%; top: 8%; }
 @media (max-width: 600px) {
   .ws-backdrop.ws-backdrop-compact { aspect-ratio: 4 / 1; }
   .ws-backdrop-compact img.ws-backdrop-art { object-position: 84% 80%; }
   .ws-backdrop-compact .ws-drake-perched { width: 30%; left: 6%; bottom: 3%; }
+  .ws-backdrop-compact .ws-drake-flying { width: 24%; left: 60%; top: 6%; }
 }
 .ws-backdrop-steaming-south.ws-backdrop-compact img.ws-backdrop-art { object-position: 50% 64%; }
 .ws-backdrop-frostmarch.ws-backdrop-compact img.ws-backdrop-art { object-position: 50% 46%; }
