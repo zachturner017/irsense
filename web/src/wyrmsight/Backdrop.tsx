@@ -8,16 +8,17 @@ import type { RefObject } from "react";
 /** Which painted backdrop each chapter uses. Chapters without art show none. */
 const CHAPTER_BACKDROP: Record<number, string> = { 0: "aerie-dusk", 1: "aerie-dusk" };
 /** Screens painted with their own place, ahead of their chapter's backdrop: Chapter 2 travels to the coast and the north
- * (art B2 the Steaming South, B3 the Frostmarch), and Valley Fog and its lesson show art B4, the valley under the Aerie
- * with the fog layer over it. A screen not listed shows its chapter's backdrop, or, with none (Chapter 3), the world-map
- * strip in its card head. Keys are lesson, puzzle and change-request ids. */
+ * (art B2 the Steaming South, B3 the Frostmarch, B5 the high patrol over the Steaming South's haze), and Valley Fog and
+ * its lesson show art B4, the valley under the Aerie with the fog layer over it. A screen not listed shows its chapter's
+ * backdrop, or, with none (Chapter 3), the world-map strip in its card head. Keys are lesson, puzzle and change-request ids. */
 const SCREEN_BACKDROP: Record<string, string> = {
   "ch2-l1-thirsty-air": "steaming-south",
   "ch2-p1-thirsty": "steaming-south",
   "ch2-l2-fog": "valley-fog",
   "ch2-p2-fog": "valley-fog",
-  "ch2-l3-path": "steaming-south",
-  "ch2-p3-climb": "steaming-south",
+  // 2.3 Climb Above It: the high patrol (art B5), the coast's fortress bridge over the warm haze with clear sky above
+  "ch2-l3-path": "high-patrol",
+  "ch2-p3-climb": "high-patrol",
   // the Second Proving flies both skies: the Frostmarch on the left fades into the Steaming South on the right
   "ch2-proving": "both-skies",
   "cr-steaming-south": "steaming-south",
@@ -125,9 +126,9 @@ function BlendImg({ file }: { file: string }) {
 }
 
 /** A painted scene strip: B1 the Aerie at dusk (with a violet sky wash, since its painted sky runs grey to tan), B2 the
- * Steaming South or B3 the Frostmarch, or the two blended for a Proving that flies both, or B4 the valley under the Aerie,
- * whose fog layer thickens with the sky; a drake on top. A place away from the Aerie names itself on a solid chip, never
- * on the paint, as the map strip it stands in for did. */
+ * Steaming South, B5 its high patrol or B3 the Frostmarch, or the two blended for a Proving that flies both, or B4 the
+ * valley under the Aerie, whose fog layer thickens with the sky; a drake on top. A place away from the Aerie names itself
+ * on a solid chip, never on the paint, as the map strip it stands in for did. */
 export function Backdrop(props: { scene: string; subject?: Subject | null; hero?: boolean; compact?: boolean; place?: string | null; sky?: Sky | null }) {
   const { scene, subject, hero, compact, place } = props;
   const [ref, loaded, onLoad] = useLoaded();
