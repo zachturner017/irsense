@@ -1337,8 +1337,11 @@ def _read_requests(ctx, lib, rel, puzzles: dict, mentors) -> dict:
                 ctx.error(ap + ("steps",), f"step labels already used by {target.id}: {sorted(clash)}")
             adds.append(M.AddSteps(proving=target.id, steps=steps))
         reopens = _str_list(ctx, r, "reopens", path)
-        if not 1 <= len(reopens) <= 2:
-            ctx.error(path + ("reopens",), "a change request reopens one or two decisions")
+        # the game doc's rule is "never more than two decisions at once": requests.build reopens at most MAX_REOPENS,
+        # chosen from this list by what moves the failing Proving, so a request that touches two Provings may list the
+        # decisions of both (cr-night-raids, PLAN.md W67)
+        if not 1 <= len(reopens) <= 2 * max(1, len(adds)):
+            ctx.error(path + ("reopens",), "a change request names one or two decisions for each Proving it adds steps to")
         for j, pid in enumerate(reopens):
             p = puzzles.get(pid)
             if p is None:

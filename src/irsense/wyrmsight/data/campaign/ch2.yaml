@@ -113,6 +113,7 @@ puzzles:
       - {metric: range_pd90_km, op: ">=", value: 22.7, steps: [Steaming South]}
     solve: {rule: split, frozen_with: "0.2.0.dev0"}
     locks: [band]
+    reopened_by: [cr-night-raids]
     test:
       reference_solution: {band: MWIR}
       must_fail: [{band: LWIR}]
@@ -206,6 +207,7 @@ puzzles:
     # authoring input: the reach is what the glass gives at 6 km; the sweep finds the lowest patrol that matches it
     solve: {rule: at, design: {geometry.sensor_altitude_m: 6000.0}, points: 10, objective: min, frozen_with: "0.2.0.dev0"}
     locks: [geometry.sensor_altitude_m]
+    reopened_by: [cr-night-raids]
     test:
       reference_solution: {geometry.sensor_altitude_m: 6000.0}
       must_fail: [{geometry.sensor_altitude_m: 5000.0}]

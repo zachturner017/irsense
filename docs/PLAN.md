@@ -1989,3 +1989,42 @@ multiplication; the Wing Marshal's role still reads "The customer".
 
 Tests: `test_ch3_p1_claims`, `test_ch3_p1_misconception_on_a_held_estimate`; the Playwright test "Chapter 3 sweep"
 checks the paintings, chips, labels, the misconception and the Proving's list.
+
+### Chapter 3 loose ends: the "Night raids begin" change request; thrift stars stay out (2026-12-20, Zach)
+
+From the Chapter 4 assessment: two Chapter 3 features in the game design doc were never built (W57, W58).
+
+- **Night raids begin (W58 closed).** A scripted request in `requests.yaml`, `cr-night-raids`. It fires on Chapter 3's
+  first lock (3.1) and adds 03:00 and the dusk crossover (19.3 h, the First Proving's own dusk) to every Proving: one
+  step, "03:00", on the First Proving (it already has dusk), and four on the Second and Third ("Frostmarch 03:00",
+  "Frostmarch dusk", "Steaming South 03:00", "Steaming South dusk"). No new numbers: the requirement on each Proving
+  is unchanged and the hours come from the doc and the First Proving. Nothing in the engine changed.
+  - On the reference path every locked Proving holds, so the request reports a pass on the First and Second Provings
+    (LWIR at 03:00: 25.2 km against 12.4; the Second Proving's worst night step, Steaming South dusk, 31.5 km against
+    31.0). The Third Proving is judged with its night steps from then on, and the reference design holds (64.7 km).
+  - It bites where the doc means it to: patrol glass at LWIR flown at 8 km passes the Second Proving by day (Steaming
+    South 31.1 km) but misses at Steaming South dusk (30.98 km against 31.0). The request then reopens 2.3 and 2.1
+    with the old answers pre-filled; MWIR at the same height recovers it (tested). MWIR at the First Proving already
+    fails at dusk, so the night step can't break a First Proving that passed.
+  - The request panel shows one letter and its guild voices once, then a heading per Proving (React keys were the
+    request id, which repeated). The letter is set over the Aerie at dusk (art B1).
+- **W67. Night raids reopen the patrol glass too.** The doc says the request reopens the Chapter 1 band. Since W35 the
+  Second and Third Provings fly the patrol glass, whose glow-colour is 2.1 and height 2.3, so Chapter 1's band can't
+  move them. Zach chose (2026-12-20) "every Proving, reopen patrol choices": the request names the First Proving, 2.1
+  and 2.3, and the engine still reopens at most two decisions at once, keeping only those that move the failing
+  Proving. The loader now allows a request to name up to two decisions per Proving it adds steps to (it allowed two in
+  all). Fires on 3.1's lock: the doc says "fires in Chapter 3", and 3.1 is the chapter's first lock (compare W13).
+- **W57 stays: no thrift stars yet (Zach, 2026-12-20).** The docs name no chapter budget and don't say how the four
+  SWaP-C ledgers combine. The doc's draft cut-offs (1.0, 0.8, 0.6 of budget) against the carry limit would give every
+  passing Chapter 3 design two stars and none three, and in Chapter 3 only the lens width changes the weight, so a
+  thrift star would echo the margin star. Revisit when Chapter 4 adds the cooler, the first real weight and power
+  choice.
+- **Cost.** Locking 3.1 re-runs two Provings with the night steps plus two attributions: about 8 s cold in this
+  container (the 2 s lock budget is for a lock that fires no request; the test covers the First Proving only). A warm
+  Second or Third Proving judge goes from about 0.5 s to 1.5 s (six steps instead of two).
+- **Noted, not changed.** The Second Proving's breakdown compares its first step (Frostmarch, noon) with the hardest
+  night step (Steaming South dusk), so it mostly shows the wet air, not the night. The breakdown always starts from a
+  Proving's first step (requests._attribution).
+- Tests: `test_requests.py` (night steps follow the ledger, the Third Proving judged at night, the LWIR-at-8-km save
+  reopens 2.1/2.3 and recovers); content tests updated for the second request; e2e "Chapter 3" checks the request
+  panel (two Provings, one letter, Aerie at dusk, axe), and the Chapter 3 sweep test continues past it.

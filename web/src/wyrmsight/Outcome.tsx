@@ -261,11 +261,15 @@ export function RequestPanel({ requests, campaign, onDismiss, lens }: {
   return (
     <article className="ws-card ws-request" aria-labelledby="ws-request-h" data-testid="ws-request">
       <p className="ws-mentor">A change request from the Wing Marshal</p>
-      {requests.map((r, i) => (
-        <section key={r.id}>
-          <h2 id={i === 0 ? "ws-request-h" : undefined}>{r.title}</h2>
-          {r.text ? <p className="ws-story-line">{r.text}</p> : null}
-          {r.mentors.length ? (
+      {requests.map((r, i) => {
+        // one request can answer to several Provings (Night raids adds steps to all of them): its letter and voices
+        // show once, and each later Proving gets its own heading
+        const again = i > 0 && requests[i - 1].id === r.id;
+        return (
+        <section key={`${r.id}:${r.proving}`} data-testid="ws-request-proving" data-proving={r.proving}>
+          {again ? <h3>{r.proving_title}</h3> : <h2 id={i === 0 ? "ws-request-h" : undefined}>{r.title}</h2>}
+          {r.text && !again ? <p className="ws-story-line">{r.text}</p> : null}
+          {r.mentors.length && !again ? (
             <div className="ws-guild-voices" data-testid="ws-request-mentors">
               <p className="ws-note">Speaking for the guild:</p>
               <ul>
@@ -295,7 +299,8 @@ export function RequestPanel({ requests, campaign, onDismiss, lens }: {
             <AttributionView a={r.attribution} from={r.attribution.from?.step ?? "before"} to={r.attribution.to?.step ?? r.step} lens={lens} />
           ) : null}
         </section>
-      ))}
+        );
+      })}
       <div className="ws-nav">
         <button type="button" className="primary" onClick={onDismiss} data-testid="ws-request-continue">
           {requests.some((r) => !r.passed && r.reopens.length) ? "Reopen the decision" : "Continue"}
