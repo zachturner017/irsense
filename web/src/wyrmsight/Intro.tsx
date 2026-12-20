@@ -45,6 +45,8 @@ export const SCREEN_PLACE: Record<string, IntroPlace> = {
   "ch3-p2-aperture": place("steaming-south"),
   "ch3-p3-focal": place("steaming-south"),
   "ch3-proving": BOTH_SKIES,
+  // the change request after the First Proving moves the Aerie south (its painting names the place)
+  "cr-steaming-south": place("steaming-south"),
 };
 
 /** Where a lesson, step or puzzle is set: its own place where it has one, else its chapter's home (the Aerie). */
