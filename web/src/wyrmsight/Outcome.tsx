@@ -8,7 +8,7 @@ import { Tex } from "./Tex";
 import { HeatGlass, type Pane } from "./HeatGlass";
 import { scrollBehavior } from "./motion";
 import { Portrait, shortRole } from "./Portrait";
-import { Intro, placeFor } from "./Intro";
+import { Intro, MapBanner, placeFor, type IntroPlace } from "./Intro";
 import { Paragraphs } from "./Teaching";
 import { ProvingMedal, ProvingSeal } from "./Props";
 
@@ -288,8 +288,11 @@ function Outro({ outro, chapter, mentors }: { outro: ChapterOutro; chapter: numb
 }
 
 /** The chapter's end: its closing scene where it has one, then every puzzle in it, with the choice made and the stars. */
-export function ChapterEnd({ campaign, save, chapter, lens, onContinue, codex = [], onCodex, onTradeStudy, studyNote }: {
+export function ChapterEnd({ campaign, save, chapter, lens, onContinue, codex = [], onCodex, onTradeStudy, studyNote, where }: {
   campaign: Campaign; save: SaveGame; chapter: number; lens: Lens; onContinue: () => void;
+  /** a chapter with no painted end scene (Chapter 2 on, until its art exists) heads the card with the world map strip of
+      the places its Proving flew, as the briefs do */
+  where?: IntroPlace | null;
   /** codex pages this chapter opened (Chapter 1 UX item 5) */
   codex?: { id: string; name: string }[]; onCodex?: (id: string) => void;
   /** download the design so far as a trade study (Chapter 1 UX item 6) */
@@ -304,6 +307,12 @@ export function ChapterEnd({ campaign, save, chapter, lens, onContinue, codex = 
   const next = campaign.chapters.find((c) => c.number === chapter + 1);
   return (
     <article className="ws-card" aria-labelledby={ch.outro ? "ws-outro-h" : "ws-end-h"} data-testid="ws-chapter-end">
+      {where ? (
+        <div className="ws-end-banner" data-testid="ws-end-map" data-place={where.name}>
+          <MapBanner where={where} />
+          <p className={where.parts ? "ws-visually-hidden" : "ws-intro-place"}>{where.name}</p>
+        </div>
+      ) : null}
       {ch.outro ? <Outro outro={ch.outro} chapter={ch.number} mentors={campaign.mentors} /> : null}
       <div className={`ws-end-head${ch.outro ? " ws-end-after-outro" : ""}`}>
         {ids.has(ch.proving) && entries.some((e) => e.puzzle === ch.proving) ? <ProvingMedal size="end" /> : null}
