@@ -48,6 +48,32 @@ lessons:
           colder by night, and twice a day the two pass each other and for a while glow alike. Those hours are the
           crossover.
 
+# The closing scene at the chapter's end (Zach, 2026-12-19): the Prologue's riders come back, and each mentor says what
+# the player's work did. Every claim follows from passing the chapter: 1.1 always finds the Far Glow holds more of the
+# drake's glow, 1.2 that MWIR reaches further at noon, 1.3 the crossover hours, and only LWIR passes the First Proving
+# (test.reference_solution / must_fail below; the API refuses to lock a failing Proving). No numbers (the loader
+# refuses digits here). The redeploy request fires before the chapter end, so the last line can point south.
+outro:
+  title: What the Glass Saw
+  mentor: artificer
+  story: {story: ch1-outro-what-the-glass-saw}
+  voices:
+    - mentor: alchemist
+      text: >
+        The Far Glow crystals are growing. You showed me where a drake's heat-light falls before I spent a season
+        growing the wrong kind.
+    - mentor: weather-scholar
+      text: >
+        The herders bring their flocks in at the hours you marked, when a roosting drake and its rock glow alike.
+    - mentor: old-rider
+      text: >
+        Noon taught us that the brightest glow is not the furthest reach. Dusk taught us that noon's answer does not
+        hold all day. I'll fly with a glass built by someone who checks both.
+    - mentor: artificer
+      text: >
+        Rest tonight. The Marshal's sealed orders send the Aerie south, and the Weather-Scholar already has reports
+        from the jungle coast of a glass gone half-blind in the wet air. That is our next problem.
+
 puzzles:
   - id: ch1-p1-heat-seen
     type: estimate

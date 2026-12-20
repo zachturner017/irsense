@@ -112,27 +112,53 @@ export function PreviewView({ p, busy, error, showDiurnal, lens }: {
   );
 }
 
-/** The probability-of-detection curve of each step against range, with the 0.9 line (Valley Fog's method). */
+/** Where a Pd curve first drops below 0.9, by straight-line interpolation between sweep points (null: it never does
+    inside the sweep). This is where the player reads that step's reach off the range axis. */
+export function pd90Crossing(x: number[], pd: (number | null)[]): number | null {
+  for (let i = 1; i < x.length; i++) {
+    const a = pd[i - 1], b = pd[i];
+    if (a == null || b == null) continue;
+    if (a >= 0.9 && b < 0.9) return x[i - 1] + ((a - 0.9) / (a - b)) * (x[i] - x[i - 1]);
+  }
+  return null;
+}
+
+/** The probability-of-detection curve of each step against range, with the 0.9 line (Valley Fog's method). Where each
+    curve drops below the line, a dot and a dotted drop to the range axis show where to read that step's reach; the
+    caption says how to read it, since this is the first time the player meets the plot. */
 export function PdPlot({ p, lens }: { p: Preview; lens: Lens }) {
   const dark = useDark();
   const steps = Object.entries(p.steps).filter(([, s]) => s.pd);
   const x = steps[0]?.[1].ranges_km ?? [];
   const data = useMemo(() => [x, ...steps.map(([, s]) => s.pd!)] as uPlot.AlignedData, [p]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const crossings = useMemo(() => steps.map(([, s]) => pd90Crossing(s.ranges_km, s.pd!)), [p]);   // eslint-disable-line react-hooks/exhaustive-deps
   const sig = `pd|${dark}|${steps.map(([l]) => l).join(",")}`;
+  const chance = lens === "guild" ? "Chance of sighting" : "Probability of detection";
   const build = (w: number, h: number): uPlot.Options => {
     const t = theme();
     return {
       width: w, height: h,
       cursor: { drag: { x: false, y: false } },
       scales: { x: { time: false }, y: { range: [0, 1] } },
-      axes: [axis(t, "Range (km)"), axis(t, lens === "guild" ? "Chance of sighting" : "Probability of detection", { size: 56 })],
+      // ticks close enough to read a reach of a few km to the nearest km or two, even on a phone
+      axes: [axis(t, "Range (km)", { space: 28 }), axis(t, chance, { size: 56 })],
       series: [{ label: "Range", value: (_u, v) => `${fmt(v, 3)} km` },
         ...steps.map(([label], i) => ({ label, stroke: series(i), width: 2, dash: DASH[i % DASH.length], value: (_u: uPlot, v: number | null) => fmt(v, 2) }))],
       hooks: { draw: [(u: uPlot) => {
         const y = u.valToPos(0.9, "y", true);
+        const bottom = u.bbox.top + u.bbox.height;
         const c = u.ctx;
         c.save(); c.strokeStyle = t.ink2; c.setLineDash([4, 4]); c.lineWidth = 1;
-        c.beginPath(); c.moveTo(u.bbox.left, y); c.lineTo(u.bbox.left + u.bbox.width, y); c.stroke(); c.restore();
+        c.beginPath(); c.moveTo(u.bbox.left, y); c.lineTo(u.bbox.left + u.bbox.width, y); c.stroke();
+        // each step's reach: a dot where its curve leaves the line, and a dotted drop to the range axis
+        crossings.forEach((r, i) => {
+          if (r == null) return;
+          const px = u.valToPos(r, "x", true);
+          c.strokeStyle = series(i); c.fillStyle = series(i); c.setLineDash([2, 3]); c.lineWidth = 1.5;
+          c.beginPath(); c.moveTo(px, y); c.lineTo(px, bottom); c.stroke();
+          c.setLineDash([]); c.beginPath(); c.arc(px, y, 5 * devicePixelRatio, 0, 2 * Math.PI); c.fill();
+        });
+        c.restore();
       }] },
     };
   };
@@ -140,9 +166,17 @@ export function PdPlot({ p, lens }: { p: Preview; lens: Lens }) {
   return (
     <figure className="ws-plot" data-testid="ws-pd-plot">
       <Chart signature={sig} build={build} data={data} height={240}
-        ariaLabel="Chance of sighting against range for each step; the dashed line is 0.9" />
-      <figcaption className="ws-note">The dashed line is 0.9. Move over the plot to read each curve at a range.
-        Where a curve drops below the line is that step's reach.</figcaption>
+        ariaLabel={`${chance} against range for each step; the dashed grey line is 0.9, and a dot marks where each curve drops below it`} />
+      <figcaption className="ws-note ws-plot-howto" data-testid="ws-pd-howto">
+        <strong>How to read this plot.</strong>
+        <ul>
+          <li>Across: how far away the drake is, in km. Up: the chance the glass sights it (1 is every time).</li>
+          <li>One line for each sky: {steps.map(([label], i) => `${label} ${i % DASH.length === 0 ? "solid" : "dashed"}`).join(", ")}.</li>
+          <li>The dashed grey line is 0.9, nine sightings in ten. A sky's reach is where its line drops below it: follow the
+            dot there straight down to the range axis and read the km.</li>
+          <li>Tap or move over the plot to read each line's exact value at a range.</li>
+        </ul>
+      </figcaption>
     </figure>
   );
 }
