@@ -173,7 +173,11 @@ t("a saved prediction the puzzle no longer offers is dropped on resume (ch2-p1 o
   assert.equal(okBack.prediction, "LWIR");
   assert.equal(okBack.reason.id, "same-everywhere");
   // a reason id the puzzle no longer lists is dropped; with no reason left, the pick is kept and a reason asked for
-  const gone = run(initial("p"), { type: "resume", draft: toDraft(ok), predict: { ...spec, reasons: [{ id: "other" }] } });
+  // (when the save knows its question and the question is unchanged)
+  const asked = run(initial("p"), { type: "toPredict" }, { type: "predict", value: "LWIR" }, { type: "reason", id: "same-everywhere" },
+    { type: "commitPrediction", prompt: "Which reaches further?" });
+  const gone = run(initial("p"), { type: "resume", draft: toDraft(asked),
+    predict: { ...spec, prompt: "Which reaches further?", reasons: [{ id: "other" }] } });
   assert.equal(gone.phase, "predict");
   assert.equal(gone.prediction, "LWIR");
   assert.equal(gone.reason.id, null);
@@ -181,5 +185,36 @@ t("a saved prediction the puzzle no longer offers is dropped on resume (ch2-p1 o
   assert.equal(predictionFits("no", { kind: "number", choices: null }), false);
   assert.equal(predictionFits(4.5, { kind: "number", choices: null }), true);
   assert.equal(predictionFits("up", { kind: "direction", choices: ["up", "down"] }), true);
+});
+t("a pick whose question was reworded is dropped, even when the choices are the same (ch2-p1, PLAN.md W62)", () => {
+  const frost = "Which glow-colour will reach further in the dry, cold Frostmarch?";
+  const south = "Which glow-colour will reach further in the warm, wet Steaming South?";
+  const now = { kind: "choice", choices: ["MWIR", "LWIR"], prompt: south,
+    reasons: [{ id: "wet-air-drinks-far-glow" }, { id: "frost-winner-everywhere" }, { id: "warm-place-far-glow" }] };
+  // the save remembers the question it answered
+  const s = run(initial("p", { band: "MWIR" }), { type: "toPredict" }, { type: "predict", value: "LWIR" },
+    { type: "reason", text: "dry air" }, { type: "commitPrediction", prompt: frost });
+  const d = JSON.parse(JSON.stringify(toDraft(s)));
+  assert.equal(d.predictPrompt, frost);
+  const back = run(initial("p", { band: "MWIR" }), { type: "resume", draft: d, predict: now });
+  assert.equal(back.phase, "predict");
+  assert.equal(back.prediction, null);
+  assert.deepEqual(back.reason, { id: null, text: "" });
+  assert.equal(back.candidate.band, "MWIR");
+  // the same question resumes as before, and keeps remembering it
+  const same = run(initial("p"), { type: "resume", draft: { ...d, predictPrompt: south }, predict: now });
+  assert.equal(same.phase, "design");
+  assert.equal(same.prediction, "LWIR");
+  assert.equal(toDraft(same).predictPrompt, south);
+  // a save from before the question was kept: an old reason id that is gone means the question changed
+  const legacy = { puzzle: "p", phase: "design" as const, prediction: "LWIR", reason: { id: "wet-air-far-glow", text: "" },
+    answers: {}, candidate: { band: "MWIR" }, hintsShown: 0, workingShown: false };
+  const old = run(initial("p"), { type: "resume", draft: legacy, predict: now });
+  assert.equal(old.phase, "predict");
+  assert.equal(old.prediction, null);
+  // an older save with a reason the puzzle still lists resumes as before
+  const kept = run(initial("p"), { type: "resume", draft: { ...legacy, reason: { id: "frost-winner-everywhere", text: "" } }, predict: now });
+  assert.equal(kept.phase, "design");
+  assert.equal(kept.prediction, "LWIR");
 });
 console.log(`${n} tests passed`);

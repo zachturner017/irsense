@@ -278,6 +278,15 @@ class Lesson:
 
 
 @dataclass(frozen=True)
+class Handoff:
+    """A closing word after a step, told by the step's mentor, before the player moves on. Only the Prologue's last
+    step has one: it says why the guild trusts the player with a real glass and names Chapter 1's first task. Story
+    only: no numbers, nothing graded."""
+    title: str
+    story: Text
+
+
+@dataclass(frozen=True)
 class Puzzle:
     id: str
     chapter: int
@@ -308,6 +317,7 @@ class Puzzle:
     method: Method | None = None             # how an estimate is reached
     graded: bool = True                      # False: a guided step (Prologue); checked, no stars, no ledger lock
     solve: dict | None = None                # {rule, ...params, frozen_with}: how freeze sets the requirement
+    handoff: Handoff | None = None           # the Prologue's last step only: the Artificer's charge before Chapter 1
 
     @property
     def is_proving(self) -> bool:
@@ -338,6 +348,22 @@ class Puzzle:
 
 
 @dataclass(frozen=True)
+class OutroVoice:
+    mentor: str
+    text: Text
+
+
+@dataclass(frozen=True)
+class Outro:
+    """The chapter's closing scene, shown at its end: what the player's work did for the riders. Told by one mentor
+    (``story``), then a line from each mentor whose puzzle it pays off. Story only: no numbers, nothing graded."""
+    title: str
+    mentor: str
+    story: Text
+    voices: tuple[OutroVoice, ...] = ()
+
+
+@dataclass(frozen=True)
 class Chapter:
     id: str
     number: int
@@ -352,6 +378,7 @@ class Chapter:
     lessons: tuple[str, ...] = ()
     sequence: tuple[tuple[str, str], ...] = ()   # ("lesson" | "puzzle", id) in play order
     economy: bool = False        # design rules, SWaP-C and the carry limit apply (economy.py; Chapter 3 on)
+    outro: Outro | None = None   # the closing scene at the chapter's end (not in the Prologue)
 
 
 @dataclass(frozen=True)

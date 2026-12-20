@@ -589,13 +589,13 @@ export function WyrmsightApp() {
                         // Enter commits once a prediction and a reason are in (Chapter 1 UX item 4)
                         if (e.key === "Enter" && !e.nativeEvent.isComposing && loop.prediction !== null && hasReason(loop.reason)) {
                           e.preventDefault();
-                          dispatch({ type: "commitPrediction" });
+                          dispatch({ type: "commitPrediction", prompt: puzzle.predict.prompt });
                         }
                       }} />
                   </label>
                 </fieldset>
                 <button type="button" className="primary" disabled={loop.prediction === null || !hasReason(loop.reason)}
-                  aria-describedby="ws-commit-why" onClick={() => dispatch({ type: "commitPrediction" })} data-testid="ws-commit">
+                  aria-describedby="ws-commit-why" onClick={() => dispatch({ type: "commitPrediction", prompt: puzzle.predict.prompt })} data-testid="ws-commit">
                   Commit prediction
                 </button>
                 {loop.prediction === null || !hasReason(loop.reason) ? (

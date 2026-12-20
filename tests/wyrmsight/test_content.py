@@ -217,7 +217,7 @@ BROKEN = [
      "'teatime' is not a prediction choice", None),
     (CH1, "    locks: [band]\n    reopened_by", "    locks: [band, site.local_hour]\n    reopened_by", "locked but not unlocked", None),
     ("equations.yaml", "'f_{slice}': share", "'f_{cell}': share", "symbol 'f_{cell}' is not written as it appears in latex", None),
-    (CH2, "resolve: {best_at_step: {control: band, step: Frostmarch}}", "resolve: {best_at_step: {control: band, step: Glass Sea}}",
+    (CH2, "resolve: {best_at_step: {control: band, step: Steaming South}}", "resolve: {best_at_step: {control: band, step: Glass Sea}}",
      "step 'Glass Sea' is not one of this puzzle's steps", None),
     (CH2, "resolve: {trend: {control: geometry.sensor_altitude_m, same_within: 0.05}}",
      "resolve: {trend: {control: geometry.sensor_altitude_m, same_within: 5}}", "trend takes control", None),
@@ -225,6 +225,11 @@ BROKEN = [
      "verdict takes pass", None),
     ("breeds.yaml", "area_m2: 6.0", "area_m2: -6.0", "breed 'copper-drake' is not a valid irst configuration", None),
     ("lexicon.yaml", "key: optics.cold_shield_efficiency", "key: optics.cold_shield", "is not a control of the", None),
+    (CH1, "        The Far Glow crystals are growing.", "        The Far Glow crystals are growing 12 times faster.",
+     "an outro states no numbers", None),
+    (CH1, "    - mentor: old-rider\n", "    - mentor: hask\n", "unknown mentor 'hask'", "mentor: hask"),
+    ("campaign/ch0.yaml", "\npuzzles:\n", "\noutro: {title: Too Soon, mentor: artificer, story: The end.}\n\npuzzles:\n",
+     "the Prologue has no outro", None),
     ("lexicon.yaml", "{term: Heat-light, real: Thermal infrared radiance, concept: true}",
      "{term: Heat-light, real: Thermal infrared radiance, concept: true, key: site.local_hour}", "exactly one of key", None),
 ]
@@ -290,6 +295,33 @@ def _card_parts(card) -> dict:
                 symbols=card["symbols"])
 
 
+def test_chapter_one_outro_pays_off_the_chapter(campaign):
+    """The closing scene (Zach, 2026-12-19): the Prologue's riders come back, told by the Master Artificer, and each
+    mentor whose puzzle it pays off speaks. Its claims rest on what passing the chapter guarantees."""
+    ch1 = next(c for c in campaign.chapters if c.number == 1)
+    o = ch1.outro
+    assert o is not None and o.mentor == "artificer"
+    assert o.story.story == "ch1-outro-what-the-glass-saw" and "same two riders" in o.story.text
+    # the Prologue opened with the riders at dusk and a poor glass; the outro answers both
+    prologue = (DATA_DIR / "story" / "prologue-aerie-calls.md").read_text()
+    assert "Two riders" in prologue and "poor glass" in prologue and "poor glass" in o.story.text
+    # each voice belongs to a mentor of the chapter (or the teller), in play order of what it pays off
+    voices = [v.mentor for v in o.voices]
+    assert voices == ["alchemist", "weather-scholar", "old-rider", "artificer"]
+    by_mentor = {campaign.puzzles[p].mentor for p in ch1.puzzles} | {o.mentor, "old-rider"}
+    assert set(voices) <= by_mentor and all(m in campaign.mentors for m in voices)
+    # the claims: the Far Glow (LWIR) is the only design that passes the First Proving, and 1.1's larger share is LWIR's
+    proving = campaign.puzzles[ch1.proving]
+    assert proving.test.reference_solution == {"band": "LWIR"} and {"band": "MWIR"} in proving.test.must_fail
+    assert "Far Glow" in o.story.text and "Far Glow" in o.voices[0].text.text
+    p12 = campaign.puzzles["ch1-p2-brightest"]
+    assert p12.test.reference_solution == {"band": "MWIR"}       # "the brightest glow is not the furthest reach" at noon
+    # the last line points to Chapter 2's opening (the redeploy request has fired by the chapter end)
+    assert "south" in o.voices[-1].text.text and "coast" in o.voices[-1].text.text
+    assert all(not any(ch.isdigit() for ch in t) for t in [o.story.text, *(v.text.text for v in o.voices)])
+    assert all(c.outro is None for c in campaign.chapters if c.number != 1)
+
+
 def test_every_equation_card_has_four_parts(campaign):
     """Every card, in every place it is served (puzzle, hint ladder, lesson, on its own), has words, the equation, a
     substitution line with numbers and no result, and its symbols written as they appear in the equation."""
@@ -327,6 +359,43 @@ def test_card_substitution_uses_the_puzzles_first_number(campaign):
     assert band.count("+") == 3 and "(T = 250" in band
     alone = T.equation_card(campaign.equations["wien-peak"])["substitution"]
     assert alone["source"] == "example" and "{1000\\ \\mathrm{K}}" in alone["tex"]
+
+
+def test_prologue_hands_off_to_chapter_one(campaign):
+    """The Prologue's last step carries the Artificer's handoff (Zach, 2026-12-19): a charge, not a conclusion. It names
+    1.1's task without its answer, states no numbers, and leaves the riders' return to Chapter 1's closing scene."""
+    steps = [campaign.puzzles[x] for x in campaign.chapters[0].puzzles]
+    assert campaign.chapters[0].prologue and [p.handoff is not None for p in steps] == [False, True]
+    h = steps[-1].handoff
+    assert steps[-1].mentor == "artificer" and h.title == "The First Real Glass"
+    text = h.story.text
+    assert not any(c.isdigit() for c in text)
+    assert "Alchemist" in text and "crystal" in text and "heat-light" in text      # 1.1, the Alchemist's crystals
+    first = campaign.puzzles[campaign.chapters[1].puzzles[0]]
+    assert first.id == "ch1-p1-heat-seen" and first.mentor == "alchemist"
+    assert "Far Glow" not in text and "Middle Glow" not in text                    # no answer given away
+    assert not any(p.handoff for p in campaign.puzzles.values() if p.chapter != 0)
+
+
+@pytest.mark.parametrize("old,new,msg", [
+    ("    handoff:\n      title: The First Real Glass\n      story: {story: prologue-handoff-first-glass}\n", "",
+     "the Prologue's last step, and only it, carries the handoff"),
+    ("    graded: false\n    title: \"0.2 Where", "    graded: false\n    handoff: {title: Early, story: Too soon.}\n    title: \"0.2 Where",
+     "the Prologue's last step, and only it, carries the handoff"),
+    ("story: {story: prologue-handoff-first-glass}", "story: Grow it by the 3rd.", "a handoff states no numbers"),
+    ("handoff:\n      title: The First Real Glass\n", "handoff:\n      title: The First Real Glass\n      mentor: alchemist\n",
+     "unknown key 'mentor'"),
+])
+def test_broken_handoff_is_reported(tmp_path, old, new, msg):
+    d = _copy(tmp_path)
+    _edit(d, "campaign/ch0.yaml", old, new)
+    assert any(msg in e.message for e in _errors(d)), [str(e) for e in _errors(d)]
+
+
+def test_handoff_only_in_the_prologue(tmp_path):
+    d = _copy(tmp_path)
+    _edit(d, CH1, "    title: Can Heat Be Seen?\n", "    title: Can Heat Be Seen?\n    handoff: {title: Onward, story: Go south.}\n")
+    assert any("only the Prologue's last step has a handoff" in e.message for e in _errors(d))
 
 
 def test_chapter_three_numbers_match_the_design(campaign):

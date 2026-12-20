@@ -101,7 +101,9 @@ def puzzle_public(p: M.Puzzle, c: M.Campaign | None = None) -> dict:
                 equations=[T.equation_card(c.equations[e], p) | dict(support=list(p.support.get(e, ())),
                                                                   in_use=c.equations[e].formula in {a.metric for a in p.answer})
                            for e in p.needs],
-                method=T.method(p.method))
+                method=T.method(p.method),
+                # the Prologue's last step: the Artificer's charge, shown before Chapter 1 begins
+                handoff=None if p.handoff is None else dict(title=p.handoff.title, story=p.handoff.story.text))
 
 
 def make_router(json_body: Callable[[Request], Awaitable[dict]], compute: Callable[..., Awaitable[Any]],
@@ -145,7 +147,10 @@ def make_router(json_body: Callable[[Request], Awaitable[dict]], compute: Callab
                                    prologue=ch.prologue, puzzles=[puzzle_summary(c.puzzles[pid]) for pid in ch.puzzles],
                                    sequence=[dict(kind=k, id=x, title=(c.lessons[x] if k == "lesson" else c.puzzles[x]).title,
                                                   mentor=(c.lessons[x] if k == "lesson" else c.puzzles[x]).mentor)
-                                             for k, x in ch.sequence])
+                                             for k, x in ch.sequence],
+                                   outro=None if ch.outro is None else dict(
+                                       title=ch.outro.title, mentor=ch.outro.mentor, story=ch.outro.story.text,
+                                       voices=[dict(mentor=v.mentor, text=v.text.text) for v in ch.outro.voices]))
                               for ch in c.chapters],
                     mentors={m.id: dict(name=m.name, role=m.role) for m in c.mentors.values()},
                     lexicon=[dict(term=e.term, real=e.real, key=e.key, preset=e.preset, output=e.output, page=e.page)

@@ -1,8 +1,10 @@
 // The Prologue, "The Aerie Calls": a story-led lesson and two guided steps, checked by the engine but not graded and
-// not recorded in the ledger (PLAN.md W26, W31). Progress is kept in browser storage beside the save.
+// not recorded in the ledger (PLAN.md W26, W31). Progress is kept in browser storage beside the save. After the last
+// step the Artificer gives the handoff to Chapter 1 (the step's `handoff`): why the guild trusts the player with a real
+// glass, and the first task.
 import { useEffect, useRef, useState } from "react";
 import { checkStep, fetchLesson, fetchPuzzle, loadPrologue, storePrologue } from "./api";
-import type { AnswerSpec, Campaign, Lesson, Puzzle, Verdict } from "./api";
+import type { AnswerSpec, Campaign, Handoff, Lesson, Puzzle, Verdict } from "./api";
 import { SpectrumPlot, type ExploreEvent } from "./SpectrumPlot";
 import { Derivation, EquationCardView, HintLadder, MethodView, Paragraphs } from "./Teaching";
 import { Tex } from "./Tex";
@@ -19,6 +21,14 @@ export function Prologue({ campaign, onDone }: { campaign: Campaign; onDone: () 
   const steps = chapter.sequence;
   const [step, setStep] = useState(() => loadPrologue(steps.length).step);
   const item = steps[step];
+  const last = steps[steps.length - 1];
+  // the handoff screen is not a step: it is not counted in "Step N of M", and a reload returns to the last step
+  const [handoff, setHandoff] = useState<Handoff | null>(null);
+  const [closing, setClosing] = useState(false);
+  useEffect(() => {
+    if (last?.kind !== "puzzle") return;
+    fetchPuzzle(last.id).then((p) => setHandoff(p.handoff ?? null)).catch(() => setHandoff(null));
+  }, [last?.id, last?.kind]);
 
   const heading = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
@@ -27,17 +37,35 @@ export function Prologue({ campaign, onDone }: { campaign: Campaign; onDone: () 
     if (!moved.current) return;
     window.scrollTo?.({ top: 0, behavior: "auto" });
     heading.current?.focus({ preventScroll: true });
-  }, [step]);
+  }, [step, closing]);
 
   const go = (i: number) => {
     moved.current = true;
     setStep(i);
     storePrologue({ step: i, done: false });
   };
+  const close = (on: boolean) => {
+    moved.current = true;
+    setClosing(on);
+  };
   const finish = () => {
     storePrologue({ step, done: true });
     onDone();
   };
+
+  if (closing && handoff) return (
+    <article className="ws-card" aria-labelledby="ws-title" data-testid="ws-prologue">
+      <div className="ws-step" key="handoff" data-testid="ws-handoff">
+        <Intro kicker="Prologue · Before Chapter 1" title={handoff.title} titleId="ws-title" headingRef={heading}
+          mentorId={last.mentor} mentors={campaign.mentors} where={placeFor(last.id)} banner={false} />
+        <Paragraphs text={handoff.story} testId="ws-handoff-story" />
+      </div>
+      <nav className="ws-nav" aria-label="Prologue steps">
+        <button type="button" onClick={() => close(false)} data-testid="ws-back">Back</button>
+        <button type="button" className="primary" onClick={finish} data-testid="ws-begin">Begin Chapter 1</button>
+      </nav>
+    </article>
+  );
 
   return (
     <article className="ws-card" aria-labelledby="ws-title" data-testid="ws-prologue">
@@ -53,6 +81,8 @@ export function Prologue({ campaign, onDone }: { campaign: Campaign; onDone: () 
         <button type="button" disabled={step === 0} onClick={() => go(step - 1)} data-testid="ws-back">Back</button>
         {step < steps.length - 1 ? (
           <button type="button" className="primary" onClick={() => go(step + 1)} data-testid="ws-next">Next: {steps[step + 1].title}</button>
+        ) : handoff ? (
+          <button type="button" className="primary" onClick={() => close(true)} data-testid="ws-next">Next: {handoff.title}</button>
         ) : (
           <button type="button" className="primary" onClick={finish} data-testid="ws-begin">Begin Chapter 1</button>
         )}

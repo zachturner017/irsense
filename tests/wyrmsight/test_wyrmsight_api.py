@@ -35,6 +35,11 @@ def test_campaign(client):
     assert all(p["gradeable"] for ch in c["chapters"] for p in ch["puzzles"])     # every value frozen (task 5)
     assert c["new_save"]["format"] == "wyrmsight-save/1" and c["new_save"]["position"]["puzzle"] == "ch1-p1-heat-seen"
     assert c["mentors"]["alchemist"]["name"]
+    # the Chapter 1 closing scene travels with the campaign; chapters without one say so
+    o = c["chapters"][1]["outro"]
+    assert o["title"] == "What the Glass Saw" and o["mentor"] == "artificer" and "two riders" in o["story"]
+    assert [v["mentor"] for v in o["voices"]] == ["alchemist", "weather-scholar", "old-rider", "artificer"]
+    assert c["chapters"][0]["outro"] is None and c["chapters"][2]["outro"] is None
 
 
 def test_puzzle_hides_the_answers(client):
@@ -135,6 +140,13 @@ def test_check_slices_step(client):
     v = client.post("/api/wyrmsight/check", json=dict(puzzle="ch0-p3-slices", answers={"stone-8-12": ref})).json()
     assert v["passed"] is True
     assert any("Adding the one-micron slices" in s for s in v["answers"][0]["working"]["steps"])
+
+
+def test_prologue_last_step_serves_the_handoff(client):
+    last = client.get("/api/wyrmsight/puzzle/ch0-p3-slices").json()
+    assert last["handoff"]["title"] == "The First Real Glass" and "Alchemist" in last["handoff"]["story"]
+    assert client.get("/api/wyrmsight/puzzle/ch0-p2-peak").json()["handoff"] is None
+    assert client.get("/api/wyrmsight/puzzle/ch1-p1-heat-seen").json()["handoff"] is None
 
 
 @pytest.mark.parametrize("payload,frag", [

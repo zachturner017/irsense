@@ -211,6 +211,20 @@ test("Prologue: lesson, peaks with a wrong answer that teaches, slices, then Cha
   // progress survives a reload; finishing opens puzzle 1.1, and the ledger is untouched
   await page.reload();
   await expect(page.getByTestId("ws-slice-table")).toBeVisible();
+  // the Artificer's handoff: why the guild trusts the player, and the first task, before Chapter 1 begins
+  await expect(page.getByTestId("ws-next")).toHaveText("Next: The First Real Glass");
+  await expect(page.getByRole("button", { name: "Skip the Prologue" })).toBeVisible();
+  await page.getByTestId("ws-next").click();
+  await expect(page.getByTestId("ws-handoff")).toBeVisible();
+  await expect(page.locator("#ws-title")).toBeFocused();
+  await expect(page.getByTestId("ws-intro-kicker")).toHaveText("Prologue · Before Chapter 1");
+  await expect(page.getByTestId("ws-mentor")).toHaveAttribute("data-mentor", "artificer");
+  await expect(page.getByTestId("ws-handoff-story")).toContainText("your first task is the Alchemist's");
+  await expect(page.getByRole("button", { name: "Skip the Prologue" })).toHaveCount(0);
+  await axe(page);
+  await page.getByTestId("ws-back").click();
+  await expect(page.getByTestId("ws-slice-table")).toBeVisible();
+  await page.getByTestId("ws-next").click();
   await page.getByTestId("ws-begin").click();
   await expect(page.getByTestId("ws-brief")).toContainText("305 K");
   await expect(page.getByTestId("ws-position")).toContainText("Can Heat Be Seen?");
@@ -352,6 +366,15 @@ test("Chapter 1: band choice, roosting hours, First Proving, redeploy report, ch
   await expect(page.getByTestId("ws-chapter-end")).toContainText("Chapter 1 complete");
   await expect(page.getByTestId("ws-end-map")).toHaveCount(0);                   // Chapter 1 has its painted end scene
   await expect(page.getByTestId("ws-chapter-end")).toContainText("Choose the Glow · Far Glow");
+  // the closing scene: the Prologue's riders come back, the Master Artificer tells it, and each mentor says what it did
+  await expect(page.getByTestId("ws-outro")).toContainText("What the Glass Saw");
+  await expect(page.getByTestId("ws-outro").getByTestId("ws-mentor")).toHaveAttribute("data-mentor", "artificer");
+  await expect(page.getByTestId("ws-outro-story")).toContainText("The same two riders");
+  for (const m of ["alchemist", "weather-scholar", "old-rider", "artificer"]) {
+    await expect(page.getByTestId(`ws-outro-voice-${m}`)).toBeVisible();
+  }
+  await expect(page.getByTestId("ws-outro-voice-old-rider").getByTestId("ws-portrait-old-rider")).toBeVisible();
+  await expect(page.getByRole("article", { name: "What the Glass Saw" })).toBeVisible();
   await expect(page.getByTestId("ws-drake-wings-raised")).toBeVisible();        // art: the drake raises its wings
   await expect(page.getByTestId("ws-medal-end")).toBeVisible();
   await axe(page);
@@ -849,16 +872,19 @@ test("Chapter 2: lessons first, engine-decided predictions with reasons, the fog
   await expect(page.getByTestId("ws-chapter-lesson")).toContainText("Water vapour");
   await page.getByTestId("ws-lesson-continue").click();
 
-  // 2.1: which colour reaches further in the Frostmarch? The engine says the Far Glow, though the Middle Glow wins here
+  // 2.1: which colour reaches further in the Steaming South, the sky the bench judges? The Middle Glow; this player
+  // guesses the Far Glow because it wins in the Frostmarch, and the debrief says why that does not carry over
   await page.getByTestId("ws-to-predict").click();
-  await page.getByTestId("ws-predict-MWIR").check();
-  await page.getByTestId("ws-reason-same-everywhere").check();
+  await expect(page.getByTestId("ws-predict-MWIR")).toBeVisible();
+  await expect(page.locator("body")).toContainText("Which glow-colour will reach further in the warm, wet Steaming South?");
+  await page.getByTestId("ws-predict-LWIR").check();
+  await page.getByTestId("ws-reason-frost-winner-everywhere").check();
   await page.getByTestId("ws-commit").click();
   await page.getByTestId("ws-u-band-MWIR").check();
   await expect(page.getByTestId("ws-reach-Frostmarch")).toContainText("km", { timeout: 30_000 });
   await page.getByTestId("ws-fire").click();
   await expect(page.getByTestId("ws-debrief")).toContainText("The design holds", { timeout: 30_000 });
-  await expect(page.getByTestId("ws-prediction-result")).toContainText("Far Glow");
+  await expect(page.getByTestId("ws-prediction-result")).toContainText("Middle Glow");
   await expect(page.getByTestId("ws-debrief")).toContainText("Which glow-colour wins depends on the air");
   await expect(page.getByTestId("ws-stars")).toContainText("★★☆");
   await expect(page.getByTestId("ws-stars")).toContainText("✓ finished · ✗ prediction not right · ✓ no hints");   // says which star is missing
@@ -902,6 +928,7 @@ test("Chapter 2: lessons first, engine-decided predictions with reasons, the fog
   await expect(page.getByTestId("ws-prediction-result")).toContainText("(right)");
   await lockWith(page);
   await expect(page.getByTestId("ws-chapter-end")).toContainText("Chapter 2 complete", { timeout: 30_000 });
+  await expect(page.getByTestId("ws-outro")).toHaveCount(0);                     // only Chapter 1 has a closing scene so far
   await expect(page.getByTestId("ws-chapter-end")).toContainText("The Thirsty Sky · Middle Glow");
   await expect(page.getByTestId("ws-chapter-end")).toContainText("Climb Above It · 6000 m");      // with its unit
   // no painted end scene yet: the map strip of both skies the Proving flew heads the card instead
@@ -969,14 +996,44 @@ test("Chapter 2: a 2.1 save from when it asked yes/no predicts again instead of 
   await expect(page.getByTestId("ws-predict-MWIR")).toBeVisible({ timeout: 30_000 });   // back at predict, not the bench
   await expect(page.getByTestId("ws-fire")).toHaveCount(0);
   await expect(page.locator("body")).not.toContainText("is not one of");
-  await page.getByTestId("ws-predict-LWIR").check();
-  await page.getByTestId("ws-reason-wet-air-far-glow").check();
+  await page.getByTestId("ws-predict-MWIR").check();
+  await page.getByTestId("ws-reason-wet-air-drinks-far-glow").check();
   await page.getByTestId("ws-commit").click();
   await page.getByTestId("ws-u-band-MWIR").check();
   await expect(page.getByTestId("ws-reach-Frostmarch")).toContainText("km", { timeout: 30_000 });
   await page.getByTestId("ws-fire").click();
   await expect(page.getByTestId("ws-debrief")).toContainText("The design holds", { timeout: 30_000 });
   await expect(page.locator("body")).not.toContainText("is not one of");
+});
+
+test("Chapter 2: a 2.1 pick made when it asked about the Frostmarch predicts again under the Steaming South question", async ({ page }) => {
+  // Zach: the prediction asked about the Frostmarch while the bench judged the Steaming South (PLAN.md W62). The choices
+  // stayed MWIR and LWIR, so an old pick still "fits"; its reason id is gone, which marks the question as changed
+  test.setTimeout(120_000);
+  await afterChapterOne(page);
+  await readLesson(page, "The Thirsty Sky");
+  await page.evaluate(() => {
+    const save = JSON.parse(localStorage.getItem("wyrmsight.save.v1")!);
+    save.position.draft = { puzzle: "ch2-p1-thirsty", phase: "design", prediction: "LWIR",
+      reason: { id: "wet-air-far-glow", text: "" }, answers: {}, candidate: { band: "MWIR" }, hintsShown: 0, workingShown: false };
+    localStorage.setItem("wyrmsight.save.v1", JSON.stringify(save));
+  });
+  await page.reload();
+  await expect(page.getByTestId("ws-predict-MWIR")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("ws-fire")).toHaveCount(0);
+  await expect(page.getByTestId("ws-predict-LWIR")).not.toBeChecked();
+  await expect(page.locator("body")).toContainText("warm, wet Steaming South");
+  await page.getByTestId("ws-predict-MWIR").check();
+  await page.getByTestId("ws-reason-wet-air-drinks-far-glow").check();
+  await page.getByTestId("ws-commit").click();
+  // the draft now keeps the question it answered
+  const kept = await page.evaluate(() => JSON.parse(localStorage.getItem("wyrmsight.save.v1")!).position.draft?.predictPrompt);
+  expect(kept).toContain("Steaming South");
+  await page.getByTestId("ws-u-band-MWIR").check();
+  await expect(page.getByTestId("ws-reach-Steaming South")).toContainText("km", { timeout: 30_000 });
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The design holds", { timeout: 30_000 });
+  await expect(page.getByTestId("ws-prediction-result")).toContainText("(right)");
 });
 
 test("art B1: the Aerie at dusk shows above the Prologue and Chapter 1 cards, and a phone keeps the brass tower", async ({ page }) => {
@@ -1125,7 +1182,7 @@ async function afterChapterTwo(page: Page) {
       ["ch1-p2-brightest", { candidate: { band: "MWIR" }, prediction: "MWIR" }],
       ["ch1-p3-roosting", { candidate: { "site.local_hour": 6.0 }, answers: { "hardest-hours": [6.0, 6.2] }, prediction: "dawn" }],
       ["ch1-proving", { candidate: { band: "LWIR" }, prediction: "LWIR" }],
-      ["ch2-p1-thirsty", { candidate: { band: "MWIR" }, prediction: "LWIR" }],
+      ["ch2-p1-thirsty", { candidate: { band: "MWIR" }, prediction: "MWIR" }],
       ["ch2-p2-fog", { answers: { "surviving-share": 0.19 } }],
       ["ch2-p3-climb", { candidate: { "geometry.sensor_altitude_m": 6000.0 }, prediction: "up" }],
       ["ch2-proving", { prediction: "yes" }],
@@ -1583,7 +1640,7 @@ test("Menu: Restart this chapter asks first, then resets only the current chapte
       ["ch1-p2-brightest", { candidate: { band: "MWIR" }, prediction: "MWIR" }],
       ["ch1-p3-roosting", { candidate: { "site.local_hour": 6.0 }, answers: { "hardest-hours": [6.0, 6.2] }, prediction: "dawn" }],
       ["ch1-proving", { candidate: { band: "LWIR" }, prediction: "LWIR" }],
-      ["ch2-p1-thirsty", { candidate: { band: "MWIR" }, prediction: "LWIR" }],
+      ["ch2-p1-thirsty", { candidate: { band: "MWIR" }, prediction: "MWIR" }],
       ["ch2-p2-fog", { answers: { "surviving-share": 0.19 } }],
     ];
     for (const [pid, j] of steps) {

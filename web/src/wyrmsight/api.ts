@@ -63,12 +63,24 @@ export interface Campaign {
     id: string; number: number; title: string; beat: string; proving: string; prologue: boolean; puzzles: PuzzleSummary[];
     /** each item names its mentor too, so a lesson or step can head its card before its own text arrives */
     sequence: { kind: "lesson" | "puzzle"; id: string; title: string; mentor: string }[];
+    /** the closing scene at the chapter's end, where the chapter has one: story only, no numbers */
+    outro?: ChapterOutro | null;
   }[];
   mentors: Record<string, { name: string; role: string }>;
   lexicon: LexiconEntry[];
   /** codex pages (one per breed); each opens once the chapter that meets the breed is done (Chapter 1 UX item 5) */
   codex?: { id: string; name: string; kind: string }[];
   new_save: SaveGame;
+}
+
+export interface ChapterOutro {
+  title: string;
+  /** who tells the story */
+  mentor: string;
+  /** paragraphs, separated by a blank line */
+  story: string;
+  /** a line from each mentor whose puzzle the chapter pays off */
+  voices: { mentor: string; text: string }[];
 }
 
 export interface LexiconEntry {
@@ -203,8 +215,17 @@ export interface AnswerSpec {
   tolerance: { rel?: number; abs?: number };
 }
 
+/** The mentor's closing word after the Prologue's last step, before Chapter 1: story only, no numbers. */
+export interface Handoff {
+  title: string;
+  /** paragraphs, separated by a blank line */
+  story: string;
+}
+
 export interface Puzzle extends PuzzleSummary {
   brief: string;
+  /** the Prologue's last step only */
+  handoff?: Handoff | null;
   predict: { kind: string; prompt: string; choices: string[] | null; unit: string | null; reasons: { id: string; text: string }[] };
   learning?: boolean;                 // hints and the working cost no stars (UX item 4)
   stars_note?: string | null;         // the stars rule, shown once before it first applies
