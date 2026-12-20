@@ -347,13 +347,15 @@ def test_stars_rule_is_noted_once_before_it_first_applies(camp):
 
 # ----------------------------------------------------------------------------- Chapter 2 (PLAN.md W51-W52)
 def test_ch2_predictions_are_decided_by_the_engine(camp):
-    """2.1 (best glow-colour in the Frostmarch), 2.3 (which way the reach moves as the patrol climbs) and the Second
+    """2.1 (best glow-colour in the Steaming South, where the design is judged), 2.3 (which way the reach moves as the patrol climbs) and the Second
     Proving (does your design hold) are resolved by engine runs."""
     from irsense.wyrmsight.solve import reference_ledger
     led = reference_ledger(camp, "ch2-p1-thirsty")
     v = J.judge(camp, led, "ch2-p1-thirsty", candidate={"band": "MWIR"}, prediction="MWIR")
-    assert v["passed"] and v["prediction"]["correct"] is False and v["prediction"]["answer"] == "LWIR"
-    v = J.judge(camp, led, "ch2-p1-thirsty", candidate={"band": "LWIR"}, prediction="LWIR")
+    assert v["passed"] and v["prediction"]["correct"] is True and v["prediction"]["answer"] == "MWIR"
+    v = J.judge(camp, led, "ch2-p1-thirsty", candidate={"band": "MWIR"}, prediction="LWIR")
+    assert v["passed"] and v["prediction"]["correct"] is False
+    v = J.judge(camp, led, "ch2-p1-thirsty", candidate={"band": "LWIR"}, prediction="MWIR")
     assert not v["passed"] and v["prediction"]["correct"] is True      # a design puzzle has no estimate to hide it behind
     led = reference_ledger(camp, "ch2-p3-climb")
     v = J.judge(camp, led, "ch2-p3-climb", candidate={"geometry.sensor_altitude_m": 6000.0}, prediction="up")
