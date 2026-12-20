@@ -102,8 +102,7 @@ test("puzzle 1.1: predict, miss, revise, pass, lock, resume after reload", async
   await expect(page.getByTestId("ws-stars")).toContainText("★★★");            // right prediction; the hint is free in Chapter 1 (W48)
   await expect(page.locator(".ws-physics .katex").first()).toBeVisible();
 
-  const res = await new AxeBuilder({ page }).withTags(AXE).analyze();
-  expect(res.violations.map((v) => `${v.id}: ${v.nodes[0]?.target?.join(" ")}`)).toEqual([]);
+  await axe(page);                                                            // waits out the debrief's fade-in first
 
   await expect(page.getByTestId("ws-ledger")).toHaveCount(0);                // no ledger on screen (Zach, 2026-12-13)
   await expect(page.getByTestId("ws-rationale")).toHaveCount(0);             // and no reason asked to lock
@@ -253,10 +252,9 @@ for (const scheme of ["light", "dark"] as const) {
     await page.getByTestId("ws-to-predict").click();
     await page.getByLabel("Middle Glow 3–5 µm").check();
     await giveReason(page);
-  await page.getByTestId("ws-commit").click();
+    await page.getByTestId("ws-commit").click();
     await page.getByTestId("ws-hint").click();
-    const res = await new AxeBuilder({ page }).withTags(AXE).analyze();
-    expect(res.violations.map((v) => `${v.id}: ${v.nodes[0]?.target?.join(" ")}`)).toEqual([]);
+    await axe(page);
   });
 }
 
