@@ -377,7 +377,7 @@ W52. **2.1 asks a different question.** The old prompt, "Will the glow-colour th
     hold the reach in the Frostmarch?", was yes for either glow-colour. The engine gives MWIR 51.7 km and LWIR beyond
     55 km against 22.7 km there. The new prompt is "Which glow-colour will reach further in the dry, cold Frostmarch?".
     The engine answers LWIR, although MWIR is the one that passes in the Steaming South: the best band depends on
-    the air.
+    the air. Superseded by W62.
 
 W53. **Chapter lessons are shown in the game.** Chapter 1's and Chapter 2's lessons (`before:` a puzzle) were served
     by the API but never shown, which broke "a lesson before a new idea". Each one now stands before its puzzle until
@@ -1861,3 +1861,27 @@ The painted world map (Midjourney, 1344 x 896, parchment) now heads the chapter 
 Tests: the UX 7 map test picks places by shape and by button; the motion test checks the ring under reduced motion.
 pytest 779 passed; Playwright 62 (61 in the full run plus the known "saving: a reload" flake, which passes alone).
 Screenshots are in project files wyrmsight/map/.
+
+### Fix: 2.1's prediction asks about the sky the bench judges (2026-12-19, Zach)
+
+Zach: the prediction "talks about the frost land where the far glow is best" but the design asks for the wet, humid area
+where the Middle Glow is best, so the two "weren't consistent". Confirmed from ch2.yaml: the prediction resolved
+`best_at_step` at Frostmarch (answer LWIR), while the requirement is the reach of 22.7 km at the Steaming South only
+(reference MWIR, must-fail LWIR).
+
+- **W62. 2.1 predicts for the Steaming South.** The prompt is now "Which glow-colour will reach further in the warm, wet
+  Steaming South?" and resolves at that step. **The right answer changes from the Far Glow (LWIR) to the Middle Glow
+  (MWIR).** Changing the design target instead was not possible: both glow-colours pass 22.7 km in the Frostmarch
+  (51.7 km and beyond 55 km), so there would be nothing to choose. The prediction now asks what the lesson teaches (warm
+  wet air drinks more heat-light), what the hint asks ("which glow-colour loses less of it?") and what the bench tests.
+  W52's point, that the best glow-colour depends on the air, moves into the reasons: one reason says the Frostmarch
+  winner wins everywhere, and its note gives the Frostmarch numbers against the Steaming South ones. All the reason
+  numbers are the ones `test_ch2_reason_claims` already checks (26.8 and 19.2 km; 51.7 and beyond 55 km; sky-drink).
+  New reason ids: `wet-air-drinks-far-glow`, `frost-winner-everywhere`, `warm-place-far-glow`.
+- **Saved drafts.** The choices stay MWIR and LWIR, so PR 11's check (is the pick still a choice?) would have kept a pick
+  made for the Frostmarch question. A draft now also keeps the question it answered (`predictPrompt`), and a pick whose
+  question was reworded is dropped on resume, so the player predicts again (the design is kept). A save from before this
+  has no question; there a picked reason id that is no longer listed counts as a reworded question. One gap: an old
+  in-progress draft whose reason was only typed, not picked, keeps its pick under the new question. Locked 2.1 decisions
+  keep the insight stars they were given.
+

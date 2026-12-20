@@ -857,16 +857,19 @@ test("Chapter 2: lessons first, engine-decided predictions with reasons, the fog
   await expect(page.getByTestId("ws-chapter-lesson")).toContainText("Water vapour");
   await page.getByTestId("ws-lesson-continue").click();
 
-  // 2.1: which colour reaches further in the Frostmarch? The engine says the Far Glow, though the Middle Glow wins here
+  // 2.1: which colour reaches further in the Steaming South, the sky the bench judges? The Middle Glow; this player
+  // guesses the Far Glow because it wins in the Frostmarch, and the debrief says why that does not carry over
   await page.getByTestId("ws-to-predict").click();
-  await page.getByTestId("ws-predict-MWIR").check();
-  await page.getByTestId("ws-reason-same-everywhere").check();
+  await expect(page.getByTestId("ws-predict-MWIR")).toBeVisible();
+  await expect(page.locator("body")).toContainText("Which glow-colour will reach further in the warm, wet Steaming South?");
+  await page.getByTestId("ws-predict-LWIR").check();
+  await page.getByTestId("ws-reason-frost-winner-everywhere").check();
   await page.getByTestId("ws-commit").click();
   await page.getByTestId("ws-u-band-MWIR").check();
   await expect(page.getByTestId("ws-reach-Frostmarch")).toContainText("km", { timeout: 30_000 });
   await page.getByTestId("ws-fire").click();
   await expect(page.getByTestId("ws-debrief")).toContainText("The design holds", { timeout: 30_000 });
-  await expect(page.getByTestId("ws-prediction-result")).toContainText("Far Glow");
+  await expect(page.getByTestId("ws-prediction-result")).toContainText("Middle Glow");
   await expect(page.getByTestId("ws-debrief")).toContainText("Which glow-colour wins depends on the air");
   await expect(page.getByTestId("ws-stars")).toContainText("★★☆");
   await expect(page.getByTestId("ws-stars")).toContainText("✓ finished · ✗ prediction not right · ✓ no hints");   // says which star is missing
@@ -933,14 +936,44 @@ test("Chapter 2: a 2.1 save from when it asked yes/no predicts again instead of 
   await expect(page.getByTestId("ws-predict-MWIR")).toBeVisible({ timeout: 30_000 });   // back at predict, not the bench
   await expect(page.getByTestId("ws-fire")).toHaveCount(0);
   await expect(page.locator("body")).not.toContainText("is not one of");
-  await page.getByTestId("ws-predict-LWIR").check();
-  await page.getByTestId("ws-reason-wet-air-far-glow").check();
+  await page.getByTestId("ws-predict-MWIR").check();
+  await page.getByTestId("ws-reason-wet-air-drinks-far-glow").check();
   await page.getByTestId("ws-commit").click();
   await page.getByTestId("ws-u-band-MWIR").check();
   await expect(page.getByTestId("ws-reach-Frostmarch")).toContainText("km", { timeout: 30_000 });
   await page.getByTestId("ws-fire").click();
   await expect(page.getByTestId("ws-debrief")).toContainText("The design holds", { timeout: 30_000 });
   await expect(page.locator("body")).not.toContainText("is not one of");
+});
+
+test("Chapter 2: a 2.1 pick made when it asked about the Frostmarch predicts again under the Steaming South question", async ({ page }) => {
+  // Zach: the prediction asked about the Frostmarch while the bench judged the Steaming South (PLAN.md W62). The choices
+  // stayed MWIR and LWIR, so an old pick still "fits"; its reason id is gone, which marks the question as changed
+  test.setTimeout(120_000);
+  await afterChapterOne(page);
+  await readLesson(page, "The Thirsty Sky");
+  await page.evaluate(() => {
+    const save = JSON.parse(localStorage.getItem("wyrmsight.save.v1")!);
+    save.position.draft = { puzzle: "ch2-p1-thirsty", phase: "design", prediction: "LWIR",
+      reason: { id: "wet-air-far-glow", text: "" }, answers: {}, candidate: { band: "MWIR" }, hintsShown: 0, workingShown: false };
+    localStorage.setItem("wyrmsight.save.v1", JSON.stringify(save));
+  });
+  await page.reload();
+  await expect(page.getByTestId("ws-predict-MWIR")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("ws-fire")).toHaveCount(0);
+  await expect(page.getByTestId("ws-predict-LWIR")).not.toBeChecked();
+  await expect(page.locator("body")).toContainText("warm, wet Steaming South");
+  await page.getByTestId("ws-predict-MWIR").check();
+  await page.getByTestId("ws-reason-wet-air-drinks-far-glow").check();
+  await page.getByTestId("ws-commit").click();
+  // the draft now keeps the question it answered
+  const kept = await page.evaluate(() => JSON.parse(localStorage.getItem("wyrmsight.save.v1")!).position.draft?.predictPrompt);
+  expect(kept).toContain("Steaming South");
+  await page.getByTestId("ws-u-band-MWIR").check();
+  await expect(page.getByTestId("ws-reach-Steaming South")).toContainText("km", { timeout: 30_000 });
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The design holds", { timeout: 30_000 });
+  await expect(page.getByTestId("ws-prediction-result")).toContainText("(right)");
 });
 
 test("art B1: the Aerie at dusk shows above the Prologue and Chapter 1 cards, and a phone keeps the brass tower", async ({ page }) => {
@@ -1089,7 +1122,7 @@ async function afterChapterTwo(page: Page) {
       ["ch1-p2-brightest", { candidate: { band: "MWIR" }, prediction: "MWIR" }],
       ["ch1-p3-roosting", { candidate: { "site.local_hour": 6.0 }, answers: { "hardest-hours": [6.0, 6.2] }, prediction: "dawn" }],
       ["ch1-proving", { candidate: { band: "LWIR" }, prediction: "LWIR" }],
-      ["ch2-p1-thirsty", { candidate: { band: "MWIR" }, prediction: "LWIR" }],
+      ["ch2-p1-thirsty", { candidate: { band: "MWIR" }, prediction: "MWIR" }],
       ["ch2-p2-fog", { answers: { "surviving-share": 0.19 } }],
       ["ch2-p3-climb", { candidate: { "geometry.sensor_altitude_m": 6000.0 }, prediction: "up" }],
       ["ch2-proving", { prediction: "yes" }],
@@ -1542,7 +1575,7 @@ test("Menu: Restart this chapter asks first, then resets only the current chapte
       ["ch1-p2-brightest", { candidate: { band: "MWIR" }, prediction: "MWIR" }],
       ["ch1-p3-roosting", { candidate: { "site.local_hour": 6.0 }, answers: { "hardest-hours": [6.0, 6.2] }, prediction: "dawn" }],
       ["ch1-proving", { candidate: { band: "LWIR" }, prediction: "LWIR" }],
-      ["ch2-p1-thirsty", { candidate: { band: "MWIR" }, prediction: "LWIR" }],
+      ["ch2-p1-thirsty", { candidate: { band: "MWIR" }, prediction: "MWIR" }],
       ["ch2-p2-fog", { answers: { "surviving-share": 0.19 } }],
     ];
     for (const [pid, j] of steps) {
