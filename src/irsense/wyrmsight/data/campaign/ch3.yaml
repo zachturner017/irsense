@@ -210,8 +210,7 @@ puzzles:
       nudge: A shorter focal length searches faster. Find how short you can go before the reach falls below the Marshal's.
       first_step: Test-fire the shortest and the longest focal length and compare the reach and the search time.
     brief: >
-      Choose the focal length for your lens. Find the shortest focal length, for the fastest search of the sector, that
-      still meets the reach over the Steaming South.
+      Choose the shortest focal length that still meets the reach over the Steaming South.
     use: [breed:copper-drake, region:steaming-south, setting:darkglass-watch]
     base:
       atmosphere: {visibility_km: 5.0}        # authoring input: the coast haze of Chapter 2's Proving
@@ -257,8 +256,8 @@ puzzles:
       it, it doesn't fly at all.
     teaches: [swapc, ifov-fov]
     brief: >
-      The Marshal flies your locked lens width, focal length, glow-colour and patrol height across the sector in both
-      the Frostmarch and the Steaming South, within the copper drake's carry limit.
+      Your locked lens width, focal length, glow-colour and patrol height must meet the reach in both the Frostmarch
+      and the Steaming South, within the copper drake's carry limit.
     use: [breed:copper-drake, setting:darkglass-watch]
     base:
       atmosphere: {visibility_km: 5.0}        # authoring input: the coast haze of Chapter 2's Proving

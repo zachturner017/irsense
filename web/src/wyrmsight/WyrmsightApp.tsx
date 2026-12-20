@@ -416,8 +416,10 @@ export function WyrmsightApp() {
     const i = chapter.puzzles.findIndex((p) => p.id === position);
     const name = chapter.title === summary?.title ? `Chapter ${chapter.number}` : `Chapter ${chapter.number}: ${chapter.title}`;
     if (i < 0 || !summary) return { long: name, short: `Ch ${chapter.number}` };
-    const n = `${i + 1} of ${chapter.puzzles.length}`;
-    return { long: `${name} · ${n} · ${summary.title}`, short: `Ch ${chapter.number} · ${i + 1}/${chapter.puzzles.length} · ${summary.title}` };
+    // counted as the brief's kicker counts: the Proving is not one of the puzzles, so 2.2 is "2/3" in both places
+    const c = puzzleCount(chapter, position);
+    if (!c) return { long: `${name} · ${summary.title}`, short: `Ch ${chapter.number} · ${summary.title}` };
+    return { long: `${name} · Puzzle ${c.n} of ${c.of} · ${summary.title}`, short: `Ch ${chapter.number} · ${c.n}/${c.of} · ${summary.title}` };
   })();
 
   // which screen is up: a change of screen fades the new one in, puts the page back at its top and the focus on its heading
@@ -531,7 +533,7 @@ export function WyrmsightApp() {
             {reopening ? <p className="banner" role="note" data-testid="ws-reopened">Reopened by a change request. Your previous design is filled in; lock it again when it holds.</p> : null}
             {puzzle.story ? <Paragraphs text={puzzle.story} testId="ws-story" /> : null}
             <p className="ws-brief" data-testid="ws-brief"><strong>{puzzle.brief}</strong></p>
-            {lessonFor ? <button type="button" className="ws-linkish" onClick={() => setRereading(true)} data-testid="ws-reread-lesson">
+            {lessonFor ? <button type="button" className="ws-linkish ws-reread" onClick={() => setRereading(true)} data-testid="ws-reread-lesson">
               Read the lesson again: {lessonFor.title}</button> : null}
             {puzzle.requirement.length ? (
               <p className="ws-needed" data-testid="ws-needed">
@@ -750,11 +752,16 @@ function Workbench(props: {
               <span className="ws-input">
                 <input type="text" inputMode="decimal" value={props.answers[a.id] ?? ""} disabled={!props.editable}
                   onChange={(e) => props.onAnswer(a.id, e.target.value)} onKeyDown={enter} data-testid={`ws-answer-${a.id}`}
-                  aria-describedby={a.metric === "band_emission_fraction" ? "ws-unit" : undefined} /> {a.metric === "band_emission_fraction" ? "%" : a.unit ?? ""}
+                  aria-describedby={a.metric === "band_emission_fraction" ? "ws-unit" : a.metric === "range_pd90_ratio" ? "ws-ratio-unit" : undefined} /> {a.metric === "band_emission_fraction" ? "%" : a.unit ?? ""}
               </span>
             </label>
           ))}
           {percent ? <span id="ws-unit" className="ws-note">Enter shares in percent.</span> : null}
+          {puzzle.answer.some((a) => a.metric === "range_pd90_ratio") ? (
+            // a ratio of two reaches: say plainly that it is a bare number, and what it means
+            <span id="ws-ratio-unit" className="ws-note" data-testid="ws-ratio-unit">A plain number with no units: one reach in km divided
+              by the other, as written above. 0.5 would mean half the reach is left.</span>
+          ) : null}
           </div>
           {props.beside}
           {puzzle.answer.some((a) => a.kind !== "interval") ? (
@@ -876,9 +883,16 @@ function ChapterMap({ campaign, save, position, inPrologue, onPrologue, onClose,
 /** The line over a puzzle's title: its chapter and its place in it ("Chapter 2 · Puzzle 1 of 3", or the Proving). */
 function puzzleKicker(chapter: Campaign["chapters"][number], pid: string): string {
   if (pid === chapter.proving) return `Chapter ${chapter.number} · The Proving`;
+  const c = puzzleCount(chapter, pid);
+  return c ? `Chapter ${chapter.number} · Puzzle ${c.n} of ${c.of}` : `Chapter ${chapter.number}`;
+}
+
+/** A puzzle's number among its chapter's puzzles, the Proving left out (null for the Proving or an unknown id). The
+    header and the brief's kicker both count this way, so they never disagree. */
+function puzzleCount(chapter: Campaign["chapters"][number], pid: string | null): { n: number; of: number } | null {
   const plain = chapter.puzzles.filter((p) => p.id !== chapter.proving);
   const i = plain.findIndex((p) => p.id === pid);
-  return i < 0 ? `Chapter ${chapter.number}` : `Chapter ${chapter.number} · Puzzle ${i + 1} of ${plain.length}`;
+  return i < 0 ? null : { n: i + 1, of: plain.length };
 }
 
 function opensOnCommit(p: Puzzle): string {

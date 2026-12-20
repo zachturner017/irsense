@@ -1231,7 +1231,7 @@ test("Chapter 1 UX: place in the header, Continue on the landing, look back from
 
   // item 1: a phone header names the puzzle's number and title
   await expect(page.getByTestId("ws-position").locator(".ws-pos-short")).toBeVisible();
-  await expect(page.getByTestId("ws-position").locator(".ws-pos-short")).toHaveText("Ch 1 · 1/4 · Can Heat Be Seen?");
+  await expect(page.getByTestId("ws-position").locator(".ws-pos-short")).toHaveText("Ch 1 · 1/3 · Can Heat Be Seen?");
   await expect(page.getByTestId("ws-position").locator(".ws-pos-long")).toBeHidden();       // the long form is for wide screens
 
   // item 3: the full scene on the brief (in 1.1, the chapter's title card), a thin strip once working
@@ -1257,7 +1257,7 @@ test("Chapter 1 UX: place in the header, Continue on the landing, look back from
   await page.goto("/");
   await expect(page.getByTestId("landing-continue")).toContainText("Chapter 1, Brightest Is Not Best");
   await page.getByTestId("landing-learn").click();
-  await expect(page.getByTestId("ws-position").locator(".ws-pos-short")).toHaveText("Ch 1 · 2/4 · Brightest Is Not Best");
+  await expect(page.getByTestId("ws-position").locator(".ws-pos-short")).toHaveText("Ch 1 · 2/3 · Brightest Is Not Best");
 
   // the skip link takes the focus past the header
   await page.keyboard.press("Tab");
@@ -1423,6 +1423,51 @@ test("intro heads: a kicker, the title in the display face, a large portrait; Ch
   await axe(page);
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await axe(page);
+});
+
+test("puzzle briefs: the header and the kicker count alike, the strip names the puzzle's own region, the lesson link sits on its own line", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await afterChapterOne(page);
+  // lock 2.1 by the API and mark its lessons read, so 2.2's brief is up
+  const ok = await page.evaluate(async () => {
+    const save = JSON.parse(localStorage.getItem("wyrmsight.save.v1")!);
+    const r = await fetch("api/wyrmsight/lock", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ save, puzzle: "ch2-p1-thirsty", hints_used: 0, candidate: { band: "MWIR" }, prediction: "MWIR" }) });
+    if (!r.ok) return await r.text();
+    localStorage.setItem("wyrmsight.save.v1", JSON.stringify((await r.json()).save));
+    localStorage.setItem("wyrmsight.lessons.v1", JSON.stringify(["ch2-l1-thirsty-air", "ch2-l2-fog"]));
+    return "ok";
+  });
+  expect(ok).toBe("ok");
+  await page.reload();
+  const head = page.getByTestId("ws-intro");
+  await expect(page.locator("#ws-title")).toHaveText("Valley Fog");
+  // the Proving is not counted among the puzzles in either place (it was "2/4" over "Puzzle 2 of 3")
+  await expect(page.getByTestId("ws-position").locator(".ws-pos-short")).toHaveText("Ch 2 · 2/3 · Valley Fog");
+  await expect(head.getByTestId("ws-intro-kicker")).toHaveText("Chapter 2 · Puzzle 2 of 3");
+  // the fog puzzle flies the Aerie's own air, in a valley below it
+  await expect(head.getByTestId("ws-intro-place")).toHaveText("Valleys below the Aerie");
+  // the lesson link and the button never share a line or touch, on a phone
+  const link = (await page.getByTestId("ws-reread-lesson").boundingBox())!;
+  const btn = (await page.getByTestId("ws-to-predict").boundingBox())!;
+  expect(btn.y).toBeGreaterThanOrEqual(link.y + link.height + 8);
+  expect(link.x + link.width).toBeLessThanOrEqual(390);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  // the story line and the task line no longer say the same thing twice
+  await expect(page.getByTestId("ws-story")).not.toContainText("reach");
+  await axe(page);
+
+  // the work: the plot says how to read it, and the slate says the answer is a bare ratio
+  await page.getByTestId("ws-to-predict").click();
+  await expect(page.getByTestId("ws-pd-plot")).toBeVisible({ timeout: 30_000 });
+  const howto = page.getByTestId("ws-pd-howto");
+  await expect(howto).toContainText("How to read this plot");
+  await expect(howto).toContainText("clear solid, fog dashed");
+  await expect(howto).toContainText("follow the dot there straight down to the range axis");
+  await expect(page.getByTestId("ws-ratio-unit")).toContainText("A plain number with no units");
+  await expect(page.getByTestId("ws-answer-surviving-share")).toHaveAttribute("aria-describedby", "ws-ratio-unit");
   await axe(page);
 });
 
