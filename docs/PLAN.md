@@ -1886,6 +1886,30 @@ where the Middle Glow is best, so the two "weren't consistent". Confirmed from c
   keep the insight stars they were given.
 
 
+### Clarify 2.3 Climb Above It and add a sight-lines picture (2026-12-20, Zach)
+
+Zach asked why higher is better: a longer slant range should mean more humid air to look through, and getting above
+the haze should be like looking through a cloud, the same amount either way. Checked against the engine with 2.3's own
+config (tropical air, 30 °C, 85 % RH, haze visibility 5 km, drake at 500 m): the water vapour (AFGL tropical profile,
+scaled to the surface humidity) and the haze (boundary-layer aerosol with a 1.2 km scale height plus a free-troposphere
+part with a 4 km one) both thin steadily with height and have no top. So it is not a layer to climb out of; the drake is
+always in the thickest air. What changes is how much of the sight line runs through that thick air. At the same slant
+range a line from 12 km drops through it steeply and a line from 3 km slants through it for much of its length; a
+longer line from the same height is both longer and flatter, so it crosses more.
+
+- **W63. 2.3's words follow the engine's air, and a picture follows the graded answer.** The lesson now says the air
+  thins with height and has no top, that air near the ground counts for far more than the same length high up, and that
+  climbing makes the line both longer and steeper (which wins "has to be tested", as before, so the answer is not given
+  away). The nudge asks how much of the line runs through the thick, wet air, not only how long it is. The right reason
+  "Climbing puts the wettest, haziest air below the patrol" was misleading (the drake is in that air at any height) and
+  is now "From higher up, less of the sight line runs through the thick, wet air near the ground", under a new id,
+  `less-in-the-wet`, so older saved drafts drop the old pick. The reason notes keep their checked numbers (24.1 and
+  40.6 km; sky-drink) and now say why. The debrief shows a schematic (SightLines.tsx): two sight lines of the same
+  length to the same low drake, bold where they cross the thickest air, over haze that fades out upward; no numbers, not
+  to scale, alt text on the SVG and a caption. It shows only once the verdict carries the prediction's answer.
+  Grading, requirement and solve are unchanged. `test_ch2_climb_path_claims` checks the claims against the engine.
+  Screenshots are in project files wyrmsight/climb-pictogram/.
+
 ### Wording and layout sweep: Prologue, Chapter 1, Chapter 2 (2026-12-20, Zach)
 
 Every screen of the Prologue and Chapters 1 and 2 was played through at 390 and 1440 px, light and dark, and read for
