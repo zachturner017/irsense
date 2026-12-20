@@ -1697,12 +1697,12 @@ test("Menu: Restart this chapter asks first, then resets only the current chapte
   await expect(pos).toContainText("Chapter 2");
 });
 
-test("Chapter 2 region backdrops: the coast over its lessons and puzzles, the north over the Second Proving, the fog keeps its map strip", async ({ page }) => {
+test("Chapter 2 region backdrops: the coast over its lessons and puzzles, both skies blended over the Second Proving, the fog keeps its map strip", async ({ page }) => {
   test.setTimeout(120_000);
   await afterChapterOne(page);
   const backdrop = page.getByTestId("ws-backdrop");
   const art = backdrop.locator("img.ws-backdrop-art");
-  const loaded = () => art.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0);
+  const loaded = () => art.first().evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0);
   // 2.1's lesson and brief: the Steaming South (art B2), with no dusk wash and no drake, named on a chip, not the map strip
   await expect(page.getByTestId("ws-chapter-lesson")).toBeVisible();
   await expect(backdrop).toHaveAttribute("data-scene", "steaming-south");
@@ -1744,10 +1744,15 @@ test("Chapter 2 region backdrops: the coast over its lessons and puzzles, the no
   await lockTo([["ch2-p2-fog", { answers: { "surviving-share": 0.19 } }]]);
   await expect(page.locator("#ws-title")).toHaveText("Climb Above It");
   await expect(backdrop).toHaveAttribute("data-scene", "steaming-south");
-  // the Second Proving: the Frostmarch (art B3), its chip naming both skies the Proving flies
+  // the Second Proving flies both skies: the Frostmarch (art B3) fades into the Steaming South across the strip
   await lockTo([["ch2-p3-climb", { candidate: { "geometry.sensor_altitude_m": 6000.0 }, prediction: "up" }]]);
   await expect(page.getByTestId("ws-position")).toContainText("The Second Proving");
-  await expect(backdrop).toHaveAttribute("data-scene", "frostmarch");
+  await expect(backdrop).toHaveAttribute("data-scene", "both-skies");
+  await expect(art.first()).toHaveAttribute("data-file", "frostmarch");
+  const blend = backdrop.locator("img.ws-backdrop-blend");
+  await expect(blend).toHaveAttribute("data-file", "steaming-south");
+  expect(await blend.evaluate((e) => getComputedStyle(e).maskImage || getComputedStyle(e).webkitMaskImage)).toContain("linear-gradient");
+  await expect.poll(() => blend.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
   await expect(page.getByTestId("ws-backdrop-place")).toHaveText("Frostmarch · Steaming South");
   await expect(page.getByTestId("ws-intro-map")).toHaveCount(0);
   await expect.poll(loaded).toBe(true);

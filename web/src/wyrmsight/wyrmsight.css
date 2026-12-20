@@ -215,11 +215,26 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 .ws-backdrop-frostmarch { background: #8a9aa6; }
 .ws-backdrop-steaming-south img.ws-backdrop-art { object-position: 50% 62%; }
 .ws-backdrop-frostmarch img.ws-backdrop-art { object-position: 50% 42%; }
+/* Both skies (the Second Proving): the Frostmarch, its fortress on the left, fades into the Steaming South, its fortress on
+   the right, across the middle of the strip. Each painting is cropped toward its own fortress. */
+.ws-backdrop-both-skies { background: #6a7a70; }
+.ws-backdrop-both-skies img.ws-backdrop-art { position: absolute; inset: 0; object-position: 0% 42%; }
+.ws-backdrop-both-skies img.ws-backdrop-blend { object-position: 100% 62%;
+  -webkit-mask-image: linear-gradient(to right, transparent 30%, #000 70%); mask-image: linear-gradient(to right, transparent 30%, #000 70%); }
 .ws-backdrop .ws-backdrop-place { top: auto; bottom: 10px; right: 10px; max-width: calc(100% - 20px); }
 @media (max-width: 600px) {
   .ws-backdrop-steaming-south img.ws-backdrop-art { object-position: 100% 60%; }
   .ws-backdrop-frostmarch img.ws-backdrop-art { object-position: 6% 50%; }
-  .ws-backdrop .ws-backdrop-place { bottom: 8px; right: 8px; max-width: calc(100% - 16px); }
+  .ws-backdrop-both-skies img.ws-backdrop-art { object-position: 0% 50%; }
+  .ws-backdrop-both-skies img.ws-backdrop-blend { object-position: 100% 60%;
+    -webkit-mask-image: linear-gradient(to right, transparent 25%, #000 75%); mask-image: linear-gradient(to right, transparent 25%, #000 75%); }
+  /* Both skies (the Second Proving): the Frostmarch, its fortress on the left, fades into the Steaming South, its fortress on
+   the right, across the middle of the strip. Each painting is cropped toward its own fortress. */
+.ws-backdrop-both-skies { background: #6a7a70; }
+.ws-backdrop-both-skies img.ws-backdrop-art { position: absolute; inset: 0; object-position: 0% 42%; }
+.ws-backdrop-both-skies img.ws-backdrop-blend { object-position: 100% 62%;
+  -webkit-mask-image: linear-gradient(to right, transparent 30%, #000 70%); mask-image: linear-gradient(to right, transparent 30%, #000 70%); }
+.ws-backdrop .ws-backdrop-place { bottom: 8px; right: 8px; max-width: calc(100% - 16px); }
 }
 
 /* Art D1: the copper drake perched on the Aerie ledge in Chapter 1, facing the brass instrument tower. Its feet sit on
@@ -365,6 +380,8 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 }
 .ws-backdrop-steaming-south.ws-backdrop-compact img.ws-backdrop-art { object-position: 50% 64%; }
 .ws-backdrop-frostmarch.ws-backdrop-compact img.ws-backdrop-art { object-position: 50% 46%; }
+.ws-backdrop-both-skies.ws-backdrop-compact img.ws-backdrop-art { object-position: 0% 46%; }
+.ws-backdrop-both-skies.ws-backdrop-compact img.ws-backdrop-blend { object-position: 100% 64%; }
 @media (max-width: 600px) {
   .ws-backdrop-steaming-south.ws-backdrop-compact img.ws-backdrop-art { object-position: 100% 64%; }
   .ws-backdrop-frostmarch.ws-backdrop-compact img.ws-backdrop-art { object-position: 10% 46%; }
