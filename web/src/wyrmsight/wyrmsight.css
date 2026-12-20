@@ -208,14 +208,31 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
   .ws-backdrop img { object-position: 84% 70%; }
 }
 
+/* Art B2 the Steaming South (the brass fortress on the right cliff over the river mouth) and B3 the Frostmarch (the domed
+   fortress on the left peak, the frozen lake below). Neither gets a sky wash; each crop keeps its fortress in view. The
+   region's name sits on the dark chip of the map strip it replaces, at the strip's foot, so its contrast is the chip's. */
+.ws-backdrop-steaming-south { background: #4a5a3c; }
+.ws-backdrop-frostmarch { background: #8a9aa6; }
+.ws-backdrop-steaming-south img.ws-backdrop-art { object-position: 50% 62%; }
+.ws-backdrop-frostmarch img.ws-backdrop-art { object-position: 50% 42%; }
+/* Both skies (the Second Proving): the Frostmarch, its fortress on the left, fades into the Steaming South, its fortress on
+   the right, across the middle of the strip. Each painting is cropped toward its own fortress. */
+.ws-backdrop-both-skies { background: #6a7a70; }
+.ws-backdrop-both-skies img.ws-backdrop-art { position: absolute; inset: 0; object-position: 0% 42%; }
+.ws-backdrop-both-skies img.ws-backdrop-blend { object-position: 100% 62%;
+  -webkit-mask-image: linear-gradient(to right, transparent 30%, #000 70%); mask-image: linear-gradient(to right, transparent 30%, #000 70%); }
 /* Art B4 the valley under the Aerie (the brass fortress on the left crag, the village and the river on the valley floor,
    the peaks behind) with its fog layer over it for Valley Fog. Each crop keeps the fortress, the village and the floor the
-   fog sinks. The place's name sits on the dark chip of the map strip it replaces, at the strip's foot, so its contrast is
-   the chip's. */
+   fog sinks. */
 .ws-backdrop-valley-fog { background: #9a9a8c; }
 .ws-backdrop-valley-fog img.ws-backdrop-art { object-position: 50% 64%; }
 .ws-backdrop .ws-backdrop-place { top: auto; bottom: 10px; right: 10px; max-width: calc(100% - 20px); }
 @media (max-width: 600px) {
+  .ws-backdrop-steaming-south img.ws-backdrop-art { object-position: 100% 60%; }
+  .ws-backdrop-frostmarch img.ws-backdrop-art { object-position: 6% 50%; }
+  .ws-backdrop-both-skies img.ws-backdrop-art { object-position: 0% 50%; }
+  .ws-backdrop-both-skies img.ws-backdrop-blend { object-position: 100% 60%;
+    -webkit-mask-image: linear-gradient(to right, transparent 25%, #000 75%); mask-image: linear-gradient(to right, transparent 25%, #000 75%); }
   .ws-backdrop-valley-fog img.ws-backdrop-art { object-position: 30% 70%; }
   .ws-backdrop .ws-backdrop-place { bottom: 8px; right: 8px; max-width: calc(100% - 16px); }
 }
@@ -379,8 +396,14 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
   .ws-backdrop-compact img.ws-backdrop-art { object-position: 84% 80%; }
   .ws-backdrop-compact .ws-drake-perched { width: 30%; left: 6%; bottom: 3%; }
 }
+.ws-backdrop-steaming-south.ws-backdrop-compact img.ws-backdrop-art { object-position: 50% 64%; }
+.ws-backdrop-frostmarch.ws-backdrop-compact img.ws-backdrop-art { object-position: 50% 46%; }
+.ws-backdrop-both-skies.ws-backdrop-compact img.ws-backdrop-art { object-position: 0% 46%; }
+.ws-backdrop-both-skies.ws-backdrop-compact img.ws-backdrop-blend { object-position: 100% 64%; }
 .ws-backdrop-valley-fog.ws-backdrop-compact img.ws-backdrop-art, .ws-backdrop-valley-fog.ws-backdrop-compact .ws-fog-banks { object-position: 50% 74%; }
 @media (max-width: 600px) {
+  .ws-backdrop-steaming-south.ws-backdrop-compact img.ws-backdrop-art { object-position: 100% 64%; }
+  .ws-backdrop-frostmarch.ws-backdrop-compact img.ws-backdrop-art { object-position: 10% 46%; }
   .ws-backdrop-valley-fog.ws-backdrop-compact img.ws-backdrop-art, .ws-backdrop-valley-fog.ws-backdrop-compact .ws-fog-banks { object-position: 30% 76%; }
 }
 /* a wide table's caption no longer stretches the table past a phone's width (the debrief's reach-by-stage table was cut off) */

@@ -359,6 +359,9 @@ test("Chapter 1: band choice, roosting hours, First Proving, redeploy report, ch
   // the redeploy request fires on the First Proving's lock; the Far Glow still holds
   await expect(page.getByTestId("ws-request")).toContainText("The Aerie redeploys to the Steaming South", { timeout: 30_000 });
   await expect(page.getByTestId("ws-request-pass")).toContainText("holds the reach");
+  // the request stands under the painting of where the Aerie goes (art B2), named on its chip
+  await expect(page.getByTestId("ws-backdrop")).toHaveAttribute("data-scene", "steaming-south");
+  await expect(page.getByTestId("ws-backdrop-place")).toHaveText("The Steaming South");
   await expect(page.getByTestId("ws-request")).toContainText("sky-drink");
   await axe(page);
   await page.getByTestId("ws-request-continue").click();
@@ -961,10 +964,10 @@ test("Chapter 2 on a phone: the brief, the controls and the fog plot fit the scr
   await expect(page.getByTestId("ws-world-here-aerie")).toHaveCount(0);
   await page.getByTestId("ws-map-close").click();
 
-  // 2.1: the brief opens on its region strip, and the band choice and the reach table fit
+  // 2.1: the brief opens on its painted region (art B2), and the band choice and the reach table fit
   await readLesson(page, "The Thirsty Sky");
-  await expect(page.getByTestId("ws-intro-map")).toBeVisible();
-  await expect(page.getByTestId("ws-intro-place")).toHaveText("The Steaming South");
+  await expect(page.getByTestId("ws-backdrop")).toHaveAttribute("data-scene", "steaming-south");
+  await expect(page.getByTestId("ws-backdrop-place")).toHaveText("The Steaming South");
   await fits();
   await predictAndDesign(page, "MWIR");
   await page.getByTestId("ws-u-band-MWIR").check();
@@ -1495,12 +1498,12 @@ test("intro heads: a kicker, the title in the display face, a large portrait; Ch
   await expect(head).toHaveClass(/ws-intro-compact/);
   expect((await page.getByTestId("ws-portrait-alchemist").boundingBox())!.width).toBeCloseTo(96, 0);
 
-  // Chapter 2: the lesson opens on the Steaming South, cut from the world map, named on a solid chip
+  // Chapter 2: the lesson opens on the painted Steaming South (art B2), named on a solid chip, so its head has no map strip
   await afterChapterOne(page);
   const lesson = page.getByTestId("ws-chapter-lesson");
   await expect(lesson.getByTestId("ws-intro-kicker")).toHaveText("Chapter 2 · Lesson");
-  await expect(lesson.getByTestId("ws-intro-map")).toBeVisible();
-  await expect(lesson.getByTestId("ws-intro-place")).toHaveText("The Steaming South");
+  await expect(lesson.getByTestId("ws-intro-map")).toHaveCount(0);
+  await expect(page.getByTestId("ws-backdrop-place")).toHaveText("The Steaming South");
   await expect(lesson.getByTestId("ws-portrait-weather-scholar")).toBeVisible();
   await settle(page);
   await axe(page);
@@ -1710,6 +1713,75 @@ test("Menu: Restart this chapter asks first, then resets only the current chapte
   await page.reload();
   await expect(pos).toContainText("1 of");
   await expect(pos).toContainText("Chapter 2");
+});
+
+test("Chapter 2 region backdrops: the coast over its lessons and puzzles, both skies blended over the Second Proving, the valley under the fog", async ({ page }) => {
+  test.setTimeout(120_000);
+  await afterChapterOne(page);
+  const backdrop = page.getByTestId("ws-backdrop");
+  const art = backdrop.locator("img.ws-backdrop-art");
+  const loaded = () => art.first().evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0);
+  // 2.1's lesson and brief: the Steaming South (art B2), with no dusk wash and no drake, named on a chip, not the map strip
+  await expect(page.getByTestId("ws-chapter-lesson")).toBeVisible();
+  await expect(backdrop).toHaveAttribute("data-scene", "steaming-south");
+  await expect(backdrop.locator(".ws-backdrop-sky")).toHaveCount(0);
+  await expect(backdrop).toHaveAttribute("data-subject", "");
+  await expect(page.getByTestId("ws-backdrop-place")).toHaveText("The Steaming South");
+  await expect(page.getByTestId("ws-intro-map")).toHaveCount(0);
+  await expect.poll(loaded).toBe(true);
+  await page.getByTestId("ws-lesson-continue").click();
+  await expect(page.getByTestId("ws-brief")).toBeVisible();
+  await expect(backdrop).toHaveAttribute("data-scene", "steaming-south");
+  // past the brief the strip thins as Chapter 1's does, and the chip drops to screen readers only
+  await page.getByTestId("ws-to-predict").click();
+  await expect(backdrop).toHaveAttribute("data-compact", "true");
+  await expect(page.getByTestId("ws-backdrop-place")).toHaveClass(/ws-visually-hidden/);
+
+  const lockTo = async (steps: [string, Record<string, unknown>][]) => {
+    const ok = await page.evaluate(async (steps) => {
+      let save = JSON.parse(localStorage.getItem("wyrmsight.save.v1")!);
+      for (const [pid, j] of steps) {
+        const r = await fetch("api/wyrmsight/lock", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ save, puzzle: pid, hints_used: 0, ...j }) });
+        if (!r.ok) return `${pid}: ${await r.text()}`;
+        save = (await r.json()).save;
+      }
+      localStorage.setItem("wyrmsight.save.v1", JSON.stringify(save));
+      localStorage.setItem("wyrmsight.lessons.v1", JSON.stringify(["ch2-l1-thirsty-air", "ch2-l2-fog", "ch2-l3-path"]));
+      return "ok";
+    }, steps);
+    expect(ok).toBe("ok");
+    await page.reload();
+  };
+  // 2.2 Valley Fog leaves the coast for its own painting (art B4), the valleys below the Aerie
+  await lockTo([["ch2-p1-thirsty", { candidate: { band: "MWIR" }, prediction: "MWIR" }]]);
+  await expect(page.locator("#ws-title")).toHaveText("Valley Fog");
+  await expect(backdrop).toHaveAttribute("data-scene", "valley-fog");
+  await expect(page.getByTestId("ws-backdrop-place")).toHaveText("Valleys below the Aerie");
+  // 2.3 is set on the coast again
+  await lockTo([["ch2-p2-fog", { answers: { "surviving-share": 0.19 } }]]);
+  await expect(page.locator("#ws-title")).toHaveText("Climb Above It");
+  await expect(backdrop).toHaveAttribute("data-scene", "steaming-south");
+  // the Second Proving flies both skies: the Frostmarch (art B3) fades into the Steaming South across the strip
+  await lockTo([["ch2-p3-climb", { candidate: { "geometry.sensor_altitude_m": 6000.0 }, prediction: "up" }]]);
+  await expect(page.getByTestId("ws-position")).toContainText("The Second Proving");
+  await expect(backdrop).toHaveAttribute("data-scene", "both-skies");
+  await expect(art.first()).toHaveAttribute("data-file", "frostmarch");
+  const blend = backdrop.locator("img.ws-backdrop-blend");
+  await expect(blend).toHaveAttribute("data-file", "steaming-south");
+  expect(await blend.evaluate((e) => getComputedStyle(e).maskImage || getComputedStyle(e).webkitMaskImage)).toContain("linear-gradient");
+  await expect.poll(() => blend.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
+  await expect(page.getByTestId("ws-backdrop-place")).toHaveText("Frostmarch · Steaming South");
+  await expect(page.getByTestId("ws-intro-map")).toHaveCount(0);
+  await expect.poll(loaded).toBe(true);
+  await axe(page);
+  // on a phone the painting fits the width and the chip stays inside it
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  const box = (await backdrop.boundingBox())!, chip = (await page.getByTestId("ws-backdrop-place").boundingBox())!;
+  expect(chip.x).toBeGreaterThanOrEqual(box.x);
+  expect(chip.x + chip.width).toBeLessThanOrEqual(box.x + box.width);
+  await axe(page);
 });
 
 /** A player who has locked the first n decisions of Chapters 1 and 2 (seeded through the API). */
