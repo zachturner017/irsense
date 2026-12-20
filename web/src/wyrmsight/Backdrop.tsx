@@ -37,9 +37,10 @@ const SCREEN_BACKDROP: Record<string, string> = {
 /** Which drake stands in each chapter's scene: Chapter 1 is about the copper drake, so it perches on the ledge. */
 const CHAPTER_SUBJECT: Record<number, Subject> = { 1: "perched" };
 
-/** Chapter title cards (art C1, C2): a text-free painting that opens the chapter; the game sets the title over it. C2 shows
- * the Steaming South's wet air drinking the distance: the near drake sharp, the far ones fading into the haze. */
-const CHAPTER_TITLE_CARD: Record<number, string> = { 1: "title-heat-of-wyrms", 2: "title-thirsty-sky" };
+/** Chapter title cards (art C1-C3): a text-free painting that opens the chapter; the game sets the title over it. C2 shows
+ * the Steaming South's wet air drinking the distance: the near drake sharp, the far ones fading into the haze. C3 is the
+ * Lensgrinder at his bench holding up the first darkglass, opaque black with only a reflection (germanium, not glass). */
+const CHAPTER_TITLE_CARD: Record<number, string> = { 1: "title-heat-of-wyrms", 2: "title-thirsty-sky", 3: "title-darkglass" };
 
 export type Subject = "perched" | "wings-raised";
 
@@ -59,7 +60,7 @@ export function titleCardFor(chapter: number | null | undefined): string | null 
 export function TitleCardImg(props: { card: string; className: string; sizes: string }) {
   const [ref, loaded, onLoad] = useLoaded();
   return (
-    <img ref={ref} onLoad={onLoad} data-loaded={loaded} className={props.className} src={`${ART}/title/${props.card}-840.webp`}
+    <img ref={ref} onLoad={onLoad} data-loaded={loaded} data-card={props.card} className={props.className} src={`${ART}/title/${props.card}-840.webp`}
       srcSet={`${ART}/title/${props.card}-840.webp 840w, ${ART}/title/${props.card}-1680.webp 1680w`} sizes={props.sizes}
       width={1680} height={688} alt="" decoding="async" />
   );

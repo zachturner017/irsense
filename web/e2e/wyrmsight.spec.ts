@@ -1630,11 +1630,11 @@ test("art C1, U3 and D6: the Chapter 1 title card opens 1.1 and heads the map, s
   expect(await story.evaluate((e) => getComputedStyle(e).color)).toBe("rgb(43, 33, 22)");
   await axe(page);
 
-  // the same painting heads Chapter 1 on the chapter map; Chapter 2 has its own (art C2), Chapter 3 none yet
+  // the same painting heads Chapter 1 on the chapter map; Chapters 2 and 3 have their own (art C2, C3)
   await page.getByTestId("ws-position").click();
   await expect(page.getByTestId("ws-map-ch1").locator(".ws-map-chapter-art")).toHaveCount(1);
   await expect(page.getByTestId("ws-map-ch2").locator(".ws-map-chapter-art")).toHaveAttribute("src", /title-thirsty-sky/);
-  await expect(page.getByTestId("ws-map-ch3").locator(".ws-map-chapter-art")).toHaveCount(0);
+  await expect(page.getByTestId("ws-map-ch3").locator(".ws-map-chapter-art")).toHaveAttribute("src", /title-darkglass/);
   await page.getByTestId("ws-position").click();
 
   // a phone keeps the drake inside the title card's crop (it spans about 52%-90% across the painting)
@@ -1952,7 +1952,25 @@ test("Chapter 3 sweep: the Lensgrinder's workshop and the high patrol, guild lab
   await axe(page);
   await page.getByTestId("ws-lesson-continue").click();
   await expect(page.getByTestId("ws-brief")).toBeVisible();
-  await expect(scene).toHaveAttribute("data-scene", "workshop");
+  // 3.1 opens the chapter, so its brief shows the title card (art C3) in place of the strip
+  const card = page.getByTestId("ws-title-card");
+  await expect(card).toHaveAttribute("data-card", "title-darkglass");
+  await expect(card).toContainText("Darkglass");
+  await expect.poll(() => card.locator("img").evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
+  await expect(scene).toHaveCount(0);
+  await axe(page);
+  // on a phone the crop keeps both the raised lens (about 13%-20% across) and his face (about 57%-72%)
+  await page.setViewportSize({ width: 390, height: 844 });
+  const shown = await card.locator("img").evaluate((i: HTMLImageElement) => {
+    const box = i.getBoundingClientRect();
+    const scale = Math.max(box.width / i.naturalWidth, box.height / i.naturalHeight);
+    const pos = parseFloat(getComputedStyle(i).objectPosition.split(" ")[0]) / 100;
+    const left = (i.naturalWidth * scale - box.width) * pos / scale;
+    return { left: left / i.naturalWidth, right: (left + box.width / scale) / i.naturalWidth };
+  });
+  expect(shown.left).toBeLessThan(0.13);
+  expect(shown.right).toBeGreaterThan(0.72);
+  await page.setViewportSize({ width: 1600, height: 1000 });
   // the story sets the scene; the task is the brief's alone
   await expect(page.getByTestId("ws-story")).not.toContainText("crystal grain");
 

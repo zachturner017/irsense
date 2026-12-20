@@ -528,6 +528,8 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
   .ws-titlecard-art { object-position: 82% 40%; }
   /* C2: the drake flies a little left of C1's, so the crop sits further left to keep its head and near wing */
   .ws-titlecard[data-card="title-thirsty-sky"] .ws-titlecard-art { object-position: 70% 40%; }
+  /* C3: the lens is at the far left and his face right of centre, so the crop sits left to hold both */
+  .ws-titlecard[data-card="title-darkglass"] .ws-titlecard-art { object-position: 30% 30%; }
   .ws-titlecard-band { padding: 36px 14px 10px; }
   .ws-titlecard-title { font-size: 22px; }
 }
@@ -539,6 +541,9 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
   object-position: 60% 40%; border-radius: 6px; margin: 0 0 8px; background: #2a2520;
   opacity: 0; transition: opacity var(--ws-slow) var(--ws-ease); }
 .ws .ws-map-chapter-art[data-loaded="true"] { opacity: 1; }
+/* C3's subject is a figure, not a sky: keep the top of the painting so his head and the raised lens stay in */
+.ws-titlecard-art[data-card="title-darkglass"] { object-position: 50% 15%; }
+.ws .ws-map-chapter-art[data-card="title-darkglass"] { object-position: 50% 10%; }
 
 /* Parchment (art U3) under story and lesson text: the tile, calmed by a cream wash so dark ink holds AAA contrast on
    its darkest fibre (7.0:1 in light, 5.6:1 in dark, where the sheet is dimmed a little so it doesn't glare). The ink is
