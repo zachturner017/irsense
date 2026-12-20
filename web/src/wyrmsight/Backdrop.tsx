@@ -9,8 +9,10 @@ import type { RefObject } from "react";
 const CHAPTER_BACKDROP: Record<number, string> = { 0: "aerie-dusk", 1: "aerie-dusk" };
 /** Screens painted with their own place, ahead of their chapter's backdrop: Chapter 2 travels to the coast and the north
  * (art B2 the Steaming South, B3 the Frostmarch, B5 the high patrol over the Steaming South's haze), and Valley Fog and
- * its lesson show art B4, the valley under the Aerie with the fog layer over it. A screen not listed shows its chapter's
- * backdrop, or, with none (Chapter 3), the world-map strip in its card head. Keys are lesson, puzzle and change-request ids. */
+ * its lesson show art B4, the valley under the Aerie with the fog layer over it. Chapter 3 is cut at the Lensgrinder's
+ * bench (art B6, the workshop) and flown over the coast at patrol height (B5) and in both skies. A screen not listed
+ * shows its chapter's backdrop, or, with none, the world-map strip in its card head. Keys are lesson, puzzle and
+ * change-request ids. */
 const SCREEN_BACKDROP: Record<string, string> = {
   "ch2-l1-thirsty-air": "steaming-south",
   "ch2-p1-thirsty": "steaming-south",
@@ -22,6 +24,15 @@ const SCREEN_BACKDROP: Record<string, string> = {
   // the Second Proving flies both skies: the Frostmarch on the left fades into the Steaming South on the right
   "ch2-proving": "both-skies",
   "cr-steaming-south": "steaming-south",
+  // Chapter 3: the lessons and 3.1 at the Lensgrinder's workshop (art B6); the lens and focal-length puzzles fly the glass
+  // over the Steaming South sector from the patrol height locked in 2.3 (B5); the Third Proving flies both skies
+  "ch3-l1-blur": "workshop",
+  "ch3-p1-blur": "workshop",
+  "ch3-l2-weight": "workshop",
+  "ch3-l3-view": "workshop",
+  "ch3-p2-aperture": "high-patrol",
+  "ch3-p3-focal": "high-patrol",
+  "ch3-proving": "both-skies",
 };
 /** Which drake stands in each chapter's scene: Chapter 1 is about the copper drake, so it perches on the ledge. */
 const CHAPTER_SUBJECT: Record<number, Subject> = { 1: "perched" };
@@ -127,7 +138,7 @@ function BlendImg({ file }: { file: string }) {
 
 /** A painted scene strip: B1 the Aerie at dusk (with a violet sky wash, since its painted sky runs grey to tan), B2 the
  * Steaming South, B5 its high patrol or B3 the Frostmarch, or the two blended for a Proving that flies both, or B4 the
- * valley under the Aerie, whose fog layer thickens with the sky; a drake on top. A place away from the Aerie names itself
+ * valley under the Aerie, whose fog layer thickens with the sky, or B6 the Lensgrinder's workshop; a drake on top. A place away from the Aerie names itself
  * on a solid chip, never on the paint, as the map strip it stands in for did. */
 export function Backdrop(props: { scene: string; subject?: Subject | null; hero?: boolean; compact?: boolean; place?: string | null; sky?: Sky | null }) {
   const { scene, subject, hero, compact, place } = props;

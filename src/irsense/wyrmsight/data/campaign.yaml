@@ -18,10 +18,10 @@ equations: equations.yaml
 mentors:   # names are placeholders (game design doc, "Cast")
   - {id: artificer, name: Master Artificer Wenna Orrel, role: "Head of the guild; the Prologue"}
   - {id: wing-marshal, name: Wing Marshal Ysolde Kade, role: "The customer; requirements, change requests and the Provings"}
-  - {id: quartermaster, name: Quartermaster Bram Tollock, role: "SWaP-C budget and margin"}
+  - {id: quartermaster, name: Quartermaster Bram Tollock, role: "Weight, power and coin"}
   - {id: weather-scholar, name: Weather-Scholar Isaura Venn, role: "Atmosphere"}
   - {id: lensgrinder, name: Lensgrinder Odo Harrow, role: "Optics"}
   - {id: alchemist, name: Alchemist Mirelle Quane, role: "Detectors"}
-  - {id: clockwright, name: Clockwright Tamsin Gear, role: "Jitter, stabilization and scan"}
+  - {id: clockwright, name: Clockwright Tamsin Gear, role: "Steadiness and the sky-sweep"}
   - {id: sigil-reader, name: Sigil-Reader Corvin Ash, role: "Noise, threshold and false alarms"}
   - {id: old-rider, name: Old Rider Hask, role: "Mission context and the field view"}

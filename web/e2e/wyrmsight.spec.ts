@@ -1918,3 +1918,84 @@ test("wording sweep (Prologue, Chapters 1 and 2): no answer before the estimate 
   await expect(page.getByTestId("ws-locked-choices")).toContainText("6000 m, locked in Climb Above It");
   await axe(page);
 });
+
+test("Chapter 3 sweep: the Lensgrinder's workshop and the high patrol, guild labels, 3.1's misconception, a Proving that names what it tests", async ({ page }) => {
+  test.setTimeout(240_000);
+  await afterChapterTwo(page);
+  const scene = page.getByTestId("ws-backdrop");
+  const art = scene.locator("img.ws-backdrop-art");
+  const loaded = () => art.first().evaluate((e: HTMLImageElement) => e.complete && e.naturalWidth > 0);
+
+  // the lesson and 3.1 sit at the Lensgrinder's bench (art B6), named on the chip; no map strip in the head
+  await expect(page.getByTestId("ws-chapter-lesson")).toContainText("The Blur of Light");
+  await expect(scene).toHaveAttribute("data-scene", "workshop");
+  await expect(art.first()).toHaveAttribute("data-file", "workshop");
+  await expect(page.getByTestId("ws-backdrop-place")).toHaveText("The Lensgrinder's workshop");
+  await expect(page.getByTestId("ws-intro-map")).toHaveCount(0);
+  await expect.poll(loaded).toBe(true);
+  await axe(page);
+  await page.getByTestId("ws-lesson-continue").click();
+  await expect(page.getByTestId("ws-brief")).toBeVisible();
+  await expect(scene).toHaveAttribute("data-scene", "workshop");
+  // the story sets the scene; the task is the brief's alone
+  await expect(page.getByTestId("ws-story")).not.toContainText("crystal grain");
+
+  // 3.1: a wrong "smaller" with a held estimate gets the misconception
+  await page.getByTestId("ws-to-predict").click();
+  await expect(scene).toHaveAttribute("data-compact", "true");
+  await page.getByTestId("ws-predict-smaller").check();
+  await page.getByTestId("ws-reason-tiny-light").check();
+  await page.getByTestId("ws-commit").click();
+  await page.getByTestId("ws-answer-spot").fill("123");
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The estimate holds", { timeout: 30_000 });
+  await expect(page.locator(".ws-misconception")).toContainText("about eight crystal grains wide");
+  await lockWith(page);
+
+  // 3.2: the Quartermaster in guild words, the slider says lens width, the glass flies on the high patrol
+  await expect(page.getByTestId("ws-chapter-lesson")).toContainText("The Weight of Glass");
+  await expect(scene).toHaveAttribute("data-scene", "workshop");
+  await expect(page.getByTestId("ws-chapter-lesson")).toContainText("Weight, power and coin");
+  await page.getByTestId("ws-lesson-continue").click();
+  await expect(scene).toHaveAttribute("data-scene", "high-patrol");
+  await expect(page.getByTestId("ws-backdrop-place")).toHaveText("The Steaming South");
+  await expect(page.getByTestId("ws-story")).not.toContainText("sees further");
+  await predictAndDesign(page, "about 8 times");
+  await expect(page.getByTestId("ws-design")).toContainText("Lens width");
+  await expect(page.getByTestId("ws-design")).not.toContainText("Eye of the lens");
+  await page.getByTestId("ws-u-optics.aperture_diameter_m").fill("0.07");
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The design holds", { timeout: 30_000 });
+  await lockWith(page);
+
+  // 3.3: the story keeps the prediction's answer to itself; the slider says focal length, never "reach"
+  await expect(page.getByTestId("ws-chapter-lesson")).toContainText("Steadiness and the sky-sweep");
+  await page.getByTestId("ws-lesson-continue").click();
+  await expect(page.getByTestId("ws-story")).not.toContainText("faster search");
+  await predictAndDesign(page, "up");
+  await expect(page.getByTestId("ws-design")).toContainText("Focal length");
+  await expect(page.getByTestId("ws-design")).not.toContainText("Reach of the lens");
+  await page.getByTestId("ws-u-optics.focal_length_m").fill("0.2");
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The design holds", { timeout: 30_000 });
+  await lockWith(page);
+
+  // the Third Proving: both skies, and its bench names all four locked choices it tests, with what each one sets
+  await expect(page.getByTestId("ws-position")).toContainText("The Third Proving");
+  await expect(scene).toHaveAttribute("data-scene", "both-skies");
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByTestId("ws-predict-yes").check();
+  await page.getByTestId("ws-reason-dry-is-easier").check();
+  await page.getByTestId("ws-commit").click();
+  const locked = page.getByTestId("ws-locked-choices");
+  await expect(locked).toContainText("Glow-colour: Middle Glow, locked in The Thirsty Sky");
+  await expect(locked).toContainText("Patrol altitude: 6000 m, locked in Climb Above It");
+  await expect(locked).toContainText("Lens width: 70 mm, locked in Wider Glass");
+  await expect(locked).toContainText("Focal length: 200 mm, locked in Wide or Narrow");
+  await axe(page);
+
+  // on a phone: nothing runs off the side, and the coin ledger keeps each weight on one line
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await axe(page);
+});

@@ -1942,3 +1942,50 @@ and grading are unchanged; 2.3 was left alone (another thread is rewording it). 
   Steaming South report no longer points to a "debrief" that is not on the screen.
 
 Tests: `test_misconception_waits_for_the_estimate`; the Playwright test "wording sweep" plays each fix.
+
+### Chapter 3: the Lensgrinder's workshop (art B6) and a wording and layout sweep (2026-12-20, Zach)
+
+Every Chapter 3 screen (three lessons, three briefs, the work benches, the debriefs, the Third Proving and the chapter
+end) was played through at 390 and 1440 px, light and dark, as the Prologue to Chapter 2 sweep (W64) did. Grading,
+numbers and requirements are unchanged.
+
+**Art.** Chapter 3 showed only the world-map strip. Through Backdrop.tsx's SCREEN_BACKDROP (PRs 20, 22, 23):
+
+- B6 the Lensgrinder's workshop (candidate A, upscaled; cropped to 7:3, WebP 1680/840 wide, 196/62 KB) over the three
+  lessons and 3.1, named "The Lensgrinder's workshop" on the place chip (the map strip, where it still shows, names it
+  too). The painting is dark and busy, so it stays a strip with no words on it but the chip; crops keep the lathe and
+  the lens racks.
+- 3.2 Wider Glass and 3.3 Wide or Narrow fly the glass over the Steaming South sector from the 6000 m patrol height
+  locked in 2.3, so they show B5 the high patrol, chip "The Steaming South", as 2.3 does.
+- The Third Proving flies both skies, so it shows the Second Proving's "both-skies" blend.
+
+**Wording and layout.**
+
+- **W65. 3.1 has a misconception.** A wrong "smaller" gets (once the estimate holds, W64): the blur spot is not the
+  wavelength but 2.44 × wavelength × F-number; at F/12 it is about eight crystal grains wide, and only glass near F/1
+  brings a Middle Glow spot inside one grain. `test_ch3_p1_claims` checks both claims from the puzzle's own data sheet
+  with `airy_diameter_um` (8.2 grains; 12.2 µm at F/1 and 5 µm, under the 15 µm grain).
+- **W66. Lexicon: "Lens width" and "Focal length".** The design doc's guild terms "Eye of the lens" and "Reach of the
+  lens" labelled the 3.2 and 3.3 sliders, while every lesson, brief, data sheet and hint says "lens width" and "focal
+  length", and "reach" is the sighting reach everywhere else (a "Reach of the lens: 200 mm" slider beside "Sighting
+  reach 64.7 km" read as the same thing). The guild lens now shows "Lens width" and "Focal length"; the real lens is
+  unchanged (Aperture diameter, Focal length).
+- **Mentor roles in guild words.** The Quartermaster's "SWaP-C budget and margin" reads "Weight, power and coin", the
+  Clockwright's "Jitter, stabilization and scan" reads "Steadiness and the sky-sweep" (both first speak in Chapter 3).
+- **Stories no longer repeat the task or give the prediction away.** 3.1's story asked "how wide is its blur spot,
+  next to one crystal grain?", which the brief and the prediction then asked again; 3.3's story said "a shorter focal
+  length gives a wider view and a faster search", the answer to its own prediction; 3.2's repeated the lesson's "a wider
+  lens sees further". Each now sets the scene and leaves the task to the brief.
+- **The Third Proving's bench names what it tests.** It listed "70 mm, locked in Wider Glass · 200 mm, locked in Wide
+  or Narrow": two bare numbers, and not the glow-colour and patrol height its brief names. The list now follows the
+  Proving's `depends_on` (sent in the puzzle summary), across chapters, and labels each row: "Glow-colour: Middle Glow,
+  locked in Thirsty Air … Lens width: 70 mm … Focal length: 200 mm". The Second Proving's list gains the labels too.
+- **Phone layout.** "F-number" broke across lines as "F-" / "number" in the lesson, the reference card and the hints; it
+  is written with a non-breaking hyphen. The coin ledger's numbers no longer wrap ("0.864" / "kg").
+
+Not changed (judgement calls): 3.1's reference card shows the worked example with the puzzle's own numbers
+(d = 2.44 × 4.2 µm × 12) from the start, as its `support: [card, worked_example]` asks, which leaves the slate a
+multiplication; the Wing Marshal's role still reads "The customer".
+
+Tests: `test_ch3_p1_claims`, `test_ch3_p1_misconception_on_a_held_estimate`; the Playwright test "Chapter 3 sweep"
+checks the paintings, chips, labels, the misconception and the Proving's list.

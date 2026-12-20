@@ -8,8 +8,8 @@ lexicon:
   - {term: Heat-light, real: Thermal infrared radiance, concept: true}
   - {term: Glow-colour, real: Spectral band (Near / Middle / Far Glow = SWIR / MWIR / LWIR), preset: band}
   - {term: Darkglass, real: Infrared optical material (germanium and others), key: optics.transmission}
-  - {term: Eye of the lens, real: Aperture diameter, key: optics.aperture_diameter_m}
-  - {term: Reach of the lens, real: Focal length, key: optics.focal_length_m}
+  - {term: Lens width, real: Aperture diameter, key: optics.aperture_diameter_m}
+  - {term: Focal length, real: Focal length, key: optics.focal_length_m}
   - {term: Grinding true, real: Wavefront error, key: optics.wfe_rms_waves_at_band_center}
   - {term: The lens's own warmth, real: Optics self-emission, key: optics.emissivity_total}
   - {term: Heat-drinking crystal, real: Photon detector, concept: true, note: "the only detector kind the pages offer"}

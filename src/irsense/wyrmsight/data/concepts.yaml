@@ -38,11 +38,11 @@ concepts:
     name: The blur of light through a lens
     text: >
       Light passing through a round lens spreads into a small blur spot, even through perfect glass. The spot is wider
-      for longer wavelengths and for slower glass (a larger F-number).
+      for longer wavelengths and for slower glass (a larger F‑number).
   - id: f-number
     name: The speed of the glass
     text: >
-      The F-number is the focal length divided by the width of the lens. Small F-numbers are "fast" glass: bright, with
+      The F‑number is the focal length divided by the width of the lens. Small F‑numbers are "fast" glass: bright, with
       a small blur spot, but harder to make well.
   - id: swapc
     name: Weight, power, size and cost
