@@ -573,8 +573,8 @@ def _working(a: M.AnswerItem, ref: float, steps: dict | None = None) -> dict | N
     if a.metric == "range_pd90_ratio" and steps:
         num, den = steps[a.args["num"]]["range_pd90_km"], steps[a.args["den"]]["range_pd90_km"]
         return dict(equation=r"\frac{R_{90}(\text{%s})}{R_{90}(\text{%s})}" % (a.args["num"], a.args["den"]),
-                    steps=[f"Where the {a.args['den']} curve crosses Pd 0.9: {den['value_km']:.1f} km.",
-                           f"Where the {a.args['num']} curve crosses Pd 0.9: {num['value_km']:.1f} km.",
+                    steps=[f"The {a.args['den']} curve crosses Pd 0.9 at {den['value_km']:.1f} km.",
+                           f"The {a.args['num']} curve crosses Pd 0.9 at {num['value_km']:.1f} km.",
                            f"{num['value_km']:.1f} km ÷ {den['value_km']:.1f} km = {ref:.2f}."],
                     functions=["irsense.irst.evaluate"])
     return None

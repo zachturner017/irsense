@@ -35,11 +35,14 @@ lessons:
     builds_on: [absorption]
     sections:
       - text: >
-          Fog is made of tiny droplets and haze of fine dust. They do not drink heat-light; they knock it aside, out of
-          the line of sight. Light that is knocked aside never reaches the instrument.
+          Fog is made of tiny water droplets, and haze of fine dust. Neither drinks heat-light; they knock it aside, out
+          of the line of sight. Light that is knocked aside never reaches the instrument.
       - text: >
           Only the part of the path inside the fog is affected. A line of sight that crosses a shallow fog layer loses
           less than one that runs along inside it.
+      - text: >
+          In Valley Fog you read reach off a plot of the chance of sighting a drake against its distance. Reach is still
+          the distance at which the glass sees a drake nine times in ten, so it sits where a curve drops below 0.9.
   - id: ch2-l3-path
     before: ch2-p3-climb
     title: Height and Path
@@ -64,13 +67,13 @@ puzzles:
     mentor: weather-scholar
     story: >
       The riders posted to the Steaming South say the heat-glass that served them in the Frostmarch now goes blind in
-      the warm, wet coastal air. The Weather-Scholar needs a glow-colour that still meets the Marshal's reach there.
+      the warm, wet coastal air.
     teaches: [absorption, band-preset]
     hints:
       nudge: Wet air drinks heat-light. Which glow-colour loses less of it on the way?
       first_step: Test-fire one glow-colour in the Steaming South step and compare its reach with the Frostmarch step.
     brief: >
-      The Aerie's riders fly the Steaming South. Choose the glow-colour that meets the reach in its warm, wet air.
+      Choose the glow-colour that meets the Marshal's reach in the Steaming South.
     use: [breed:copper-drake, setting:aerie-patrol]
     steps:
       - {label: Steaming South, use: [region:steaming-south]}
@@ -114,15 +117,16 @@ puzzles:
     title: Valley Fog
     mentor: weather-scholar
     story: >
-      A valley village under the morning fog asks whether the riders can still guard it at dawn. The Weather-Scholar
-      must tell them how much of the instrument's clear-air reach is left inside the fog.
+      Morning fog has settled over a valley village, and its elders ask the Weather-Scholar whether the riders can
+      still guard it at dawn.
     teaches: [scattering]
     method: {kind: page_plot, args: {plot: pd}}
     hints:
-      nudge: Read the probability-of-detection curve for the clear step and for the fog step.
-      first_step: Find where each curve crosses 0.9 on the plot, then divide the fog reach by the clear reach.
+      nudge: Each sky's reach is where its line drops below the grey 0.9 line, at the dot. Read both off the range axis.
+      first_step: Follow each dot straight down and read the km, then divide the fog reach by the clear-air reach.
     brief: >
-      A drake hunts low in a valley under a 200 m fog layer. Estimate how much of the clear-air reach survives.
+      A drake hunts low, under a fog layer 200 m deep. Read the reach in clear air and in fog off the plot, then give
+      the fog reach as a share of the clear-air reach.
     use: [breed:copper-drake, setting:aerie-patrol]
     base:
       # authoring inputs: a near-ground path, so the line of sight crosses the fog layer (PLAN.md W14), with a sweep
@@ -140,7 +144,7 @@ puzzles:
         kind: number
         metric: range_pd90_ratio
         args: {num: fog, den: clear}
-        prompt: Reach in fog divided by reach in clear air
+        prompt: Reach in fog ÷ reach in clear air
         tolerance: {rel: 0.25}      # game rule: the design doc's estimate tolerance ("within 25%", as in 1.1)
 
   - id: ch2-p3-climb
@@ -150,13 +154,13 @@ puzzles:
     mentor: old-rider
     story: >
       Old Rider Hask must choose a patrol height over the hazy coast. Higher patrols tire the mounts and the riders,
-      so he wants the lowest height at which the instrument still meets the reach.
+      so he will not fly one higher than he must.
     teaches: [path-length]
     hints:
       nudge: Climbing changes how much wet air lies between the instrument and the drake.
       first_step: Test-fire at the lowest and the highest allowed altitude to see which way the reach moves.
     brief: >
-      Over the Steaming South the air is humid and hazy. Find the lowest patrol altitude that still meets the reach.
+      Find the lowest patrol altitude that still meets the reach in the Steaming South's humid haze.
     use: [breed:copper-drake, region:steaming-south, setting:high-patrol]
     base:
       atmosphere: {visibility_km: 5.0}        # authoring input: haze
@@ -206,8 +210,7 @@ puzzles:
       choice you have locked goes up with her.
     teaches: [absorption, path-length]
     brief: >
-      The Marshal flies the instrument in both the Frostmarch and the Steaming South, at your locked glow-colour and
-      patrol altitude.
+      Your locked glow-colour and patrol altitude must meet the reach in both skies.
     use: [breed:copper-drake, setting:high-patrol]
     base:
       atmosphere: {visibility_km: 5.0}        # authoring input: same haze as ch2-p3-climb

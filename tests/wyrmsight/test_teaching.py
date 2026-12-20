@@ -215,7 +215,7 @@ def test_missing_story_is_refused(tmp_path):
     d = _copy(tmp_path)
     p = d / CH2
     s = p.read_text()
-    start = s.index("    story: >\n      A valley village")
+    start = s.index("    story: >\n      Morning fog has settled")
     end = s.index("    teaches: [scattering]\n    method")
     p.write_text(s[:start] + s[end:])
     _c, issues = check(d)
