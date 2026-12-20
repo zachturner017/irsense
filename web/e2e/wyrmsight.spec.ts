@@ -1533,8 +1533,14 @@ test("puzzle briefs: the header and the kicker count alike, the strip names the 
   // the Proving is not counted among the puzzles in either place (it was "2/4" over "Puzzle 2 of 3")
   await expect(page.getByTestId("ws-position").locator(".ws-pos-short")).toHaveText("Ch 2 · 2/3 · Valley Fog");
   await expect(head.getByTestId("ws-intro-kicker")).toHaveText("Chapter 2 · Puzzle 2 of 3");
-  // the fog puzzle flies the Aerie's own air, in a valley below it
-  await expect(head.getByTestId("ws-intro-place")).toHaveText("Valleys below the Aerie");
+  // the fog puzzle flies the Aerie's own air, in a valley below it: painted (art B4), so the head has no map strip and
+  // the place's name sits on the painting's chip instead
+  const scene = page.getByTestId("ws-backdrop");
+  await expect(scene).toHaveAttribute("data-scene", "valley-fog");
+  await expect(head.getByTestId("ws-intro-map")).toHaveCount(0);
+  await expect(scene.getByTestId("ws-backdrop-place")).toHaveText("Valleys below the Aerie");
+  // on the brief the valley starts clear and the fog rolls in over it
+  await expect(scene.getByTestId("ws-fog")).toHaveAttribute("data-sky", "rolling");
   // the lesson link and the button never share a line or touch, on a phone
   const link = (await page.getByTestId("ws-reread-lesson").boundingBox())!;
   const btn = (await page.getByTestId("ws-to-predict").boundingBox())!;
@@ -1554,6 +1560,10 @@ test("puzzle briefs: the header and the kicker count alike, the strip names the 
   await expect(howto).toContainText("follow the dot there straight down to the range axis");
   await expect(page.getByTestId("ws-ratio-unit")).toContainText("A plain number with no units");
   await expect(page.getByTestId("ws-answer-surviving-share")).toHaveAttribute("aria-describedby", "ws-ratio-unit");
+  // at work the strip stays in the fog, the sky the reach is asked for, and its fog is fully in
+  const fog = page.getByTestId("ws-fog");
+  await expect(fog).toHaveAttribute("data-sky", "fog");
+  await expect.poll(() => fog.evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
   await axe(page);
 });
 
@@ -1705,7 +1715,7 @@ test("Menu: Restart this chapter asks first, then resets only the current chapte
   await expect(pos).toContainText("Chapter 2");
 });
 
-test("Chapter 2 region backdrops: the coast over its lessons and puzzles, both skies blended over the Second Proving, the fog keeps its map strip", async ({ page }) => {
+test("Chapter 2 region backdrops: the coast over its lessons and puzzles, both skies blended over the Second Proving, the valley under the fog", async ({ page }) => {
   test.setTimeout(120_000);
   await afterChapterOne(page);
   const backdrop = page.getByTestId("ws-backdrop");
@@ -1743,11 +1753,11 @@ test("Chapter 2 region backdrops: the coast over its lessons and puzzles, both s
     expect(ok).toBe("ok");
     await page.reload();
   };
-  // 2.2 Valley Fog has no painting yet (B4): it keeps its map strip of the valleys below the Aerie
+  // 2.2 Valley Fog leaves the coast for its own painting (art B4), the valleys below the Aerie
   await lockTo([["ch2-p1-thirsty", { candidate: { band: "MWIR" }, prediction: "MWIR" }]]);
   await expect(page.locator("#ws-title")).toHaveText("Valley Fog");
-  await expect(backdrop).toHaveCount(0);
-  await expect(page.getByTestId("ws-intro-place")).toHaveText("Valleys below the Aerie");
+  await expect(backdrop).toHaveAttribute("data-scene", "valley-fog");
+  await expect(page.getByTestId("ws-backdrop-place")).toHaveText("Valleys below the Aerie");
   // 2.3 is set on the coast again
   await lockTo([["ch2-p2-fog", { answers: { "surviving-share": 0.19 } }]]);
   await expect(page.locator("#ws-title")).toHaveText("Climb Above It");

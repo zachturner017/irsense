@@ -221,6 +221,11 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 .ws-backdrop-both-skies img.ws-backdrop-art { position: absolute; inset: 0; object-position: 0% 42%; }
 .ws-backdrop-both-skies img.ws-backdrop-blend { object-position: 100% 62%;
   -webkit-mask-image: linear-gradient(to right, transparent 30%, #000 70%); mask-image: linear-gradient(to right, transparent 30%, #000 70%); }
+/* Art B4 the valley under the Aerie (the brass fortress on the left crag, the village and the river on the valley floor,
+   the peaks behind) with its fog layer over it for Valley Fog. Each crop keeps the fortress, the village and the floor the
+   fog sinks. */
+.ws-backdrop-valley-fog { background: #9a9a8c; }
+.ws-backdrop-valley-fog img.ws-backdrop-art { object-position: 50% 64%; }
 .ws-backdrop .ws-backdrop-place { top: auto; bottom: 10px; right: 10px; max-width: calc(100% - 20px); }
 @media (max-width: 600px) {
   .ws-backdrop-steaming-south img.ws-backdrop-art { object-position: 100% 60%; }
@@ -228,13 +233,26 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
   .ws-backdrop-both-skies img.ws-backdrop-art { object-position: 0% 50%; }
   .ws-backdrop-both-skies img.ws-backdrop-blend { object-position: 100% 60%;
     -webkit-mask-image: linear-gradient(to right, transparent 25%, #000 75%); mask-image: linear-gradient(to right, transparent 25%, #000 75%); }
-  /* Both skies (the Second Proving): the Frostmarch, its fortress on the left, fades into the Steaming South, its fortress on
-   the right, across the middle of the strip. Each painting is cropped toward its own fortress. */
-.ws-backdrop-both-skies { background: #6a7a70; }
-.ws-backdrop-both-skies img.ws-backdrop-art { position: absolute; inset: 0; object-position: 0% 42%; }
-.ws-backdrop-both-skies img.ws-backdrop-blend { object-position: 100% 62%;
-  -webkit-mask-image: linear-gradient(to right, transparent 30%, #000 70%); mask-image: linear-gradient(to right, transparent 30%, #000 70%); }
-.ws-backdrop .ws-backdrop-place { bottom: 8px; right: 8px; max-width: calc(100% - 16px); }
+  .ws-backdrop-valley-fog img.ws-backdrop-art { object-position: 30% 70%; }
+  .ws-backdrop .ws-backdrop-place { bottom: 8px; right: 8px; max-width: calc(100% - 16px); }
+}
+/* The fog: a pale veil that thickens toward the valley floor (the 200 m layer lies on the floor, so the peaks stay clear)
+   and the painted fog banks over it, matched to the valley's frame and crop. "clear" shows none of it; "fog" all of it;
+   "rolling" starts clear and rolls the fog in once, slowly, after the valley has faded up. */
+.ws-fog { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
+.ws-fog-veil { position: absolute; inset: 0;
+  background: linear-gradient(to bottom, rgba(226, 226, 218, 0) 30%, rgba(226, 226, 218, 0.55) 58%, rgba(226, 226, 218, 0.9) 82%); }
+.ws-backdrop img.ws-fog-banks { position: absolute; inset: 0; }
+.ws-backdrop-valley-fog .ws-fog-banks { object-position: 50% 64%; }
+.ws-fog[data-loaded="true"][data-sky="fog"] { opacity: 1; transition: opacity var(--ws-slow) var(--ws-ease); }
+.ws-fog[data-loaded="true"][data-sky="rolling"] { animation: ws-fog-roll 4.5s cubic-bezier(0.4, 0, 0.3, 1) 1.2s both; }
+@keyframes ws-fog-roll { from { opacity: 0; transform: translateY(6%); } to { opacity: 1; transform: none; } }
+@media (max-width: 600px) {
+  .ws-backdrop-valley-fog .ws-fog-banks { object-position: 30% 70%; }
+}
+/* No motion: the fog is simply there, the sky the puzzle asks about */
+@media (prefers-reduced-motion: reduce) {
+  .ws-fog[data-loaded="true"][data-sky="rolling"] { animation: none; opacity: 1; }
 }
 
 /* Art D1: the copper drake perched on the Aerie ledge in Chapter 1, facing the brass instrument tower. Its feet sit on
@@ -382,9 +400,11 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 .ws-backdrop-frostmarch.ws-backdrop-compact img.ws-backdrop-art { object-position: 50% 46%; }
 .ws-backdrop-both-skies.ws-backdrop-compact img.ws-backdrop-art { object-position: 0% 46%; }
 .ws-backdrop-both-skies.ws-backdrop-compact img.ws-backdrop-blend { object-position: 100% 64%; }
+.ws-backdrop-valley-fog.ws-backdrop-compact img.ws-backdrop-art, .ws-backdrop-valley-fog.ws-backdrop-compact .ws-fog-banks { object-position: 50% 74%; }
 @media (max-width: 600px) {
   .ws-backdrop-steaming-south.ws-backdrop-compact img.ws-backdrop-art { object-position: 100% 64%; }
   .ws-backdrop-frostmarch.ws-backdrop-compact img.ws-backdrop-art { object-position: 10% 46%; }
+  .ws-backdrop-valley-fog.ws-backdrop-compact img.ws-backdrop-art, .ws-backdrop-valley-fog.ws-backdrop-compact .ws-fog-banks { object-position: 30% 76%; }
 }
 /* a wide table's caption no longer stretches the table past a phone's width (the debrief's reach-by-stage table was cut off) */
 .ws-table caption { max-width: min(70ch, calc(100vw - 64px)); }

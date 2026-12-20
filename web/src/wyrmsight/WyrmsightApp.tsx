@@ -393,8 +393,8 @@ export function WyrmsightApp() {
   const hasSlate = !!puzzle && (puzzle.answer.length > 0 || puzzle.method !== null || puzzle.equations.length > 0);
   // the painted scene shows above the Prologue and puzzle cards only, not over menus, the map or debrief panels
   const onPuzzle = !confirming && !showMap && !codex && (inPrologue || (!regrade && !requests && chapterEnd === null && !!puzzle));
-  // the screen the scene is for: the lesson when it is up, else the puzzle; one with its own painted region (Chapter 2's
-  // coast and north) shows that region and names it, else the chapter's backdrop shows
+  // the screen the scene is for: the lesson when it is up, else the puzzle; one with its own painted place (Chapter 2's
+  // coast and north, Valley Fog's valley) shows that place and names it, else the chapter's backdrop shows
   const sceneScreen = onPuzzle && !inPrologue && puzzle ? (lessonFor && (!lessonsRead.has(lessonFor.id) || rereading) ? lessonFor.id : puzzle.id) : null;
   const ownScene = screenBackdropFor(sceneScreen);
   const scene = onPuzzle ? ownScene ?? backdropFor(inPrologue ? (prologue?.number ?? 0) : chapter.number) : null;
@@ -407,6 +407,9 @@ export function WyrmsightApp() {
   // above all on a phone (Chapter 1 UX item 3); the brief, the lessons and the Prologue keep the full scene
   const lessonUp = !!puzzle && !!lessonFor && (!lessonsRead.has(lessonFor.id) || rereading);
   const compactScene = onPuzzle && !inPrologue && !lessonUp && loop.phase !== "brief";
+  // Valley Fog's sky (art B4): on the lesson and the brief the valley starts clear and the fog rolls in once, the puzzle's
+  // two skies in the same place; at work the strip stays in fog, the sky the player's reach is asked for
+  const sky = compactScene ? "fog" : "rolling";
   // the chapter's opener (art C1): on the brief of a chapter's first puzzle, its title card stands in for the scene
   const titleCard = onPuzzle && !inPrologue && !lessonUp && loop.phase === "brief" && chapter.puzzles[0]?.id === puzzle?.id
     ? titleCardFor(chapter.number) : null;
@@ -485,7 +488,7 @@ export function WyrmsightApp() {
       {saveNote ? <p className="banner ws-save-note" role="status" data-testid="ws-save-note">{saveNote}</p> : null}
       <main className="ws-main ws-main-solo" id="ws-main" tabIndex={-1}>
         {titleCard ? <TitleCard card={titleCard} number={chapter.number} title={chapter.title} />
-          : scene ? <Backdrop scene={scene} subject={subject} compact={compactScene} place={scenePlace} /> : null}
+          : scene ? <Backdrop scene={scene} subject={subject} compact={compactScene} place={scenePlace} sky={sky} /> : null}
         {requestScene ? <Backdrop scene={requestScene} place={placeFor(requests![0].id).name} /> : null}
         {endScene ? <Backdrop scene={endScene} subject="wings-raised" hero /> : null}
         <div className="ws-screen" key={screenKey} ref={screenRef} data-testid="ws-screen" data-screen={screenKey}>
