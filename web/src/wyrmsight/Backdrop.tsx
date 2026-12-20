@@ -7,14 +7,16 @@ import type { RefObject } from "react";
 
 /** Which painted backdrop each chapter uses. Chapters without art show none. */
 const CHAPTER_BACKDROP: Record<number, string> = { 0: "aerie-dusk", 1: "aerie-dusk" };
-/** Screens painted with their own region (art B2 the Steaming South, B3 the Frostmarch), ahead of their chapter's
+/** Screens painted with their own region (art B2 the Steaming South, B3 the Frostmarch, B5 the high patrol over the
+ * Steaming South's haze), ahead of their chapter's
  * backdrop: Chapter 2 travels to the coast and the north. A screen not listed shows its chapter's backdrop, or, with none
  * (Valley Fog, Chapter 3), the world-map strip in its card head. Keys are lesson, puzzle and change-request ids. */
 const SCREEN_BACKDROP: Record<string, string> = {
   "ch2-l1-thirsty-air": "steaming-south",
   "ch2-p1-thirsty": "steaming-south",
-  "ch2-l3-path": "steaming-south",
-  "ch2-p3-climb": "steaming-south",
+  // 2.3 Climb Above It: the high patrol (art B5), the coast's fortress bridge over the warm haze with clear sky above
+  "ch2-l3-path": "high-patrol",
+  "ch2-p3-climb": "high-patrol",
   // the Second Proving flies both skies: the Frostmarch on the left fades into the Steaming South on the right
   "ch2-proving": "both-skies",
   "cr-steaming-south": "steaming-south",
@@ -113,7 +115,7 @@ function BlendImg({ file }: { file: string }) {
 }
 
 /** A painted scene strip: B1 the Aerie at dusk (with a violet sky wash, since its painted sky runs grey to tan), B2 the
- * Steaming South or B3 the Frostmarch, or the two blended for a Proving that flies both; a drake on top. A region away from the Aerie names itself on a solid chip, never on
+ * Steaming South, B5 its high patrol or B3 the Frostmarch, or the two blended for a Proving that flies both; a drake on top. A region away from the Aerie names itself on a solid chip, never on
  * the paint, as the map strip it stands in for did. */
 export function Backdrop(props: { scene: string; subject?: Subject | null; hero?: boolean; compact?: boolean; place?: string | null }) {
   const { scene, subject, hero, compact, place } = props;

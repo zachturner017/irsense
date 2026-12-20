@@ -1740,10 +1740,15 @@ test("Chapter 2 region backdrops: the coast over its lessons and puzzles, both s
   await expect(page.locator("#ws-title")).toHaveText("Valley Fog");
   await expect(backdrop).toHaveCount(0);
   await expect(page.getByTestId("ws-intro-place")).toHaveText("Valleys below the Aerie");
-  // 2.3 is set on the coast again
+  // 2.3 is set on the coast again, up on the high patrol over the haze (art B5), still named the Steaming South
   await lockTo([["ch2-p2-fog", { answers: { "surviving-share": 0.19 } }]]);
   await expect(page.locator("#ws-title")).toHaveText("Climb Above It");
-  await expect(backdrop).toHaveAttribute("data-scene", "steaming-south");
+  await expect(backdrop).toHaveAttribute("data-scene", "high-patrol");
+  await expect(art.first()).toHaveAttribute("data-file", "high-patrol");
+  await expect(page.getByTestId("ws-backdrop-place")).toHaveText("The Steaming South");
+  await expect(page.getByTestId("ws-intro-map")).toHaveCount(0);
+  await expect.poll(loaded).toBe(true);
+  await axe(page);
   // the Second Proving flies both skies: the Frostmarch (art B3) fades into the Steaming South across the strip
   await lockTo([["ch2-p3-climb", { candidate: { "geometry.sensor_altitude_m": 6000.0 }, prediction: "up" }]]);
   await expect(page.getByTestId("ws-position")).toContainText("The Second Proving");

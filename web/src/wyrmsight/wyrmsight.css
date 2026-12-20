@@ -215,6 +215,10 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 .ws-backdrop-frostmarch { background: #8a9aa6; }
 .ws-backdrop-steaming-south img.ws-backdrop-art { object-position: 50% 62%; }
 .ws-backdrop-frostmarch img.ws-backdrop-art { object-position: 50% 42%; }
+/* Art B5 the high patrol (2.3): the fortress bridge on the left, the warm haze deck across the middle, clear blue sky above.
+   The crop keeps the haze top and the sky over it in view, since 2.3 is about how much of a sight line runs in that air. */
+.ws-backdrop-high-patrol { background: #6b6a4e; }
+.ws-backdrop-high-patrol img.ws-backdrop-art { object-position: 50% 24%; }
 /* Both skies (the Second Proving): the Frostmarch, its fortress on the left, fades into the Steaming South, its fortress on
    the right, across the middle of the strip. Each painting is cropped toward its own fortress. */
 .ws-backdrop-both-skies { background: #6a7a70; }
@@ -225,6 +229,7 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 @media (max-width: 600px) {
   .ws-backdrop-steaming-south img.ws-backdrop-art { object-position: 100% 60%; }
   .ws-backdrop-frostmarch img.ws-backdrop-art { object-position: 6% 50%; }
+  .ws-backdrop-high-patrol img.ws-backdrop-art { object-position: 72% 40%; }
   .ws-backdrop-both-skies img.ws-backdrop-art { object-position: 0% 50%; }
   .ws-backdrop-both-skies img.ws-backdrop-blend { object-position: 100% 60%;
     -webkit-mask-image: linear-gradient(to right, transparent 25%, #000 75%); mask-image: linear-gradient(to right, transparent 25%, #000 75%); }
@@ -380,11 +385,13 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 }
 .ws-backdrop-steaming-south.ws-backdrop-compact img.ws-backdrop-art { object-position: 50% 64%; }
 .ws-backdrop-frostmarch.ws-backdrop-compact img.ws-backdrop-art { object-position: 50% 46%; }
+.ws-backdrop-high-patrol.ws-backdrop-compact img.ws-backdrop-art { object-position: 50% 30%; }
 .ws-backdrop-both-skies.ws-backdrop-compact img.ws-backdrop-art { object-position: 0% 46%; }
 .ws-backdrop-both-skies.ws-backdrop-compact img.ws-backdrop-blend { object-position: 100% 64%; }
 @media (max-width: 600px) {
   .ws-backdrop-steaming-south.ws-backdrop-compact img.ws-backdrop-art { object-position: 100% 64%; }
   .ws-backdrop-frostmarch.ws-backdrop-compact img.ws-backdrop-art { object-position: 10% 46%; }
+  .ws-backdrop-high-patrol.ws-backdrop-compact img.ws-backdrop-art { object-position: 72% 38%; }
 }
 /* a wide table's caption no longer stretches the table past a phone's width (the debrief's reach-by-stage table was cut off) */
 .ws-table caption { max-width: min(70ch, calc(100vw - 64px)); }
