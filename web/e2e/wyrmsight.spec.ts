@@ -351,6 +351,15 @@ test("Chapter 1: band choice, roosting hours, First Proving, redeploy report, ch
 
   await expect(page.getByTestId("ws-chapter-end")).toContainText("Chapter 1 complete");
   await expect(page.getByTestId("ws-chapter-end")).toContainText("Choose the Glow · Far Glow");
+  // the closing scene: the Prologue's riders come back, the Master Artificer tells it, and each mentor says what it did
+  await expect(page.getByTestId("ws-outro")).toContainText("What the Glass Saw");
+  await expect(page.getByTestId("ws-outro").getByTestId("ws-mentor")).toHaveAttribute("data-mentor", "artificer");
+  await expect(page.getByTestId("ws-outro-story")).toContainText("The same two riders");
+  for (const m of ["alchemist", "weather-scholar", "old-rider", "artificer"]) {
+    await expect(page.getByTestId(`ws-outro-voice-${m}`)).toBeVisible();
+  }
+  await expect(page.getByTestId("ws-outro-voice-old-rider").getByTestId("ws-portrait-old-rider")).toBeVisible();
+  await expect(page.getByRole("article", { name: "What the Glass Saw" })).toBeVisible();
   await expect(page.getByTestId("ws-drake-wings-raised")).toBeVisible();        // art: the drake raises its wings
   await expect(page.getByTestId("ws-medal-end")).toBeVisible();
   await axe(page);
@@ -904,6 +913,7 @@ test("Chapter 2: lessons first, engine-decided predictions with reasons, the fog
   await expect(page.getByTestId("ws-prediction-result")).toContainText("(right)");
   await lockWith(page);
   await expect(page.getByTestId("ws-chapter-end")).toContainText("Chapter 2 complete", { timeout: 30_000 });
+  await expect(page.getByTestId("ws-outro")).toHaveCount(0);                     // only Chapter 1 has a closing scene so far
   await expect(page.getByTestId("ws-chapter-end")).toContainText("The Thirsty Sky · Middle Glow");
   await expect(page.getByTestId("ws-chapter-end")).toContainText("Climb Above It · 6000 m");      // with its unit
   await axe(page);

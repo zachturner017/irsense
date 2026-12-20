@@ -531,6 +531,22 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 .ws-seal p { margin: 0; }
 .ws-end-head { display: flex; align-items: center; gap: 14px; }
 .ws-end-head h2 { margin-top: 0; }
+
+/* The chapter's closing scene (Chapter 1 outro): the teller's head and story, then each mentor's line beside their
+   portrait, and a brass rule before the chapter's summary. */
+.ws-outro { margin-bottom: 8px; }
+.ws-outro .ws-intro { margin-bottom: 14px; }
+.ws-outro-voices { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 14px; }
+.ws-outro-voices li { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 16px; align-items: start; }
+.ws-outro-voices figure { margin: 0; }
+.ws-outro-voices blockquote { margin: 0; font-style: italic; line-height: 1.55; }
+.ws-outro-voices blockquote p { margin: 0; }
+.ws-outro-voices blockquote p::before { content: "\201C"; }
+.ws-outro-voices blockquote p::after { content: "\201D"; }
+.ws-outro-voices figcaption { margin-top: 4px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.ws-outro-voices figcaption .ws-mentor-name { font-family: var(--ws-names); font-style: italic; font-size: 18px; }
+.ws-outro-voices figcaption .ws-mentor-role { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-secondary); }
+.ws-end-after-outro { border-top: 1px solid rgba(185, 138, 74, 0.55); padding-top: 16px; margin-top: 18px; }
 @media (max-width: 600px) {
   .ws .ws-medal-seal { width: 44px; }
   .ws .ws-medal-end { width: 52px; }

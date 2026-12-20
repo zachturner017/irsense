@@ -338,6 +338,22 @@ class Puzzle:
 
 
 @dataclass(frozen=True)
+class OutroVoice:
+    mentor: str
+    text: Text
+
+
+@dataclass(frozen=True)
+class Outro:
+    """The chapter's closing scene, shown at its end: what the player's work did for the riders. Told by one mentor
+    (``story``), then a line from each mentor whose puzzle it pays off. Story only: no numbers, nothing graded."""
+    title: str
+    mentor: str
+    story: Text
+    voices: tuple[OutroVoice, ...] = ()
+
+
+@dataclass(frozen=True)
 class Chapter:
     id: str
     number: int
@@ -352,6 +368,7 @@ class Chapter:
     lessons: tuple[str, ...] = ()
     sequence: tuple[tuple[str, str], ...] = ()   # ("lesson" | "puzzle", id) in play order
     economy: bool = False        # design rules, SWaP-C and the carry limit apply (economy.py; Chapter 3 on)
+    outro: Outro | None = None   # the closing scene at the chapter's end (not in the Prologue)
 
 
 @dataclass(frozen=True)
