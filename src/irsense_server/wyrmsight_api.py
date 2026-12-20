@@ -101,7 +101,9 @@ def puzzle_public(p: M.Puzzle, c: M.Campaign | None = None) -> dict:
                 equations=[T.equation_card(c.equations[e], p) | dict(support=list(p.support.get(e, ())),
                                                                   in_use=c.equations[e].formula in {a.metric for a in p.answer})
                            for e in p.needs],
-                method=T.method(p.method))
+                method=T.method(p.method),
+                # the Prologue's last step: the Artificer's charge, shown before Chapter 1 begins
+                handoff=None if p.handoff is None else dict(title=p.handoff.title, story=p.handoff.story.text))
 
 
 def make_router(json_body: Callable[[Request], Awaitable[dict]], compute: Callable[..., Awaitable[Any]],

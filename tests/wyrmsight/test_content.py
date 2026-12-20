@@ -329,6 +329,43 @@ def test_card_substitution_uses_the_puzzles_first_number(campaign):
     assert alone["source"] == "example" and "{1000\\ \\mathrm{K}}" in alone["tex"]
 
 
+def test_prologue_hands_off_to_chapter_one(campaign):
+    """The Prologue's last step carries the Artificer's handoff (Zach, 2026-12-19): a charge, not a conclusion. It names
+    1.1's task without its answer, states no numbers, and leaves the riders' return to Chapter 1's closing scene."""
+    steps = [campaign.puzzles[x] for x in campaign.chapters[0].puzzles]
+    assert campaign.chapters[0].prologue and [p.handoff is not None for p in steps] == [False, True]
+    h = steps[-1].handoff
+    assert steps[-1].mentor == "artificer" and h.title == "The First Real Glass"
+    text = h.story.text
+    assert not any(c.isdigit() for c in text)
+    assert "Alchemist" in text and "crystal" in text and "heat-light" in text      # 1.1, the Alchemist's crystals
+    first = campaign.puzzles[campaign.chapters[1].puzzles[0]]
+    assert first.id == "ch1-p1-heat-seen" and first.mentor == "alchemist"
+    assert "Far Glow" not in text and "Middle Glow" not in text                    # no answer given away
+    assert not any(p.handoff for p in campaign.puzzles.values() if p.chapter != 0)
+
+
+@pytest.mark.parametrize("old,new,msg", [
+    ("    handoff:\n      title: The First Real Glass\n      story: {story: prologue-handoff-first-glass}\n", "",
+     "the Prologue's last step, and only it, carries the handoff"),
+    ("    graded: false\n    title: \"0.2 Where", "    graded: false\n    handoff: {title: Early, story: Too soon.}\n    title: \"0.2 Where",
+     "the Prologue's last step, and only it, carries the handoff"),
+    ("story: {story: prologue-handoff-first-glass}", "story: Grow it by the 3rd.", "a handoff states no numbers"),
+    ("handoff:\n      title: The First Real Glass\n", "handoff:\n      title: The First Real Glass\n      mentor: alchemist\n",
+     "unknown key 'mentor'"),
+])
+def test_broken_handoff_is_reported(tmp_path, old, new, msg):
+    d = _copy(tmp_path)
+    _edit(d, "campaign/ch0.yaml", old, new)
+    assert any(msg in e.message for e in _errors(d)), [str(e) for e in _errors(d)]
+
+
+def test_handoff_only_in_the_prologue(tmp_path):
+    d = _copy(tmp_path)
+    _edit(d, CH1, "    title: Can Heat Be Seen?\n", "    title: Can Heat Be Seen?\n    handoff: {title: Onward, story: Go south.}\n")
+    assert any("only the Prologue's last step has a handoff" in e.message for e in _errors(d))
+
+
 def test_chapter_three_numbers_match_the_design(campaign):
     """3.1's spec sheet and answer arguments are the glass the reference ledger has at that point, not typed numbers."""
     from irsense.wyrmsight.judge import puzzle_config
