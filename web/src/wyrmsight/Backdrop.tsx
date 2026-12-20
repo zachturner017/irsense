@@ -7,6 +7,18 @@ import type { RefObject } from "react";
 
 /** Which painted backdrop each chapter uses. Chapters without art show none. */
 const CHAPTER_BACKDROP: Record<number, string> = { 0: "aerie-dusk", 1: "aerie-dusk" };
+/** Screens painted with their own region (art B2 the Steaming South, B3 the Frostmarch), ahead of their chapter's
+ * backdrop: Chapter 2 travels to the coast and the north. A screen not listed shows its chapter's backdrop, or, with none
+ * (Valley Fog, Chapter 3), the world-map strip in its card head. Keys are lesson, puzzle and change-request ids. */
+const SCREEN_BACKDROP: Record<string, string> = {
+  "ch2-l1-thirsty-air": "steaming-south",
+  "ch2-p1-thirsty": "steaming-south",
+  "ch2-l3-path": "steaming-south",
+  "ch2-p3-climb": "steaming-south",
+  // the Second Proving flies both skies: the Frostmarch on the left fades into the Steaming South on the right
+  "ch2-proving": "both-skies",
+  "cr-steaming-south": "steaming-south",
+};
 /** Which drake stands in each chapter's scene: Chapter 1 is about the copper drake, so it perches on the ledge. */
 const CHAPTER_SUBJECT: Record<number, Subject> = { 1: "perched" };
 
@@ -56,6 +68,11 @@ export function backdropFor(chapter: number | null | undefined): string | null {
   return chapter === null || chapter === undefined ? null : CHAPTER_BACKDROP[chapter] ?? null;
 }
 
+/** The painted region of one screen (a lesson, puzzle or change request), if it has its own; else null. */
+export function screenBackdropFor(id: string | null | undefined): string | null {
+  return id ? SCREEN_BACKDROP[id] ?? null : null;
+}
+
 export function subjectFor(chapter: number | null | undefined): Subject | null {
   return chapter === null || chapter === undefined ? null : CHAPTER_SUBJECT[chapter] ?? null;
 }
@@ -80,16 +97,34 @@ export function DrakeImg(props: { subject: Subject; className: string; sizes: st
   );
 }
 
-/** B1 the Aerie at dusk: the painting plus a violet sky wash, since the painted sky runs grey to tan; a drake on top. */
-export function Backdrop(props: { scene: string; subject?: Subject | null; hero?: boolean; compact?: boolean }) {
-  const { scene, subject, hero, compact } = props;
+function BackdropImg(props: { file: string; imgRef: RefObject<HTMLImageElement | null>; loaded: boolean; onLoad: () => void; extra?: string }) {
+  const { file } = props;
+  return (
+    <img ref={props.imgRef} onLoad={props.onLoad} data-loaded={props.loaded} className={`ws-backdrop-art${props.extra ?? ""}`} data-file={file}
+      src={`${ART}/backdrop/${file}-1680.webp`} srcSet={`${ART}/backdrop/${file}-840.webp 840w, ${ART}/backdrop/${file}-1680.webp 1680w`}
+      sizes="(max-width: 1100px) 100vw, 1060px" width={1680} height={720} alt="" decoding="async" />
+  );
+}
+
+/** The second painting of a two-region strip, laid over the first and faded in across the middle by a gradient mask. */
+function BlendImg({ file }: { file: string }) {
+  const [ref, loaded, onLoad] = useLoaded();
+  return <BackdropImg file={file} imgRef={ref} loaded={loaded} onLoad={onLoad} extra=" ws-backdrop-blend" />;
+}
+
+/** A painted scene strip: B1 the Aerie at dusk (with a violet sky wash, since its painted sky runs grey to tan), B2 the
+ * Steaming South or B3 the Frostmarch, or the two blended for a Proving that flies both; a drake on top. A region away from the Aerie names itself on a solid chip, never on
+ * the paint, as the map strip it stands in for did. */
+export function Backdrop(props: { scene: string; subject?: Subject | null; hero?: boolean; compact?: boolean; place?: string | null }) {
+  const { scene, subject, hero, compact, place } = props;
   const [ref, loaded, onLoad] = useLoaded();
   return (
-    <figure className={`ws-backdrop ws-backdrop-${scene}${hero ? " ws-backdrop-hero" : ""}${compact ? " ws-backdrop-compact" : ""}`} aria-hidden="true"
+    <figure className={`ws-backdrop ws-backdrop-${scene}${hero ? " ws-backdrop-hero" : ""}${compact ? " ws-backdrop-compact" : ""}`} aria-hidden={place ? undefined : "true"}
       data-testid="ws-backdrop" data-compact={compact ? "true" : "false"} data-scene={scene} data-subject={subject ?? ""}>
-      <img ref={ref} onLoad={onLoad} data-loaded={loaded} className="ws-backdrop-art" src={`${ART}/backdrop/${scene}-1680.webp`} srcSet={`${ART}/backdrop/${scene}-840.webp 840w, ${ART}/backdrop/${scene}-1680.webp 1680w`}
-        sizes="(max-width: 1100px) 100vw, 1060px" width={1680} height={720} alt="" decoding="async" />
-      <span className="ws-backdrop-sky" />
+      <BackdropImg file={scene === "both-skies" ? "frostmarch" : scene} imgRef={ref} loaded={loaded} onLoad={onLoad} />
+      {scene === "both-skies" ? <BlendImg file="steaming-south" /> : null}
+      {scene === "aerie-dusk" ? <span className="ws-backdrop-sky" aria-hidden="true" /> : null}
+      {place ? <p className={compact ? "ws-visually-hidden" : "ws-intro-place ws-backdrop-place"} data-testid="ws-backdrop-place">{place}</p> : null}
       {subject ? <DrakeImg subject={subject} className={`ws-backdrop-drake ws-drake-${subject}`}
         sizes={subject === "perched" ? "(max-width: 600px) 60vw, 380px" : "(max-width: 600px) 70vw, 460px"} /> : null}
     </figure>

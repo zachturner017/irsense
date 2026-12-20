@@ -8,7 +8,7 @@ import type { Campaign, ChangeRequest, Judging, PendingRequest, Puzzle, Regrade,
 import { hasReason, initial, parseNumber, percentToFraction, reduce, toDraft } from "./state";
 import { calc } from "./calc";
 import { LessonView, Prologue } from "./Prologue";
-import { Backdrop, backdropFor, subjectFor, TitleCard, TitleCardImg, titleCardFor } from "./Backdrop";
+import { Backdrop, backdropFor, screenBackdropFor, subjectFor, TitleCard, TitleCardImg, titleCardFor } from "./Backdrop";
 import { Intro, placeFor } from "./Intro";
 import { HintLadder, MethodView, EquationCardView, Paragraphs } from "./Teaching";
 import { SpectrumPlot } from "./SpectrumPlot";
@@ -393,7 +393,14 @@ export function WyrmsightApp() {
   const hasSlate = !!puzzle && (puzzle.answer.length > 0 || puzzle.method !== null || puzzle.equations.length > 0);
   // the painted scene shows above the Prologue and puzzle cards only, not over menus, the map or debrief panels
   const onPuzzle = !confirming && !showMap && !codex && (inPrologue || (!regrade && !requests && chapterEnd === null && !!puzzle));
-  const scene = onPuzzle ? backdropFor(inPrologue ? (prologue?.number ?? 0) : chapter.number) : null;
+  // the screen the scene is for: the lesson when it is up, else the puzzle; one with its own painted region (Chapter 2's
+  // coast and north) shows that region and names it, else the chapter's backdrop shows
+  const sceneScreen = onPuzzle && !inPrologue && puzzle ? (lessonFor && (!lessonsRead.has(lessonFor.id) || rereading) ? lessonFor.id : puzzle.id) : null;
+  const ownScene = screenBackdropFor(sceneScreen);
+  const scene = onPuzzle ? ownScene ?? backdropFor(inPrologue ? (prologue?.number ?? 0) : chapter.number) : null;
+  const scenePlace = ownScene && sceneScreen ? placeFor(sceneScreen).name : null;
+  // a change request that moves the Aerie (the redeploy south) stands under the painting of where it goes
+  const requestScene = !confirming && !showMap && !codex && !regrade && requests?.length ? screenBackdropFor(requests[0].id) : null;
   // the copper drake perches on the ledge through Chapter 1's puzzles, and raises its wings over the chapter's end
   const subject = onPuzzle && !inPrologue ? subjectFor(chapter.number) : null;
   // once the player is working on a puzzle (past its brief), the scene shrinks to a thin strip so the work starts higher,
@@ -478,7 +485,8 @@ export function WyrmsightApp() {
       {saveNote ? <p className="banner ws-save-note" role="status" data-testid="ws-save-note">{saveNote}</p> : null}
       <main className="ws-main ws-main-solo" id="ws-main" tabIndex={-1}>
         {titleCard ? <TitleCard card={titleCard} number={chapter.number} title={chapter.title} />
-          : scene ? <Backdrop scene={scene} subject={subject} compact={compactScene} /> : null}
+          : scene ? <Backdrop scene={scene} subject={subject} compact={compactScene} place={scenePlace} /> : null}
+        {requestScene ? <Backdrop scene={requestScene} place={placeFor(requests![0].id).name} /> : null}
         {endScene ? <Backdrop scene={endScene} subject="wings-raised" hero /> : null}
         <div className="ws-screen" key={screenKey} ref={screenRef} data-testid="ws-screen" data-screen={screenKey}>
         {confirmRestart ? (

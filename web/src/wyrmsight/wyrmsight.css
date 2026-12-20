@@ -200,12 +200,41 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
   object-position: 50% 52%; }
 /* The painted sky runs grey to tan; wash it toward the brief's dusk (violet above, ember at the horizon). Colour blend keeps
    the painting's light and shade and only moves the hue, and the wash is gone before the ledge. */
-.ws-backdrop-sky { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: color;
+.ws-backdrop-aerie-dusk .ws-backdrop-sky { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: color;
   background: linear-gradient(to bottom, rgba(59, 53, 88, 0.85) 0%, rgba(84, 66, 104, 0.6) 35%, rgba(227, 154, 92, 0.45) 62%, rgba(227, 154, 92, 0) 80%); }
 /* Phones: a taller crop, shifted right so the brass instrument tower (about 77% across the painting) stays in view */
 @media (max-width: 600px) {
   .ws-backdrop { aspect-ratio: 16 / 9; }
   .ws-backdrop img { object-position: 84% 70%; }
+}
+
+/* Art B2 the Steaming South (the brass fortress on the right cliff over the river mouth) and B3 the Frostmarch (the domed
+   fortress on the left peak, the frozen lake below). Neither gets a sky wash; each crop keeps its fortress in view. The
+   region's name sits on the dark chip of the map strip it replaces, at the strip's foot, so its contrast is the chip's. */
+.ws-backdrop-steaming-south { background: #4a5a3c; }
+.ws-backdrop-frostmarch { background: #8a9aa6; }
+.ws-backdrop-steaming-south img.ws-backdrop-art { object-position: 50% 62%; }
+.ws-backdrop-frostmarch img.ws-backdrop-art { object-position: 50% 42%; }
+/* Both skies (the Second Proving): the Frostmarch, its fortress on the left, fades into the Steaming South, its fortress on
+   the right, across the middle of the strip. Each painting is cropped toward its own fortress. */
+.ws-backdrop-both-skies { background: #6a7a70; }
+.ws-backdrop-both-skies img.ws-backdrop-art { position: absolute; inset: 0; object-position: 0% 42%; }
+.ws-backdrop-both-skies img.ws-backdrop-blend { object-position: 100% 62%;
+  -webkit-mask-image: linear-gradient(to right, transparent 30%, #000 70%); mask-image: linear-gradient(to right, transparent 30%, #000 70%); }
+.ws-backdrop .ws-backdrop-place { top: auto; bottom: 10px; right: 10px; max-width: calc(100% - 20px); }
+@media (max-width: 600px) {
+  .ws-backdrop-steaming-south img.ws-backdrop-art { object-position: 100% 60%; }
+  .ws-backdrop-frostmarch img.ws-backdrop-art { object-position: 6% 50%; }
+  .ws-backdrop-both-skies img.ws-backdrop-art { object-position: 0% 50%; }
+  .ws-backdrop-both-skies img.ws-backdrop-blend { object-position: 100% 60%;
+    -webkit-mask-image: linear-gradient(to right, transparent 25%, #000 75%); mask-image: linear-gradient(to right, transparent 25%, #000 75%); }
+  /* Both skies (the Second Proving): the Frostmarch, its fortress on the left, fades into the Steaming South, its fortress on
+   the right, across the middle of the strip. Each painting is cropped toward its own fortress. */
+.ws-backdrop-both-skies { background: #6a7a70; }
+.ws-backdrop-both-skies img.ws-backdrop-art { position: absolute; inset: 0; object-position: 0% 42%; }
+.ws-backdrop-both-skies img.ws-backdrop-blend { object-position: 100% 62%;
+  -webkit-mask-image: linear-gradient(to right, transparent 30%, #000 70%); mask-image: linear-gradient(to right, transparent 30%, #000 70%); }
+.ws-backdrop .ws-backdrop-place { bottom: 8px; right: 8px; max-width: calc(100% - 16px); }
 }
 
 /* Art D1: the copper drake perched on the Aerie ledge in Chapter 1, facing the brass instrument tower. Its feet sit on
@@ -348,6 +377,14 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
   .ws-backdrop.ws-backdrop-compact { aspect-ratio: 4 / 1; }
   .ws-backdrop-compact img.ws-backdrop-art { object-position: 84% 80%; }
   .ws-backdrop-compact .ws-drake-perched { width: 30%; left: 6%; bottom: 3%; }
+}
+.ws-backdrop-steaming-south.ws-backdrop-compact img.ws-backdrop-art { object-position: 50% 64%; }
+.ws-backdrop-frostmarch.ws-backdrop-compact img.ws-backdrop-art { object-position: 50% 46%; }
+.ws-backdrop-both-skies.ws-backdrop-compact img.ws-backdrop-art { object-position: 0% 46%; }
+.ws-backdrop-both-skies.ws-backdrop-compact img.ws-backdrop-blend { object-position: 100% 64%; }
+@media (max-width: 600px) {
+  .ws-backdrop-steaming-south.ws-backdrop-compact img.ws-backdrop-art { object-position: 100% 64%; }
+  .ws-backdrop-frostmarch.ws-backdrop-compact img.ws-backdrop-art { object-position: 10% 46%; }
 }
 /* a wide table's caption no longer stretches the table past a phone's width (the debrief's reach-by-stage table was cut off) */
 .ws-table caption { max-width: min(70ch, calc(100vw - 64px)); }
