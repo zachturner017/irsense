@@ -392,6 +392,57 @@ def test_ch2_reason_claims(camp):
     assert v["steps"]["Frostmarch"]["range_pd90_km"]["value_km"] > v["steps"]["Steaming South"]["range_pd90_km"]["value_km"]
 
 
+def test_ch2_climb_path_claims(camp):
+    """2.3's lesson, reason notes and debrief picture, checked against how the engine models the air (PLAN.md W63):
+    the haze and water vapour thin steadily with height and have no top; at the same sight-line length, a line from
+    the highest patrol crosses less wet, hazy air and spends less of its length in the thickest air near the ground
+    than one from the lowest; a longer line from the same height crosses more, not less."""
+    from irsense import engine, propagation as pp
+    from irsense.atmosphere import depression_for_range, make_path
+    from irsense.irst import to_imager_config
+    from irsense.wyrmsight.judge import puzzle_config
+    from irsense.wyrmsight.loader import page_config
+    from irsense.wyrmsight.solve import reference_ledger
+    led = reference_ledger(camp, "ch2-p3-climb")
+    p = camp.puzzles["ch2-p3-climb"]
+    lo, hi = p.unlocked[0].min, p.unlocked[0].max
+
+    def air(alt_m):
+        ic = page_config("irst", puzzle_config(camp, led, p, {"geometry.sensor_altitude_m": alt_m}))
+        atmos, _ = engine.atmos_stage(to_imager_config(ic))
+        return ic, atmos
+
+    ic, atmos = air(lo)
+    z = np.linspace(0.0, hi / 1000.0, 121)
+    water = atmos.profile.at(z)[2]
+    haze = pp.hydrometeor_extinction(atmos.hydro, z, np.array([4.0]))[0][:, 0]
+    for prof in (water, haze):
+        assert np.all(np.diff(prof) < 0)                                  # thins with every step up
+        assert np.all(prof > 0)                                           # and never stops: no top to climb out of
+        assert prof[z <= 2.0].mean() > 5 * prof[z >= 3.0].mean()          # thickest near the ground
+
+    target_km = ic.geometry.source_altitude_m / 1000.0
+    thick_km = 1.7                                                         # "near the ground": the lowest 1.7 km
+
+    def along(alt_m, range_km):
+        _, a = air(alt_m)
+        h = alt_m / 1000.0
+        g = make_path(h, float(depression_for_range(h, target_km, range_km)), range_km)
+        zm, ds = 0.5 * (g.z_km[1:] + g.z_km[:-1]), np.diff(g.s_km)
+        ext = pp.hydrometeor_extinction(a.hydro, zm, np.array([4.0]))[0][:, 0]
+        return dict(water=float(np.sum(a.profile.at(zm)[2] * ds)), haze=float(np.sum(ext * ds)),
+                    thick=float(np.sum(ds[zm < thick_km]) / range_km))
+
+    rng = 30.0
+    low, high = along(lo, rng), along(hi, rng)
+    assert high["water"] < low["water"] and high["haze"] < low["haze"]    # same length, less wet air from higher up
+    assert high["thick"] < 0.5 * low["thick"]                             # only the stretch near the drake is in it
+    longer = along(lo, 40.0)
+    assert longer["water"] > low["water"] and longer["haze"] > low["haze"]    # longer from the same height: more air
+    assert longer["thick"] * 40.0 > low["thick"] * rng                        # and more length in the thick air
+    assert [r.id for r in p.predict.reasons] == ["less-in-the-wet", "longer-path", "same-drake"]
+
+
 def test_every_graded_prediction_offers_reasons(camp):
     for p in camp.puzzles.values():
         if p.graded and p.predict.kind != "none":

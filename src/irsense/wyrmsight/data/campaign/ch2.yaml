@@ -53,11 +53,15 @@ lessons:
     builds_on: [absorption, scattering]
     sections:
       - text: >
-          Most of the air's water and haze sits close to the ground. Climbing puts some of it below the instrument
-          instead of between the instrument and the drake.
+          The air's water and haze are thickest at the ground and thin out steadily with height. There is no top to
+          climb out of, as there is with a cloud, and a drake flying low is always in the thickest of it.
       - text: >
-          But climbing also lengthens the slant path to a drake flying low. Which effect wins depends on the air and
-          the heights, so it has to be tested.
+          What dims the glow is how much wet, hazy air lies along the sight line, and air near the ground counts for
+          far more than the same length of air high up. A long line through thin air can lose less than a short one
+          through thick air.
+      - text: >
+          Climbing changes the sight line to a low drake in two ways at once: it gets longer, and it tips down more
+          steeply. Which matters more depends on the air and the heights, so it has to be tested.
 
 puzzles:
   - id: ch2-p1-thirsty
@@ -159,7 +163,7 @@ puzzles:
       so he will not fly one higher than he must.
     teaches: [path-length]
     hints:
-      nudge: Climbing changes how much wet air lies between the instrument and the drake.
+      nudge: Count how much of the sight line runs through the thick, wet air near the ground, not only how long it is.
       first_step: Test-fire at the lowest and the highest allowed altitude to see which way the reach moves.
     brief: >
       Find the lowest patrol altitude that still meets the reach in the Steaming South's humid haze.
@@ -178,21 +182,25 @@ puzzles:
       # the reach at the lowest and highest allowed patrol; within 5 % counts as "about the same" (a game rule)
       resolve: {trend: {control: geometry.sensor_altitude_m, same_within: 0.05}}
       reasons:
-        - id: above-the-wet
-          text: Climbing puts the wettest, haziest air below the patrol.
+        # PLAN.md W63: was above-the-wet ("Climbing puts the wettest, haziest air below the patrol"), reworded because
+        # the drake flies in that air at any patrol height; a new id so older saved drafts drop the old pick
+        - id: less-in-the-wet
+          text: From higher up, less of the sight line runs through the thick, wet air near the ground.
           note: >
             That is what the working shows. The reach grows from 24.1 km at 3 km up to 40.6 km at 12 km, and most of
-            the gain is sky-drink: less of the sight line runs through the wet air near the ground.
+            the gain is sky-drink: the drake is still in the thick air near the ground, but from higher up the sight
+            line drops through it steeply, so less of the line is in it.
         - id: longer-path
           text: Climbing lengthens the slant path to a low drake, so the reach shrinks.
           note: >
-            The path does get longer, but here the drier air on it matters more: the reach grows from 24.1 km at 3 km
-            up to 40.6 km at 12 km.
+            The path does get longer, but the extra length is high up, in thin, dry air. What counts is how much of the
+            line runs through the thick, wet air near the ground, and a steeper line crosses less of it: the reach
+            grows from 24.1 km at 3 km up to 40.6 km at 12 km.
         - id: same-drake
           text: The drake is the same size at any height, so the reach stays about the same.
           note: >
-            The drake is the same, but the air between it and the glass is not: the reach grows from 24.1 km at 3 km
-            up to 40.6 km at 12 km.
+            The drake is the same, but the air between it and the glass is not: from higher up less of the line runs
+            through the thick, wet air near the ground, and the reach grows from 24.1 km at 3 km up to 40.6 km at 12 km.
     requirement:
       - {metric: range_pd90_km, op: ">=", value: 31.3}
     # authoring input: the reach is what the glass gives at 6 km; the sweep finds the lowest patrol that matches it
