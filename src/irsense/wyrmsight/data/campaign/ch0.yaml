@@ -20,14 +20,15 @@ lessons:
           Everything warmer than the coldest cold gives off heat-light. Our eyes see a narrow band of light, from violet
           to red. Heat-light lies beyond the red, at longer wavelengths, measured in microns (µm), millionths of a metre.
       - text: >
-          The plot below is a spectrum: how much glow a body gives off at each wavelength. Try the three things listed
-          under it: a hotter body glows more at every wavelength, and its peak moves to shorter wavelengths.
+          The plot below is a spectrum: how much glow a body gives off at each wavelength. Its three curves are a copper
+          drake at 305 K, a forge at 1500 K and a cold stone at 250 K (kelvin count up from the coldest possible cold:
+          water freezes at 273 K). Try the three things listed under it: a hotter body glows more at every wavelength,
+          and its peak moves to shorter wavelengths.
       - plot: spectrum
         args: {temperatures_k: [305.0, 1500.0, 250.0]}
       - text: >
-          The three curves are a copper drake at 305 K, a forge at 1500 K and a cold stone at 250 K (kelvin count up from
-          the coldest possible cold: water freezes at 273 K). Shade a band on the plot: the shaded area, as a share of the
-          whole curve, is how much of the glow a heat-glass for that band can see.
+          Shade a band on the plot: the shaded area, as a share of the whole curve, is how much of the glow a heat-glass
+          for that band can see.
       - text: Where does the peak sit for each? You can work out the rule yourself.
       - derivation: wien-peak
 

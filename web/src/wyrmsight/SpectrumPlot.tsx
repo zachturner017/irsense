@@ -192,6 +192,9 @@ export function SpectrumPlot({ temperatures, explore = true, initialBand = null,
     if (e.clientX >= r.left && e.clientX <= r.right) move(u.posToVal(e.clientX - r.left, "x"));
   };
   const descId = `ws-spec-desc-${id}`;
+  // while exploring, the story bodies' numbers are left for the learner to find; only a body of their own is filled in
+  const tableNote = explore ? "The table below gives the numbers for a body you add; the story bodies are yours to work out."
+    : "The table below gives the numbers.";
 
   return (
     <figure className="ws-spectrum" data-testid={`ws-spectrum-${id}`} data-peaks={overlay.peaks.length}>
@@ -205,7 +208,7 @@ export function SpectrumPlot({ temperatures, explore = true, initialBand = null,
         ))}
       </ul>
       <div className="ws-plot" tabIndex={0} role="group" onKeyDown={onKey} onPointerDown={onPointer} onPointerMove={onPointer}
-        aria-label={`Spectrum plot. Use the left and right arrow keys to read the glow at each wavelength. ${table ? "The table below gives the numbers." : ""}`}
+        aria-label={`Spectrum plot. Use the left and right arrow keys to read the glow at each wavelength. ${table ? tableNote : ""}`}
         aria-describedby={descId} data-testid={`ws-plot-${id}`}>
         {data ? <Chart signature={sig} build={build} data={data} height={260} onChart={(u) => { plot.current = u; }}
           ariaLabel={trueScale ? "Blackbody glow per micron versus wavelength, log scale" : "Each body's glow as a share of its own peak, versus wavelength"}
@@ -223,8 +226,9 @@ export function SpectrumPlot({ temperatures, explore = true, initialBand = null,
       </label>
       <p className="ws-note">{trueScale
         ? "True brightness: how much each body really gives off per micron. Each gridline up is ten times more, so a hot body outshines a cool one at every wavelength."
-        : "Relative glow: each curve is divided by its own peak, so all three reach 1 and you can compare where they peak."}
-        {table ? " The table below gives the numbers." : ""}</p>
+        : curves.length === 1 ? "Relative glow: the curve is divided by its own peak, so it reaches 1."
+          : "Relative glow: each curve is divided by its own peak, so every curve reaches 1 and you can compare where they peak."}
+        {table ? ` ${tableNote}` : ""}</p>
       {err ? <p className="banner error" role="alert">{err}</p> : null}
       {explore ? (
         <div className="ws-spectrum-controls">

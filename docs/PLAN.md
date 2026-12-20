@@ -1885,3 +1885,36 @@ where the Middle Glow is best, so the two "weren't consistent". Confirmed from c
   in-progress draft whose reason was only typed, not picked, keeps its pick under the new question. Locked 2.1 decisions
   keep the insight stars they were given.
 
+
+### Wording and layout sweep: Prologue, Chapter 1, Chapter 2 (2026-12-20, Zach)
+
+Every screen of the Prologue and Chapters 1 and 2 was played through at 390 and 1440 px, light and dark, and read for
+repeated lines, untaught words, labels, layout, plots and anything that gave an answer away. Teaching content, numbers
+and grading are unchanged; 2.3 was left alone (another thread is rewording it). Fixed:
+
+- **W63. A misconception waits for the estimate.** 1.1's misconception ("its emission peaks near 9.5 µm, in the Far
+  Glow") showed on a missed estimate after a wrong prediction, right under "the answer shows once your estimate holds".
+  The judge now sends it only when the answer is shown (estimate holds, or the working was asked for), as W41 intended.
+- **2.2's breakdown waits too.** "Why the reach changes between steps" printed both reaches (27.9 and 5.15 km) on a
+  missed Valley Fog estimate, which is the answer. An estimate's breakdown now shows once it holds.
+- **Guild words in Chapter 1's reasons.** 1.2's and the First Proving's reasons and notes said MWIR and LWIR, which the
+  guild lens has not taught yet (the choices read Middle Glow and Far Glow). They now say Middle Glow and Far Glow.
+- **1.1's slate** asked for "a 305 K blackbody's emission between 3 and 5 µm"; it now asks for "a 305 K drake's
+  heat-light in the Middle Glow (3–5 µm)", in the words of the brief.
+- **Prologue 0.1** used kelvin in the plot's legend before saying what a kelvin is; that sentence now comes before the
+  plot. The plot's note said "all three reach 1" with one or four curves, and "the table below gives the numbers" over a
+  table that says "read it off the plot"; it now counts its curves and says the story bodies are left to work out.
+- **1.2's reach plot** had no guide and a "Signal-to-noise ratio (size)" axis in guild words. It reads "Signal against
+  the crystal's noise" in the guild lens and has a "How to read this plot" list like Valley Fog's.
+- **1.3's debrief** named the `diurnal` explainer but nothing showed it. It now shows, folded under "Real physics".
+- **The Second Proving's bench** was a brief and a Test-fire button. With nothing to set, it now lists the locked
+  choices under test (Middle Glow from 2.1, 6000 m from 2.3).
+- **Breakdown formatting.** "Most of that is sky-drink (the air drinking …) (-25.5 km)" stacked two brackets and showed
+  "-0.0672"; it reads "The biggest part, −25.5 km, is sky-drink (…)" with one decimal and a true minus. "The sky behind
+  the dragon" is "the sky behind the drake", like every other line.
+- **Smaller lines.** "at Steaming South" reads "at the Steaming South step"; the chapter end shows ★★☆ like the debrief
+  and map; the First Proving's brief no longer asks the player to "write down why" (the reason is picked at the
+  prediction) or say "holds the drake at reach"; 1.2's brief no longer repeats the lesson's line word for word; the
+  Steaming South report no longer points to a "debrief" that is not on the screen.
+
+Tests: `test_misconception_waits_for_the_estimate`; the Playwright test "wording sweep" plays each fix.

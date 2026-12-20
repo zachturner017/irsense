@@ -105,7 +105,7 @@ export function PreviewView({ p, busy, error, showDiurnal, lens }: {
             <p className="banner warn" role="note">Outside what the model was built for: {Object.values(p.steps).flatMap((s) => s.envelope_notices.map((n) => n.reason)).join("; ")}</p>
           ) : null}
           {p.swapc ? <CoinLedger swapc={p.swapc} carry={p.carry} imposed={p.imposed} lens={lens} live /> : null}
-          {showDiurnal && Object.values(p.steps)[0]?.diurnal ? <DiurnalPlot d={Object.values(p.steps)[0].diurnal!} lens={lens} /> : <ReachPlot p={p} />}
+          {showDiurnal && Object.values(p.steps)[0]?.diurnal ? <DiurnalPlot d={Object.values(p.steps)[0].diurnal!} lens={lens} /> : <ReachPlot p={p} lens={lens} />}
         </>
       )}
     </section>
@@ -181,7 +181,7 @@ export function PdPlot({ p, lens }: { p: Preview; lens: Lens }) {
   );
 }
 
-function ReachPlot({ p }: { p: Preview }) {
+function ReachPlot({ p, lens }: { p: Preview; lens: Lens }) {
   const dark = useDark();
   const steps = Object.entries(p.steps);
   const x = steps[0][1].ranges_km;
@@ -189,14 +189,15 @@ function ReachPlot({ p }: { p: Preview }) {
   // the imager's SNR is signed: below zero the drake shows darker than its background, so the log plot shows the size
   const data = useMemo(() => [x, ...same.map(([, s]) => s.snr.map((v) => (v === null ? null : Math.abs(v))))] as uPlot.AlignedData, [p]);   // eslint-disable-line react-hooks/exhaustive-deps
   const darker = same.filter(([, s]) => s.snr.some((v) => v !== null && v < 0)).map(([l]) => l);
-  const sig = `reach|${dark}|${same.map(([l]) => l).join(",")}`;
+  const yLabel = lens === "guild" ? "Signal ÷ crystal noise" : "Signal-to-noise ratio (size)";
+  const sig = `reach|${dark}|${lens}|${same.map(([l]) => l).join(",")}`;
   const build = (w: number, h: number): uPlot.Options => {
     const t = theme();
     return {
       width: w, height: h,
       cursor: { drag: { x: false, y: false } },
       scales: { x: { time: false, distr: 3 }, y: { distr: 3 } },
-      axes: [axis(t, "Range (km)"), axis(t, "Signal-to-noise ratio (size)", { size: 56 })],
+      axes: [axis(t, "Range (km)"), axis(t, yLabel, { size: 56 })],
       series: [{ label: "Range", value: (_u, v) => `${fmt(v, 3)} km` },
         ...same.map(([label], i) => ({ label, stroke: series(i), width: 2, dash: DASH[i % DASH.length], value: (_u: uPlot, v: number | null) => fmt(v, 3) }))],
     };
@@ -204,9 +205,19 @@ function ReachPlot({ p }: { p: Preview }) {
   return (
     <figure className="ws-plot" data-testid="ws-reach-plot">
       <Chart signature={sig} build={build} data={data} height={220}
-        ariaLabel="Size of the signal-to-noise ratio against range for each step; the table above gives the reach" />
-      {darker.length ? <figcaption className="ws-note" data-testid="ws-darker">At {darker.join(", ")} the drake shows darker than
-        what lies behind it (a negative signal); the plot shows the size of the contrast.</figcaption> : null}
+        ariaLabel={`${yLabel} against range for each step; the table above gives the reach`} />
+      <figcaption className="ws-note ws-plot-howto" data-testid="ws-reach-howto">
+        <strong>How to read this plot.</strong>
+        <ul>
+          <li>Across: how far away the drake is, in km. Up: how far the drake's signal stands above the crystal's noise;
+            each gridline up is ten times more.</li>
+          {same.length > 1 ? <li>One line for each step: {same.map(([label], i) => `${label} ${i % DASH.length === 0 ? "solid" : "dashed"}`).join(", ")}.</li> : null}
+          <li>The signal fades with distance, and the reach ends where it sinks too far into the noise. The table above
+            gives each step's reach.</li>
+          {darker.length ? <li data-testid="ws-darker">At {darker.join(", ")} the drake shows darker than what lies behind it (a
+            negative signal); the plot shows the size of the contrast.</li> : null}
+        </ul>
+      </figcaption>
     </figure>
   );
 }

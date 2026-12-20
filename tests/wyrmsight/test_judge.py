@@ -108,6 +108,15 @@ def test_wrong_prediction_gets_the_misconception(camp):
     assert v["stars"]["insight"] == 2        # a wrong prediction still misses its star; hints are free in Chapter 1 (W48)
 
 
+def test_misconception_waits_for_the_estimate(camp):
+    # the misconception names the right glow-colour (and the 9.5 um peak), so a missed estimate does not show it (W63)
+    v = j11(camp, 0.015, 0.10, prediction=MW)
+    assert not v["passed"] and v["prediction"]["correct"] is False and v["prediction"]["answer"] is None
+    assert v["debrief"]["misconceptions"] == []
+    v = J.judge(camp, Ledger(), P11, answers={"mwir-share": 0.015, "lwir-share": 0.10}, prediction=MW, hints_used=4, show_working=True)
+    assert [m["id"] for m in v["debrief"]["misconceptions"]] == ["hot-means-short"]      # asking for the working shows it
+
+
 def test_missing_answer_fails(camp):
     v = J.judge(camp, Ledger(), P11, answers={"mwir-share": 0.015}, prediction=LW)
     assert not v["passed"] and v["answers"][1]["given"] is None
