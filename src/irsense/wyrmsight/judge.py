@@ -374,8 +374,9 @@ def judge(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: di
                  insight=insight_stars(True if puzzle.predict.kind == "none" else pred_correct, hints_used, learning)
                  if passed and puzzle.graded else 0)
     shown = reveal or passed
+    # the misconception names the right answer, so it waits with the answer until the estimate holds (W41)
     mis = [dict(id=m.id, text=m.text.text) for m in puzzle.debrief.misconceptions
-           if pred_correct is False and (m.when is None or m.when == prediction)]
+           if shown and pred_correct is False and (m.when is None or m.when == prediction)]
     cfg_hash = stable_hash(cfg.to_dict())
     return dict(
         puzzle=puzzle.id, page=puzzle.page, passed=bool(passed), margin=margin, stars=stars, requirements=req_out,

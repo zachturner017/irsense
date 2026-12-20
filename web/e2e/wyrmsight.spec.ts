@@ -506,8 +506,8 @@ test("UX 2: the table is not in the page until the prediction is committed, with
   await page.getByTestId("ws-fire").click();
   await expect(page.getByTestId("ws-prediction-result")).toContainText("You predicted");
   await expect(page.getByTestId("ws-prediction-result")).toContainText("the drake is barely warm");
-  await expect(page.getByTestId("ws-reason-note")).toContainText("Once your estimate holds");
-  await expect(page.getByTestId("ws-prediction-result")).toContainText("The answer shows once your estimate holds");
+  await expect(page.getByTestId("ws-reason-note")).toContainText("Once it holds");
+  await expect(page.getByTestId("ws-prediction-result")).toContainText("Hidden until your estimate holds");
   await expect(page.getByTestId("ws-prediction-result")).not.toContainText("(right)");    // a right guess is not confirmed early
   await page.getByTestId("ws-revise").click();
   await page.getByTestId("ws-answer-mwir-share").fill("1.4");
@@ -1692,4 +1692,136 @@ test("Menu: Restart this chapter asks first, then resets only the current chapte
   await page.reload();
   await expect(pos).toContainText("1 of");
   await expect(pos).toContainText("Chapter 2");
+});
+
+/** A player who has locked the first n decisions of Chapters 1 and 2 (seeded through the API). */
+const SWEEP_LOCKS: [string, Record<string, unknown>][] = [
+  ["ch1-p1-heat-seen", { answers: { "mwir-share": 0.0143, "lwir-share": 0.267 }, prediction: "Far Glow 8–12 µm" }],
+  ["ch1-p2-brightest", { candidate: { band: "MWIR" }, prediction: "MWIR" }],
+  ["ch1-p3-roosting", { candidate: { "site.local_hour": 6.0 }, answers: { "hardest-hours": [6.0, 6.2] }, prediction: "dawn" }],
+  ["ch1-proving", { candidate: { band: "LWIR" }, prediction: "LWIR" }],
+  ["ch2-p1-thirsty", { candidate: { band: "MWIR" }, prediction: "MWIR" }],
+  ["ch2-p2-fog", { answers: { "surviving-share": 0.19 } }],
+  ["ch2-p3-climb", { candidate: { "geometry.sensor_altitude_m": 6000.0 }, prediction: "up" }],
+];
+async function lockedThrough(page: Page, n: number) {
+  await fresh(page);
+  const ok = await page.evaluate(async (steps) => {
+    const c = await (await fetch("api/wyrmsight/campaign")).json();
+    let save = c.new_save;
+    for (const [pid, j] of steps) {
+      const r = await fetch("api/wyrmsight/lock", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ save, puzzle: pid, hints_used: 0, ...j }) });
+      if (!r.ok) return `${pid}: ${await r.text()}`;
+      save = (await r.json()).save;
+    }
+    localStorage.setItem("wyrmsight.save.v1", JSON.stringify(save));
+    localStorage.setItem("wyrmsight.lessons.v1", JSON.stringify(["ch1-l1-reach", "ch1-l2-crossover", "ch2-l1-thirsty-air", "ch2-l2-fog", "ch2-l3-path"]));
+    return "ok";
+  }, SWEEP_LOCKS.slice(0, n));
+  expect(ok).toBe("ok");
+  await page.reload();
+}
+
+test("wording sweep (Prologue, Chapters 1 and 2): no answer before the estimate holds, guild words, plot guides, plain formatting", async ({ page }) => {
+  test.setTimeout(240_000);
+
+  // Prologue: the plot's note counts its curves, and the lesson's table says the story bodies are left to work out
+  await newcomer(page);
+  await expect(page.getByTestId("ws-prologue")).toContainText("kelvin count up");
+  await expect(page.getByTestId("ws-spectrum-lesson-2")).toContainText("the story bodies are yours to work out");
+  await expect(page.getByTestId("ws-spectrum-lesson-2")).not.toContainText("all three reach 1");
+
+  // 1.1: plain words on the slate; a wrong prediction and a missed estimate give nothing away
+  await fresh(page);
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByTestId("ws-predict-Middle Glow 3–5 µm").check();
+  await giveReason(page);
+  await page.getByTestId("ws-commit").click();
+  await expect(page.getByTestId("ws-board")).toContainText("Share of a 305 K drake's heat-light in the Middle Glow (3–5 µm)");
+  await expect(page.getByTestId("ws-board")).not.toContainText("blackbody");
+  await page.getByTestId("ws-answer-mwir-share").fill("1.43");
+  await page.getByTestId("ws-answer-lwir-share").fill("10");
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("Not yet");
+  await expect(page.getByTestId("ws-prediction-result")).toContainText("Hidden until your estimate holds");
+  await expect(page.locator(".ws-misconception")).toHaveCount(0);                // it names the Far Glow
+  await expect(page.getByTestId("ws-debrief")).not.toContainText("9.5 µm");
+  await page.getByTestId("ws-revise").click();
+  await page.getByTestId("ws-answer-lwir-share").fill("26.7");
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The estimate holds");
+  await expect(page.locator(".ws-misconception")).toContainText("peaks near 9.5 µm");
+
+  // 1.2: the reasons speak in glow-colours, and the reach plot says how to read it
+  await lockedThrough(page, 1);
+  await page.getByTestId("ws-to-predict").click();
+  await expect(page.getByTestId("ws-predict")).not.toContainText(/MWIR|LWIR/);
+  await page.getByTestId("ws-predict-LWIR").check();
+  await page.getByTestId("ws-reason-more-glow").check();
+  await page.getByTestId("ws-commit").click();
+  await page.getByTestId("ws-u-band-LWIR").check();
+  await expect(page.getByTestId("ws-reach-howto")).toContainText("How to read this plot");
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-reason-note")).toContainText("the Middle Glow sees the drake further");
+  await expect(page.getByTestId("ws-debrief")).not.toContainText(/MWIR|LWIR/);
+
+  // 1.3: the day-and-night explainer its debrief names now shows, folded under Real physics
+  await lockedThrough(page, 2);
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByTestId("ws-predict-dawn").check();
+  await giveReason(page);
+  await page.getByTestId("ws-commit").click();
+  await page.getByTestId("ws-answer-hardest-hours-lo").fill("5.5");
+  await page.getByTestId("ws-answer-hardest-hours-hi").fill("7");
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The estimate holds", { timeout: 30_000 });
+  await expect(page.getByTestId("ws-explain-diurnal")).toContainText("Real physics: Diurnal temperatures and thermal crossover");
+
+  // the First Proving: a plain brief; the breakdown reads one decimal with a true minus, and no stacked brackets
+  await lockedThrough(page, 3);
+  await expect(page.getByTestId("ws-brief")).not.toContainText("write down why");
+  await predictAndDesign(page, "LWIR");
+  await page.getByTestId("ws-u-band-LWIR").check();
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-attr-dusk")).toContainText("The biggest part, −33.9 km, is the drake's heat-mark", { timeout: 30_000 });
+  await expect(page.getByTestId("ws-attr-dusk")).not.toContainText("-0.0672");
+  await lockWith(page);
+  await expect(page.getByTestId("ws-request-pass")).toContainText("The breakdown below shows how much reach the wet air costs", { timeout: 30_000 });
+  await page.getByTestId("ws-request-continue").click();
+  await expect(page.getByTestId("ws-chapter-end")).toContainText("Brightest Is Not Best · Middle Glow ★★★");
+  await expect(page.getByLabel("3 of 3 stars").first()).toBeVisible();
+
+  // 2.1: the needed line names the step; the breakdown calls the drake a drake
+  await lockedThrough(page, 4);
+  await expect(page.getByTestId("ws-needed")).toContainText("at least 22.7 km at the Steaming South step");
+  await predictAndDesign(page, "MWIR");
+  await page.getByTestId("ws-u-band-MWIR").check();
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-why")).toContainText("the sky behind the drake", { timeout: 30_000 });
+  await expect(page.getByTestId("ws-why")).not.toContainText("dragon");
+
+  // 2.2: a missed estimate does not show both reaches in a breakdown; a held one does
+  await lockedThrough(page, 5);
+  await page.getByTestId("ws-to-predict").click();
+  await expect(page.getByTestId("ws-pd-plot")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("ws-answer-surviving-share").fill("0.5");
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("Not yet", { timeout: 30_000 });
+  await expect(page.getByTestId("ws-why")).toHaveCount(0);
+  await expect(page.locator("body")).not.toContainText("27.9");
+  await page.getByTestId("ws-revise").click();
+  await page.getByTestId("ws-answer-surviving-share").fill("0.19");
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-why")).toContainText("27.9", { timeout: 30_000 });
+
+  // the Second Proving: nothing to set, so the bench names the locked choices that go up
+  await lockedThrough(page, 7);
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByTestId("ws-predict-yes").check();
+  await giveReason(page);
+  await page.getByTestId("ws-commit").click();
+  await expect(page.getByTestId("ws-locked-choices")).toContainText("Middle Glow, locked in The Thirsty Sky");
+  await expect(page.getByTestId("ws-locked-choices")).toContainText("6000 m, locked in Climb Above It");
+  await axe(page);
 });

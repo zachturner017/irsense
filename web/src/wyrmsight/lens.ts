@@ -39,10 +39,10 @@ export function keyLabel(key: string | null, preset: string | null, control: Con
 // The attribution's stages in guild words (real terms come from the engine's own labels).
 const STAGE_GUILD: Record<string, string> = {
   surface: "the drake's heat-mark against the ground",
-  source: "the dragon's heat-mark",
+  source: "the drake's heat-mark",
   transmission: "sky-drink (the air drinking or scattering the glow on the way)",
   path: "sky-glow (the air's own glow)",
-  background: "the sky behind the dragon",
+  background: "the sky behind the drake",
   blur: "blur and wingbeat shiver",
   sensor: "the crystal and its noise",
   clutter: "cloud-ghosts",
