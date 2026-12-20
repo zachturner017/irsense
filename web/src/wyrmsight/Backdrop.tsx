@@ -7,6 +7,13 @@ import type { RefObject } from "react";
 
 /** Which painted backdrop each chapter uses. Chapters without art show none. */
 const CHAPTER_BACKDROP: Record<number, string> = { 0: "aerie-dusk", 1: "aerie-dusk" };
+/** Screens painted with their own place, ahead of their chapter's backdrop (art B4, the valley under the Aerie with the
+ * fog layer over it, for Valley Fog and its lesson). A screen not listed shows its chapter's backdrop, or, with none, the
+ * world-map strip in its card head. Keys are lesson, puzzle and change-request ids. */
+const SCREEN_BACKDROP: Record<string, string> = {
+  "ch2-l2-fog": "valley-fog",
+  "ch2-p2-fog": "valley-fog",
+};
 /** Which drake stands in each chapter's scene: Chapter 1 is about the copper drake, so it perches on the ledge. */
 const CHAPTER_SUBJECT: Record<number, Subject> = { 1: "perched" };
 
@@ -56,6 +63,11 @@ export function backdropFor(chapter: number | null | undefined): string | null {
   return chapter === null || chapter === undefined ? null : CHAPTER_BACKDROP[chapter] ?? null;
 }
 
+/** The painted place of one screen (a lesson, puzzle or change request), if it has its own; else null. */
+export function screenBackdropFor(id: string | null | undefined): string | null {
+  return id ? SCREEN_BACKDROP[id] ?? null : null;
+}
+
 export function subjectFor(chapter: number | null | undefined): Subject | null {
   return chapter === null || chapter === undefined ? null : CHAPTER_SUBJECT[chapter] ?? null;
 }
@@ -80,18 +92,49 @@ export function DrakeImg(props: { subject: Subject; className: string; sizes: st
   );
 }
 
-/** B1 the Aerie at dusk: the painting plus a violet sky wash, since the painted sky runs grey to tan; a drake on top. */
-export function Backdrop(props: { scene: string; subject?: Subject | null; hero?: boolean; compact?: boolean }) {
-  const { scene, subject, hero, compact } = props;
+/** Valley Fog's two skies, named as the puzzle's steps: "clear" shows the valley sharp, "fog" sinks the valley floor (the
+ * village, the river, the drake's hunting ground) under the 200 m layer while the peaks stand clear, and "rolling" starts
+ * clear and lets the fog roll in once, so the player sees the same place go from sharp to hidden. */
+export type Sky = "clear" | "fog" | "rolling";
+
+/** Valley Fog's painting is the clear valley (the base art) with a separate fog layer laid over it. */
+const FOG_LAYER: Record<string, string> = { "valley-fog": "valley-fog-layer" };
+const BASE_ART: Record<string, string> = { "valley-fog": "valley-fog-clear" };
+
+/** A painted scene strip: B1 the Aerie at dusk (with a violet sky wash, since its painted sky runs grey to tan) or B4 the
+ * valley under the Aerie, whose fog layer thickens with the sky; a drake on top. A place away from the Aerie names itself
+ * on a solid chip, never on the paint, as the map strip it stands in for did. */
+export function Backdrop(props: { scene: string; subject?: Subject | null; hero?: boolean; compact?: boolean; place?: string | null; sky?: Sky | null }) {
+  const { scene, subject, hero, compact, place } = props;
   const [ref, loaded, onLoad] = useLoaded();
+  const art = BASE_ART[scene] ?? scene;
+  const fog = FOG_LAYER[scene];
+  const sky = fog ? props.sky ?? "fog" : null;
   return (
-    <figure className={`ws-backdrop ws-backdrop-${scene}${hero ? " ws-backdrop-hero" : ""}${compact ? " ws-backdrop-compact" : ""}`} aria-hidden="true"
-      data-testid="ws-backdrop" data-compact={compact ? "true" : "false"} data-scene={scene} data-subject={subject ?? ""}>
-      <img ref={ref} onLoad={onLoad} data-loaded={loaded} className="ws-backdrop-art" src={`${ART}/backdrop/${scene}-1680.webp`} srcSet={`${ART}/backdrop/${scene}-840.webp 840w, ${ART}/backdrop/${scene}-1680.webp 1680w`}
+    <figure className={`ws-backdrop ws-backdrop-${scene}${hero ? " ws-backdrop-hero" : ""}${compact ? " ws-backdrop-compact" : ""}`} aria-hidden={place ? undefined : "true"}
+      data-testid="ws-backdrop" data-compact={compact ? "true" : "false"} data-scene={scene} data-subject={subject ?? ""} data-sky={sky ?? undefined}>
+      <img ref={ref} onLoad={onLoad} data-loaded={loaded} className="ws-backdrop-art" src={`${ART}/backdrop/${art}-1680.webp`} srcSet={`${ART}/backdrop/${art}-840.webp 840w, ${ART}/backdrop/${art}-1680.webp 1680w`}
         sizes="(max-width: 1100px) 100vw, 1060px" width={1680} height={720} alt="" decoding="async" />
-      <span className="ws-backdrop-sky" />
+      {scene === "aerie-dusk" ? <span className="ws-backdrop-sky" aria-hidden="true" /> : null}
+      {fog && sky ? <FogLayer file={fog} sky={sky} ready={loaded} /> : null}
+      {place ? <p className={compact ? "ws-visually-hidden" : "ws-intro-place ws-backdrop-place"} data-testid="ws-backdrop-place">{place}</p> : null}
       {subject ? <DrakeImg subject={subject} className={`ws-backdrop-drake ws-drake-${subject}`}
         sizes={subject === "perched" ? "(max-width: 600px) 60vw, 380px" : "(max-width: 600px) 70vw, 460px"} /> : null}
     </figure>
+  );
+}
+
+/** The fog over a valley: a ground veil that thickens toward the valley floor, and the painted fog banks (art B4's fog
+ * layer, cut out of its sand-coloured ground so only the cloud is left). Both wait for the valley and the fog painting to
+ * load, so the fog never rolls over an empty strip; the CSS sets how thick each sky is and rolls one into the other. */
+function FogLayer({ file, sky, ready }: { file: string; sky: Sky; ready: boolean }) {
+  const [ref, loaded, onLoad] = useLoaded();
+  return (
+    <span className="ws-fog" data-testid="ws-fog" data-sky={sky} data-loaded={ready && loaded} aria-hidden="true">
+      <span className="ws-fog-veil" />
+      <img ref={ref} onLoad={onLoad} className="ws-fog-banks" src={`${ART}/backdrop/${file}-1200.webp`}
+        srcSet={`${ART}/backdrop/${file}-600.webp 600w, ${ART}/backdrop/${file}-1200.webp 1200w`}
+        sizes="(max-width: 1100px) 100vw, 1060px" width={1200} height={672} alt="" decoding="async" />
+    </span>
   );
 }
