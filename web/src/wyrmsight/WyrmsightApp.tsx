@@ -17,7 +17,7 @@ import { Coin } from "./Economy";
 import { ProvingMedal } from "./Props";
 import { RestartChapter } from "./RestartChapter";
 import { resetChapter } from "./chapterReset";
-import { ChapterEnd, Debrief, LastTry, reasonText, RegradePanel, RequestPanel, StepWhy } from "./Outcome";
+import { ChapterEnd, Debrief, LastTry, LockedChoices, reasonText, RegradePanel, RequestPanel, StepWhy } from "./Outcome";
 import { choiceLabel, type Lens } from "./lens";
 import { liveEntry, Recap } from "./Recap";
 import { codexFor, CodexView, openCodex } from "./Codex";
@@ -547,7 +547,7 @@ export function WyrmsightApp() {
             {puzzle.requirement.length ? (
               <p className="ws-needed" data-testid="ws-needed">
                 {lens === "guild" ? "The Marshal needs" : "Requirement"}: {puzzle.requirement.map((r) =>
-                  `${lens === "guild" ? "sighting reach" : "detection range at Pd 0.9"} ${r.op === ">=" ? "of at least" : r.op} ${r.value} km${r.steps ? ` at ${r.steps.join(", ")}` : puzzle.steps.length > 1 ? ` at every step (${puzzle.steps.join(", ")})` : ""}`).join("; ")}
+                  `${lens === "guild" ? "sighting reach" : "detection range at Pd 0.9"} ${r.op === ">=" ? "of at least" : r.op} ${r.value} km${r.steps ? ` at the ${r.steps.join(" and ")} step${r.steps.length > 1 ? "s" : ""}` : puzzle.steps.length > 1 ? ` at every step (${puzzle.steps.join(", ")})` : ""}`).join("; ")}
                 {puzzle.carry ? <>, and <Coin /> a weight within the {puzzle.carry.drake.toLowerCase()}'s {puzzle.carry.limit_kg} kg carry limit</> : null}.
               </p>
             ) : null}
@@ -618,6 +618,7 @@ export function WyrmsightApp() {
               <>
                 <DesignControls puzzle={puzzle} candidate={loop.candidate} editable={loop.phase === "design"}
                   onSet={(id, v) => dispatch({ type: "set", id, value: v })} lens={lens} lexicon={campaign.lexicon} />
+                {!puzzle.unlocked.length && chapter?.proving === puzzle.id ? <LockedChoices save={save} chapter={chapter} lens={lens} /> : null}
                 {puzzle.unlocked.length ? (
                   <PreviewView p={pv.preview} busy={pv.busy} error={pv.error} lens={lens}
                     showDiurnal={puzzle.unlocked.some((u) => u.key === "site.local_hour")} />
@@ -658,7 +659,10 @@ export function WyrmsightApp() {
               <>
                 <Debrief verdict={verdict} puzzle={puzzle} lens={lens}
                   proving={!!campaign?.chapters.some((c) => c.proving === puzzle.id)} />
-                {puzzle.steps.length > 1 ? <StepWhy save={save} puzzle={puzzle} candidate={loop.candidate} lens={lens} /> : null}
+                {/* an estimate's steps are its answer (2.2 divides the fog reach by the clear one), so the breakdown
+                    waits, like the answer, until the estimate holds */}
+                {puzzle.steps.length > 1 && (verdict.passed || !puzzle.answer.length)
+                  ? <StepWhy save={save} puzzle={puzzle} candidate={loop.candidate} lens={lens} /> : null}
               </>
             ) : null}
 

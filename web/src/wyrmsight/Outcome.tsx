@@ -11,8 +11,15 @@ import { Portrait, shortRole } from "./Portrait";
 import { Intro, MapBanner, placeFor, type IntroPlace } from "./Intro";
 import { Paragraphs } from "./Teaching";
 import { ProvingMedal, ProvingSeal } from "./Props";
+import { fetchExplain, type Explainer } from "../api";
 
 const pct = (x: number) => `${(x * 100).toPrecision(3)} %`;
+
+/** A change in reach or signal: one decimal (stages under 0.05 are left out), with a true minus sign. */
+export const signed = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)}`;
+
+/** Insight stars as filled and empty marks, the same everywhere (debrief, map, chapter end). */
+export const starMarks = (n: number) => `${"★".repeat(n)}${"☆".repeat(Math.max(0, 3 - n))}`;
 
 function answerText(metric: string, v: unknown): string {
   if (v === null || v === undefined) return "nothing";
@@ -137,7 +144,30 @@ export function Debrief({ verdict, puzzle, lens, still, proving }: {
           {lens === "guild" ? null : <p className="ws-note">Computed by {a.working.functions.join(", ")}.</p>}
         </details>
       ) : null)}
+      {verdict.passed ? verdict.debrief.explain.map((k) => <ExplainerNote key={k} id={k} />) : null}
     </section>
+  );
+}
+
+let explainers: Promise<Record<string, Explainer>> | null = null;
+
+/** A debrief's `explain:` key (1.3's day and night temperatures): the simulator's own "how this is computed" text for
+    that plot, folded shut under "Real physics" like the slate's working. Nothing here restates a number. */
+function ExplainerNote({ id }: { id: string }) {
+  const [e, setE] = useState<Explainer | null>(null);
+  useEffect(() => {
+    let live = true;
+    explainers ??= fetchExplain().then((d) => d.plots);
+    explainers.then((d) => live && setE(d[id] ?? null)).catch(() => { explainers = null; });
+    return () => { live = false; };
+  }, [id]);
+  if (!e) return null;
+  return (
+    <details className="ws-physics" data-testid={`ws-explain-${id}`}>
+      <summary>Real physics: {e.title}</summary>
+      <p>{e.summary}</p>
+      <ol>{e.equations.map((q, j) => <li key={j}><Tex tex={q.tex} />{q.note}</li>)}</ol>
+    </details>
   );
 }
 
@@ -177,15 +207,32 @@ export function AttributionView({ a, from, to, lens }: { a: Attribution; from: s
           ? <>A reach runs past the end of the sweep, so this compares the signal at {a.range_km?.toPrecision(3)} km instead: from {from} to {to} it
             goes from {a.old?.toPrecision(3)} to {a.new?.toPrecision(3)} dB.</>
           : <>From {from} to {to} the reach goes from {a.old?.toPrecision(3)} to {a.new?.toPrecision(3)} km.</>}
-        {top ? <> Most of that is <strong>{stageLabel(top.stage, top.label, lens)}</strong> ({top.effect > 0 ? "+" : ""}{top.effect.toPrecision(3)} {unit}).</> : null}
+        {top ? <> The biggest part, {signed(top.effect)} {unit}, is <strong>{stageLabel(top.stage, top.label, lens)}</strong>.</> : null}
       </p>
       {moved.length > 1 ? (
         <table className="ws-table">
           <caption>{db ? "Change in signal by stage (dB)" : "Change in reach by stage (km)"}; the rest is how the stages interact</caption>
-          <tbody>{moved.map((s) => <tr key={s.stage}><td>{stageLabel(s.stage, s.label, lens)}</td><td>{s.effect > 0 ? "+" : ""}{s.effect.toPrecision(3)}</td></tr>)}</tbody>
+          <tbody>{moved.map((s) => <tr key={s.stage}><td>{stageLabel(s.stage, s.label, lens)}</td><td>{signed(s.effect)}</td></tr>)}</tbody>
         </table>
       ) : null}
     </div>
+  );
+}
+
+/** A Proving with nothing left to set (the Second Proving) tests the choices already locked this chapter: name them, so
+    the bench does not read as an empty card with a Test-fire button. */
+export function LockedChoices({ save, chapter, lens }: { save: SaveGame; chapter: Campaign["chapters"][number]; lens: Lens }) {
+  const dead = new Set(save.ledger.map((e) => e.supersedes).filter((x) => x !== null && x !== undefined));
+  const rows = chapter.puzzles.filter((p) => p.id !== chapter.proving).flatMap((p) => {
+    const e = [...save.ledger].reverse().find((x) => x.puzzle === p.id && !dead.has(x.seq));
+    return e && Object.keys(e.diff).length ? [{ id: p.id, title: p.title, chose: designText(e.design, p.units, lens) }] : [];
+  });
+  if (!rows.length) return null;
+  return (
+    <section className="ws-design" aria-labelledby="ws-locked-h" data-testid="ws-locked-choices">
+      <h3 id="ws-locked-h">Your locked choices under test</h3>
+      <ul>{rows.map((r) => <li key={r.id}><strong>{r.chose}</strong>, locked in {r.title}</li>)}</ul>
+    </section>
   );
 }
 
@@ -324,7 +371,7 @@ export function ChapterEnd({ campaign, save, chapter, lens, onContinue, codex = 
       <ol>
         {entries.map((e) => (
           <li key={e.seq}><strong>{titles[e.puzzle]}</strong>{Object.keys(e.diff).length ? ` · ${designText(e.design, ch.puzzles.find((p) => p.id === e.puzzle)?.units, lens)}` : ""}{" "}
-            {"★".repeat(e.result?.stars?.insight ?? 0)}</li>
+            <span aria-label={`${e.result?.stars?.insight ?? 0} of 3 stars`}>{starMarks(e.result?.stars?.insight ?? 0)}</span></li>
         ))}
       </ol>
       <p data-testid="ws-chapter-stars">Insight stars: {stars} of {entries.length * 3}.</p>
@@ -390,7 +437,7 @@ function PredictionVsResult({ verdict, lens }: { verdict: Verdict; lens: Lens })
   const p = verdict.prediction;
   const r = p.reason;
   // until the estimate holds the engine's answer stays hidden, right or wrong, so the result cannot give it away (W41)
-  const found = p.correct !== null && p.answer === null ? <>The answer shows once your estimate holds.</>
+  const found = p.correct !== null && p.answer === null ? <>Hidden until your estimate holds.</>
     : p.correct === true ? <><strong>{choiceLabel(p.value, lens)}</strong> (right).</>
     : p.correct === false && p.answer ? <><strong>{p.answer.split(" or ").map((x) => choiceLabel(x, lens)).join(" or ")}</strong>.</>
       : <>See the result above.</>;
@@ -410,7 +457,7 @@ function PredictionVsResult({ verdict, lens }: { verdict: Verdict; lens: Lens })
       ) : r && verdict.passed && r.own ? (
         <p className="ws-reason-note" data-testid="ws-reason-note">Hold your own words up against the working below: does it bear them out?</p>
       ) : r && !verdict.passed ? (
-        <p className="ws-note" data-testid="ws-reason-note">Once your estimate holds, the guild says what the working shows about your reason.</p>
+        <p className="ws-note" data-testid="ws-reason-note">Once it holds, the guild also says what the working shows about your reason.</p>
       ) : null}
     </section>
   );
