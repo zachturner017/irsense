@@ -526,6 +526,8 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 @media (max-width: 600px) {
   .ws-titlecard { aspect-ratio: 16 / 10; }
   .ws-titlecard-art { object-position: 82% 40%; }
+  /* C2: the drake flies a little left of C1's, so the crop sits further left to keep its head and near wing */
+  .ws-titlecard[data-card="title-thirsty-sky"] .ws-titlecard-art { object-position: 70% 40%; }
   .ws-titlecard-band { padding: 36px 14px 10px; }
   .ws-titlecard-title { font-size: 22px; }
 }

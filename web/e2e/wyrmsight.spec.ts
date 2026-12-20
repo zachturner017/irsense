@@ -962,10 +962,22 @@ test("Chapter 2 on a phone: the brief, the controls and the fog plot fit the scr
   await expect(page.getByTestId("ws-world-here-aerie")).toHaveCount(0);
   await page.getByTestId("ws-map-close").click();
 
-  // 2.1: the brief opens on its painted region (art B2), and the band choice and the reach table fit
+  // 2.1: the brief opens the chapter with its title card (art C2), the drake inside the phone's crop, and the band choice
+  // and the reach table fit
   await readLesson(page, "The Thirsty Sky");
-  await expect(page.getByTestId("ws-backdrop")).toHaveAttribute("data-scene", "steaming-south");
-  await expect(page.getByTestId("ws-backdrop-place")).toHaveText("The Steaming South");
+  const card = page.getByTestId("ws-title-card");
+  await expect(card).toHaveAttribute("data-card", "title-thirsty-sky");
+  await expect.poll(() => card.locator("img").evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
+  // the drake spans about 53% (head) to 82% (tail) across the painting
+  const shown = await card.locator("img").evaluate((i: HTMLImageElement) => {
+    const box = i.getBoundingClientRect();
+    const scale = Math.max(box.width / i.naturalWidth, box.height / i.naturalHeight);
+    const pos = parseFloat(getComputedStyle(i).objectPosition.split(" ")[0]) / 100;
+    const left = (i.naturalWidth * scale - box.width) * pos / scale;
+    return { left: left / i.naturalWidth, right: (left + box.width / scale) / i.naturalWidth };
+  });
+  expect(shown.left).toBeLessThan(0.5);
+  expect(shown.right).toBeGreaterThan(0.85);
   await fits();
   await predictAndDesign(page, "MWIR");
   await page.getByTestId("ws-u-band-MWIR").check();
@@ -1618,10 +1630,11 @@ test("art C1, U3 and D6: the Chapter 1 title card opens 1.1 and heads the map, s
   expect(await story.evaluate((e) => getComputedStyle(e).color)).toBe("rgb(43, 33, 22)");
   await axe(page);
 
-  // the same painting heads Chapter 1 on the chapter map (and no other chapter yet)
+  // the same painting heads Chapter 1 on the chapter map; Chapter 2 has its own (art C2), Chapter 3 none yet
   await page.getByTestId("ws-position").click();
   await expect(page.getByTestId("ws-map-ch1").locator(".ws-map-chapter-art")).toHaveCount(1);
-  await expect(page.getByTestId("ws-map-ch2").locator(".ws-map-chapter-art")).toHaveCount(0);
+  await expect(page.getByTestId("ws-map-ch2").locator(".ws-map-chapter-art")).toHaveAttribute("src", /title-thirsty-sky/);
+  await expect(page.getByTestId("ws-map-ch3").locator(".ws-map-chapter-art")).toHaveCount(0);
   await page.getByTestId("ws-position").click();
 
   // a phone keeps the drake inside the title card's crop (it spans about 52%-90% across the painting)
@@ -1729,7 +1742,10 @@ test("Chapter 2 region backdrops: the coast over its lessons and puzzles, both s
   await expect.poll(loaded).toBe(true);
   await page.getByTestId("ws-lesson-continue").click();
   await expect(page.getByTestId("ws-brief")).toBeVisible();
-  await expect(backdrop).toHaveAttribute("data-scene", "steaming-south");
+  // 2.1 opens the chapter, so its brief shows the title card (art C2) in place of the strip
+  await expect(page.getByTestId("ws-title-card")).toHaveAttribute("data-card", "title-thirsty-sky");
+  await expect(page.getByTestId("ws-title-card")).toContainText("The Thirsty Sky");
+  await expect(backdrop).toHaveCount(0);
   // past the brief the strip thins as Chapter 1's does, and the chip drops to screen readers only
   await page.getByTestId("ws-to-predict").click();
   await expect(backdrop).toHaveAttribute("data-compact", "true");
