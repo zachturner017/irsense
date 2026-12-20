@@ -1892,7 +1892,7 @@ Every screen of the Prologue and Chapters 1 and 2 was played through at 390 and 
 repeated lines, untaught words, labels, layout, plots and anything that gave an answer away. Teaching content, numbers
 and grading are unchanged; 2.3 was left alone (another thread is rewording it). Fixed:
 
-- **W63. A misconception waits for the estimate.** 1.1's misconception ("its emission peaks near 9.5 µm, in the Far
+- **W64. A misconception waits for the estimate.** 1.1's misconception ("its emission peaks near 9.5 µm, in the Far
   Glow") showed on a missed estimate after a wrong prediction, right under "the answer shows once your estimate holds".
   The judge now sends it only when the answer is shown (estimate holds, or the working was asked for), as W41 intended.
 - **2.2's breakdown waits too.** "Why the reach changes between steps" printed both reaches (27.9 and 5.15 km) on a

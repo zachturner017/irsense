@@ -109,7 +109,7 @@ def test_wrong_prediction_gets_the_misconception(camp):
 
 
 def test_misconception_waits_for_the_estimate(camp):
-    # the misconception names the right glow-colour (and the 9.5 um peak), so a missed estimate does not show it (W63)
+    # the misconception names the right glow-colour (and the 9.5 um peak), so a missed estimate does not show it (W64)
     v = j11(camp, 0.015, 0.10, prediction=MW)
     assert not v["passed"] and v["prediction"]["correct"] is False and v["prediction"]["answer"] is None
     assert v["debrief"]["misconceptions"] == []
