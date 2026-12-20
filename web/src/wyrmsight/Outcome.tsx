@@ -11,6 +11,7 @@ import { Portrait, shortRole } from "./Portrait";
 import { Intro, MapBanner, placeFor, type IntroPlace } from "./Intro";
 import { Paragraphs } from "./Teaching";
 import { ProvingMedal, ProvingSeal } from "./Props";
+import { SIGHT_LINES, SightLines } from "./SightLines";
 import { fetchExplain, type Explainer } from "../api";
 
 const pct = (x: number) => `${(x * 100).toPrecision(3)} %`;
@@ -48,6 +49,11 @@ export function heatGlassPanes(verdict: Verdict, puzzle: Puzzle): Pane[] | null 
     panes.push({ label, value: a.reference, note: `${pct(a.reference)} of its heat-light` });
   }
   return panes.length ? panes : null;
+}
+
+/** The 2.3 sight-lines pictogram explains the answer, so it waits until the debrief shows the prediction's answer. */
+export function sightLinesShown(verdict: Verdict, puzzle: Puzzle): boolean {
+  return SIGHT_LINES.has(puzzle.id) && verdict.prediction.kind !== "none" && verdict.prediction.answer !== null;
 }
 
 /** "Your last try" beside the slate after Try again: what was off, the likely slip, and the working if it was shown. */
@@ -132,6 +138,7 @@ export function Debrief({ verdict, puzzle, lens, still, proving }: {
       {glass ? <HeatGlass panes={glass} caption={"The drake through each glass, lit by the simulator's exact shares. Both glasses "
         + "share one scale: the glass that catches the most heat-light draws the drake white, and a dim drake caught little."} /> : null}
       {verdict.prediction.kind !== "none" ? <PredictionVsResult verdict={verdict} lens={lens} /> : null}
+      {sightLinesShown(verdict, puzzle) ? <SightLines /> : null}
       {verdict.debrief.misconceptions.map((m) => <p key={m.id} className="ws-misconception">{m.text}</p>)}
       {verdict.passed ? (
         <StarsLine verdict={verdict} />
