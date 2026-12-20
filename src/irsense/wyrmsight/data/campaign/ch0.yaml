@@ -103,3 +103,9 @@ puzzles:
       equation: band-share-sum
       worked_example: band-share-sum
       first_step: Start with the 8–9 µm slice, then add the 9–10 µm slice to it.
+    # The handoff to Chapter 1 (Zach, 2026-12-19): a short charge, not a conclusion. Why the guild trusts the player
+    # with a real glass, and the first task (1.1, the Alchemist's crystals). It names no answer and no numbers (the
+    # loader refuses digits), and leaves the riders' return and the old glass's fate to Chapter 1's closing scene.
+    handoff:
+      title: The First Real Glass
+      story: {story: prologue-handoff-first-glass}

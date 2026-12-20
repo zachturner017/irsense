@@ -142,6 +142,13 @@ def test_check_slices_step(client):
     assert any("Adding the one-micron slices" in s for s in v["answers"][0]["working"]["steps"])
 
 
+def test_prologue_last_step_serves_the_handoff(client):
+    last = client.get("/api/wyrmsight/puzzle/ch0-p3-slices").json()
+    assert last["handoff"]["title"] == "The First Real Glass" and "Alchemist" in last["handoff"]["story"]
+    assert client.get("/api/wyrmsight/puzzle/ch0-p2-peak").json()["handoff"] is None
+    assert client.get("/api/wyrmsight/puzzle/ch1-p1-heat-seen").json()["handoff"] is None
+
+
 @pytest.mark.parametrize("payload,frag", [
     (dict(puzzle="ch1-p1-heat-seen", answers=GOOD), "graded"),
     (dict(puzzle="ch0-p2-peak", answers={}, prediction="x"), "answers only"),

@@ -215,8 +215,17 @@ export interface AnswerSpec {
   tolerance: { rel?: number; abs?: number };
 }
 
+/** The mentor's closing word after the Prologue's last step, before Chapter 1: story only, no numbers. */
+export interface Handoff {
+  title: string;
+  /** paragraphs, separated by a blank line */
+  story: string;
+}
+
 export interface Puzzle extends PuzzleSummary {
   brief: string;
+  /** the Prologue's last step only */
+  handoff?: Handoff | null;
   predict: { kind: string; prompt: string; choices: string[] | null; unit: string | null; reasons: { id: string; text: string }[] };
   learning?: boolean;                 // hints and the working cost no stars (UX item 4)
   stars_note?: string | null;         // the stars rule, shown once before it first applies

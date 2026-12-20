@@ -278,6 +278,15 @@ class Lesson:
 
 
 @dataclass(frozen=True)
+class Handoff:
+    """A closing word after a step, told by the step's mentor, before the player moves on. Only the Prologue's last
+    step has one: it says why the guild trusts the player with a real glass and names Chapter 1's first task. Story
+    only: no numbers, nothing graded."""
+    title: str
+    story: Text
+
+
+@dataclass(frozen=True)
 class Puzzle:
     id: str
     chapter: int
@@ -308,6 +317,7 @@ class Puzzle:
     method: Method | None = None             # how an estimate is reached
     graded: bool = True                      # False: a guided step (Prologue); checked, no stars, no ledger lock
     solve: dict | None = None                # {rule, ...params, frozen_with}: how freeze sets the requirement
+    handoff: Handoff | None = None           # the Prologue's last step only: the Artificer's charge before Chapter 1
 
     @property
     def is_proving(self) -> bool:

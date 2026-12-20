@@ -211,6 +211,20 @@ test("Prologue: lesson, peaks with a wrong answer that teaches, slices, then Cha
   // progress survives a reload; finishing opens puzzle 1.1, and the ledger is untouched
   await page.reload();
   await expect(page.getByTestId("ws-slice-table")).toBeVisible();
+  // the Artificer's handoff: why the guild trusts the player, and the first task, before Chapter 1 begins
+  await expect(page.getByTestId("ws-next")).toHaveText("Next: The First Real Glass");
+  await expect(page.getByRole("button", { name: "Skip the Prologue" })).toBeVisible();
+  await page.getByTestId("ws-next").click();
+  await expect(page.getByTestId("ws-handoff")).toBeVisible();
+  await expect(page.locator("#ws-title")).toBeFocused();
+  await expect(page.getByTestId("ws-intro-kicker")).toHaveText("Prologue · Before Chapter 1");
+  await expect(page.getByTestId("ws-mentor")).toHaveAttribute("data-mentor", "artificer");
+  await expect(page.getByTestId("ws-handoff-story")).toContainText("your first task is the Alchemist's");
+  await expect(page.getByRole("button", { name: "Skip the Prologue" })).toHaveCount(0);
+  await axe(page);
+  await page.getByTestId("ws-back").click();
+  await expect(page.getByTestId("ws-slice-table")).toBeVisible();
+  await page.getByTestId("ws-next").click();
   await page.getByTestId("ws-begin").click();
   await expect(page.getByTestId("ws-brief")).toContainText("305 K");
   await expect(page.getByTestId("ws-position")).toContainText("Can Heat Be Seen?");

@@ -416,7 +416,7 @@ def _read_equations(ctx: _Ctx, rel: str, concepts: dict) -> dict:
 _PUZZLE_REQUIRED = {"id", "type", "page", "title", "mentor", "story", "brief", "teaches"}
 _PUZZLE_OPTIONAL = {"use", "base", "unlocked", "steps", "answer", "requirement", "stars", "debrief", "locks",
                     "depends_on", "reopened_by", "hints", "test", "predict", "needs", "support", "method", "graded",
-                    "solve"}
+                    "solve", "handoff"}
 
 
 def _resolve_uses(ctx, lib, page, uses, path) -> dict:
@@ -1061,7 +1061,8 @@ def _read_puzzle(ctx, lib, raw, path, chapter_no, mentors) -> M.Puzzle | None:
                  depends_on=_str_list(ctx, raw, "depends_on", path), reopened_by=_str_list(ctx, raw, "reopened_by", path),
                  hints=hints, test=test, source=ctx.where(path), story=_text(ctx, raw.get("story"), path + ("story",)),
                  teaches=teaches, needs=needs, support=support, method=method, graded=graded,
-                 solve=_read_solve(ctx, raw.get("solve"), path + ("solve",), ptype, unlocked, reqs))
+                 solve=_read_solve(ctx, raw.get("solve"), path + ("solve",), ptype, unlocked, reqs),
+                 handoff=_read_handoff(ctx, raw.get("handoff"), path + ("handoff",)))
 
     # rules by type
     if not graded:
@@ -1103,6 +1104,17 @@ def _read_puzzle(ctx, lib, raw, path, chapter_no, mentors) -> M.Puzzle | None:
             except (ValueError, TypeError, KeyError) as e:
                 ctx.error(tp, f"{where} is not a valid {page} configuration: {e}")
     return p
+
+
+def _read_handoff(ctx, raw, path) -> M.Handoff | None:
+    """The mentor's closing word after a step (the Prologue's handoff to Chapter 1). Story only, so it states no
+    numbers; where it may appear is checked with the chapter."""
+    if raw is None or _mapping(ctx, raw, path, {"title", "story"}, set()) is None:
+        return None
+    story = _text(ctx, raw.get("story"), path + ("story",))
+    if any(c.isdigit() for c in story.text):
+        ctx.error(path + ("story",), "a handoff states no numbers (no invented numbers)")
+    return M.Handoff(title=_str(ctx, raw, "title", path), story=story)
 
 
 # ----------------------------------------------------------------------------- chapters and requests
@@ -1152,12 +1164,17 @@ def _read_chapter(ctx, lib, rel, mentors) -> tuple[M.Chapter | None, list[M.Puzz
         for i, p in enumerate(puzzles):
             if p.graded:
                 ctx.error(("puzzles", i, "graded"), "every Prologue step is ungraded (graded: false)")
+        handoffs = [i for i, p in enumerate(puzzles) if p.handoff is not None]
+        if handoffs != [len(puzzles) - 1]:
+            ctx.error(("puzzles",), "the Prologue's last step, and only it, carries the handoff to Chapter 1")
     else:
         if len(provings) != 1 or (puzzles and puzzles[-1].type != "proving"):
             ctx.error(("puzzles",), "a chapter has exactly one Proving, and it comes last")
         for i, p in enumerate(puzzles):
             if not p.graded:
                 ctx.error(("puzzles", i, "graded"), "only Prologue steps are ungraded")
+            if p.handoff is not None:
+                ctx.error(("puzzles", i, "handoff"), "only the Prologue's last step has a handoff")
     lessons = []
     if data.get("lessons") is not None and not isinstance(data["lessons"], list):
         ctx.error(("lessons",), "expected a list of lessons")
