@@ -2087,7 +2087,7 @@ use placeholders (the map strip and the Alchemist's portrait) and the art list b
 - [x] **C4-2 The crystal: cooling and the frost engine.** Crystal temperature (and E4 if chosen), economy prices,
   the go-back. Unlocks 4.3 and the request.
 - [x] **C4-3 Readout (E2).** Frame rate from the readout; windowing as the way to go faster. Unlocks 4.4.
-- [ ] **C4-4 The Ember wyrm (E3).** The breed, its breath, tests that MWIR sees the breath and LWIR barely does, and
+- [x] **C4-4 The Ember wyrm (E3).** The breed, its breath, tests that MWIR sees the breath and LWIR barely does, and
   that the band centre is absorbed over long paths. Unlocks 4.5.
 - [ ] **C4-5 Chapter 4 content.** Lessons (photon and thermal crystals; the crystal cup and drinking time; cold and
   dark current; reading the crystal out; the glow of hot gas), puzzles, the Fourth Proving, all numbers frozen by
@@ -2256,3 +2256,37 @@ Zach said "Go" after reviewing C4-2.
 **Deviations.**
 - **W73. The readout model (E2).** As the game doc's "New physics needed" row describes, with no row or frame overhead
   (a lower bound on real circuits). It adds a config section to the IRST page, off by default.
+
+### Chapter 4 task C4-4 results: the Ember wyrm's fire-breath glows (2026-12-21)
+
+Zach said "Go" after reviewing C4-3.
+
+- **Engine (E3).** New `src/irsense/plume.py`: a hot-gas area that glows in the CO₂ band near 4.3 µm and the water band
+  near 2.7 µm. Each band is a Gaussian shape with emissivity `1 − exp(−depth)`; the CO₂ band has a narrow blue wing
+  (20 cm⁻¹, above the 2,397 cm⁻¹ band head) and a wide red wing (110 cm⁻¹), the water band one 120 cm⁻¹ shape, all
+  widening as the square root of gas temperature (reference 1,000 K). The IRST source gains `plume` (**off by
+  default**), `plume_temperature_k` 1,000, `plume_area_m2` 2, `plume_co2_depth` 3 and `plume_h2o_depth` 1.
+  `irst.source_intensity_nu` adds the plume to the grey body wherever the chain used the body alone, so transmission,
+  blur, sensor and detection all see it; `irst_attribution` uses the same function and reproduces `evaluate` exactly,
+  and a plume change lands in the source stage. An amber "illustrative plume" notice and a `plume` confidence tag in
+  `explain.py` say the band shapes are illustrative.
+- **The Ember wyrm.** New breed `ember-wyrm` in `breeds.yaml`: the copper drake's body (305 K, emissivity 0.9, 6 m²)
+  plus a 1,000 K, 2 m² breath. IRST page only; on the imager page it is its body alone.
+- **What it does (the test design, 25 mm glass at 3 km).** In the Middle Glow the breath lifts the SNR 3.6 to 6 times
+  and the range at Pd 0.9 from 32.4 km to past the 55 km end of the range grid. In the Far Glow nothing moves (under
+  1 %, and 32.4 km either way). Over 3 km of air the band centre (2,300–2,380 cm⁻¹) keeps under a thousandth of its
+  light while the wings keep 41 %; at 10 km 16 %, at 30 km 3 %. That is the doc's "the air eats the centre of the
+  band; the wings arrive".
+- **First widths did not work.** With a 60 cm⁻¹ red wing and a 12 cm⁻¹ blue wing nothing survived the band model's
+  air past a few km, so the widths were widened to 110 and 20. They are chosen, not fitted: recorded as W74.
+- **Found for C4-5.** `drake_of()` takes the puzzle's breed as both the target and the mount for the carry limit. A
+  puzzle hunting the Ember wyrm while flying the copper drake needs the mount kept apart from the target.
+- **Tests.** `tests/test_plume.py` (7: emissivity zero off the bands and one when thick, hotter gas has wider bands, off
+  changes nothing, the Middle Glow more than doubles and the Far Glow moves under 1 %, the air takes the centre and the
+  wings arrive and thin with range, the attribution reproduces the plume and calls it the source, the breed loads).
+  pytest 872 passed, 5 skipped; Playwright 76/76.
+
+**Deviations.**
+- **W74. The glowing-gas model (E3).** Illustrative band shapes, not line-by-line or measured gas emission; the widths
+  are chosen so the wings survive the 5 cm⁻¹ band model's air, which is itself the limit on how well the loss of the
+  band centre is shown. It adds keys to the IRST source, off by default.

@@ -261,6 +261,15 @@ def intensity_nu(grid_nu: np.ndarray, T_k: float, area_m2: float, emissivity: fl
     return emissivity * area_m2 * planck_nu(grid_nu, T_k)
 
 
+def source_intensity_nu(grid_nu: np.ndarray, src) -> np.ndarray:
+    """The source's spectral intensity: the grey body, plus the hot-gas plume when ``source.plume`` is on (E3)."""
+    I = intensity_nu(grid_nu, src.temperature_k, src.area_m2, src.emissivity)
+    if src.plume:
+        from . import plume
+        I = I + plume.intensity_nu(grid_nu, src.plume_temperature_k, src.plume_area_m2, src.plume_co2_depth, src.plume_h2o_depth)
+    return I
+
+
 def aperture_area_m2(D_m: float, obscuration: float) -> float:
     return float(np.pi * D_m ** 2 / 4.0 * (1.0 - obscuration ** 2))
 
@@ -391,7 +400,7 @@ def evaluate(icfg: IrstConfig, ranges_km=None, *, detail_range_km: float | None 
             "well_fill", "well_fill_bg")
     out = {k: np.full(n, np.nan) for k in keys}
     idx = np.array([i for i, p in enumerate(paths) if p.valid], int)
-    I_nu = intensity_nu(g.nu, src.temperature_k, src.area_m2, src.emissivity)
+    I_nu = source_intensity_nu(g.nu, src)
     fom = engine.sensor_figures_of_merit(cfg, det, opt)
     A_ap = aperture_area_m2(cfg.optics.aperture_diameter_m, cfg.optics.obscuration_ratio)
     spectra, bg_labels, t_capped = None, set(), False
@@ -542,6 +551,10 @@ def evaluate(icfg: IrstConfig, ranges_km=None, *, detail_range_km: float | None 
     amber(["detection.false_alarms_per_hour"], "irst.py (Gaussian tail)",
           "The false-alarm threshold assumes Gaussian noise; real focal planes have heavier tails, so Pd is optimistic.")
     amber(["source.temperature_k"], "irst.py (point source)", "The source is a generic grey body of assumed temperature, area and emissivity, not measured data.")
+    if src.plume:
+        amber(["source.plume", "source.plume_temperature_k", "source.plume_co2_depth"], "plume.py (hot-gas bands)",
+              "The breath plume's CO₂ and H₂O bands are illustrative shapes on a 5 cm⁻¹ grid, not line-by-line or measured: the loss of the "
+              "band centre over a long path is shown only in a simplified way.", "illustrative plume")
     if sigma_fl > 0:
         amber(["source.fluct_sigma"], "irst.py (fluctuation)", "The log-normal spread is an assumption; one draw per dwell, independent between scans.")
     if scn.mode != "staring":
@@ -694,7 +707,7 @@ def render_sky_image(icfg: IrstConfig, range_km: float, seed: int = 1, size: int
     if with_source:
         box = point_energy_box(opt.ifov, radial, active_width=active, smear_rad=(cfg.optics.los_rate_urad_s * 1e-6 + scan_rate) * t)
         a, b = (int(v) for v in rng.integers(-(PSF_OS // 2), PSF_OS // 2 + 1, size=2))      # sub-pixel phase of the source
-        I_nu = intensity_nu(g.nu, src.temperature_k, src.area_m2, src.emissivity)
+        I_nu = source_intensity_nu(g.nu, src)
         A_ap = aperture_area_m2(cfg.optics.aperture_diameter_m, cfg.optics.obscuration_ratio)
         total_e = float(signal_rate_e_s(g, det.S, I_nu, path.tau[None, :], np.array([range_km]), A_ap, cfg.optics.transmission)[0]) * t * amp
         for j in range(-4, 5):

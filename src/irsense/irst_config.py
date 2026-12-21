@@ -57,6 +57,21 @@ class IrstSourceCfg:
                          valid="Illustrative assumption, not measured data.")
     emissivity: float = ctl(0.8, group="source", label="Emissivity", min=0.0, exclusive_min=True, max=1.0, step=0.01,
                             typical=(0.3, 1.0), help="Grey emissivity; intensity I = ε A B(T) per unit wavenumber.")
+    plume: bool = ctl(False, group="source", label="Hot-gas plume",
+                      help="Add a breath plume of hot gas (CO₂ near 4.3 µm, H₂O near 2.7 µm) beside the grey body.",
+                      valid="Illustrative band shapes (plume.py), not fitted to line-by-line data or measurements.")
+    plume_temperature_k: float = ctl(1000.0, group="source", label="Plume temperature", unit="K", min=500.0, max=2500.0, step=10,
+                                     typical=(800.0, 1500.0), help="Temperature of the hot gas.", when={"source.plume": True},
+                                     valid="Illustrative assumption.")
+    plume_area_m2: float = ctl(2.0, group="source", label="Plume area", unit="m²", min=0.0, exclusive_min=True, max=1000.0,
+                               step=0.1, typical=(0.5, 20.0), help="Projected area of the plume toward the sensor.",
+                               when={"source.plume": True}, valid="Illustrative assumption.")
+    plume_co2_depth: float = ctl(3.0, group="source", label="Plume CO₂ depth", min=0.0, max=100.0, step=0.1, typical=(0.3, 10.0),
+                                 help="Peak optical depth of the plume's 4.3 µm CO₂ band (above about 3 it is a blackbody there).",
+                                 when={"source.plume": True}, valid="Illustrative assumption.")
+    plume_h2o_depth: float = ctl(1.0, group="source", label="Plume H₂O depth", min=0.0, max=100.0, step=0.1, typical=(0.1, 5.0),
+                                 help="Peak optical depth of the plume's 2.7 µm water band.", when={"source.plume": True},
+                                 valid="Illustrative assumption.")
     fluctuation: str = ctl("none", group="source", label="Intensity fluctuation", choices=["none", "lognormal"],
                            help=("none: a steady source. lognormal: the source's intensity is multiplied by a log-normal factor of mean 1 "
                                  "(one draw per dwell, independent between scans)."),

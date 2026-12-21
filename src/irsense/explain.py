@@ -87,6 +87,14 @@ CONFIDENCE = {
               "optics' transmission, as on the imager page. Its signal is the point source's power spread over a pixel, in "
               "scene radiance. There is no well, dark current or shot noise, and no measured device behind the NETD."),
     ),
+    "plume": dict(
+        label="Breath plume (IRST): illustrative band shapes, off by default",
+        level="unchecked",
+        text=("With the IRST source's plume on, a hot-gas area adds emission in the CO₂ band near 4.3 µm and the H₂O band near "
+              "2.7 µm (plume.py). Each band is a pair of Gaussian wings of chosen width and depth, widening as the square root "
+              "of gas temperature, with emissivity 1 − exp(−depth). The shapes are illustrative, not line-by-line or measured: "
+              "the air's absorption of the band centre over a long path is only as good as the 5 cm⁻¹ band model's."),
+    ),
     "detection": dict(
         label="Detection: Gaussian threshold model",
         level="unchecked",

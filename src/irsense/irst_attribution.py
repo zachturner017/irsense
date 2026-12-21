@@ -45,7 +45,7 @@ from .attribution import _det_signature
 from .clutter import filtered_fraction
 from .detector import Detector
 from .irst import (_cloud_background, aperture_area_m2, cox_munk_glint_factor, intensity_nu, pd_fluctuating,
-                   band_power_w, point_pixel_fraction, scan_timing, signal_rate_e_s, readout_state, thermal_point_snr, threshold_sigma, to_imager_config)
+                   band_power_w, point_pixel_fraction, scan_timing, signal_rate_e_s, readout_state, source_intensity_nu, thermal_point_snr, threshold_sigma, to_imager_config)
 from .irst_config import IrstConfig
 from .optics import Optics
 
@@ -116,7 +116,7 @@ def parts(icfg: IrstConfig, ranges_km, *, cancel=None) -> Parts:
     timing = scan_timing(icfg, fov_deg, opt.ifov)
     m, n_eff = dcfg.confirm_m, timing["n_eff"]
     sigma_fl = src.fluct_sigma if src.fluctuation == "lognormal" else 0.0
-    I_nu = intensity_nu(g.nu, src.temperature_k, src.area_m2, src.emissivity)
+    I_nu = source_intensity_nu(g.nu, src)
     A_ap = aperture_area_m2(cfg.optics.aperture_diameter_m, cfg.optics.obscuration_ratio)
     h_s_km = icfg.geometry.sensor_altitude_m / 1000.0
 
