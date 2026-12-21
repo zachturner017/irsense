@@ -163,7 +163,7 @@ export function Backdrop(props: { scene: string; subject?: Subject | null; hero?
       {fog && sky ? <FogLayer file={fog} sky={sky} ready={loaded} /> : null}
       {place ? <p className={compact ? "ws-visually-hidden" : "ws-intro-place ws-backdrop-place"} data-testid="ws-backdrop-place">{place}</p> : null}
       {subject ? <DrakeImg subject={subject} className={`ws-backdrop-drake ws-drake-${subject}`}
-        sizes={subject === "perched" ? "(max-width: 600px) 60vw, 380px" : subject === "flying" ? "(max-width: 600px) 50vw, 300px" : "(max-width: 600px) 70vw, 460px"} /> : null}
+        sizes={subject === "perched" ? "(max-width: 600px) 60vw, 380px" : subject === "flying" ? "(max-width: 600px) 10vw, 60px" : "(max-width: 600px) 70vw, 460px"} /> : null}
     </figure>
   );
 }

@@ -1745,6 +1745,9 @@ test("Chapter 2 region backdrops: the coast over its lessons and puzzles, both s
   const bird = (await drake.boundingBox())!;
   expect(bird.y + bird.height).toBeLessThan(strip.y + strip.height * 0.6);
   expect(bird.x + bird.width).toBeLessThanOrEqual(strip.x + strip.width + 1);
+  // drawn to scale: about 13 m across at the fortress's depth is about 4% of the painting's width, not a giant over the coast
+  expect(bird.width / strip.width).toBeGreaterThan(0.035);
+  expect(bird.width / strip.width).toBeLessThan(0.05);
   await expect(page.getByTestId("ws-backdrop-place")).toHaveText("The Steaming South");
   await expect(page.getByTestId("ws-intro-map")).toHaveCount(0);
   await expect.poll(loaded).toBe(true);

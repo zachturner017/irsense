@@ -274,10 +274,7 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 /* Chapter end: the strip grows taller and the drake raises its wings over the ledge */
 .ws-backdrop-hero { aspect-ratio: 1060 / 330; }
 .ws-backdrop .ws-drake-wings-raised { width: 30%; left: 35%; bottom: 2%; }
-/* Art D2: in Chapters 2 and 3 the drake flies across the upper sky, small and clear of any haze or fog below */
-.ws-backdrop .ws-drake-flying { width: 20%; left: 54%; top: 6%; }
 @media (max-width: 600px) {
-  .ws-backdrop .ws-drake-flying { width: 40%; left: 44%; top: 5%; }
   .ws-backdrop .ws-drake-perched { width: 54%; left: 3%; bottom: 11%; }
   .ws-backdrop-hero { aspect-ratio: 4 / 3; }
   .ws-backdrop .ws-drake-wings-raised { width: 62%; left: 2%; bottom: 13%; }
@@ -406,12 +403,10 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 .ws-backdrop.ws-backdrop-compact { aspect-ratio: 1060 / 120; }
 .ws-backdrop-compact img.ws-backdrop-art { object-position: 50% 78%; }
 .ws-backdrop-compact .ws-drake-perched { width: 11%; left: 51%; bottom: 3%; }
-.ws-backdrop-compact .ws-drake-flying { width: 9%; left: 62%; top: 8%; }
 @media (max-width: 600px) {
   .ws-backdrop.ws-backdrop-compact { aspect-ratio: 4 / 1; }
   .ws-backdrop-compact img.ws-backdrop-art { object-position: 84% 80%; }
   .ws-backdrop-compact .ws-drake-perched { width: 30%; left: 6%; bottom: 3%; }
-  .ws-backdrop-compact .ws-drake-flying { width: 24%; left: 60%; top: 6%; }
 }
 .ws-backdrop-steaming-south.ws-backdrop-compact img.ws-backdrop-art { object-position: 50% 64%; }
 .ws-backdrop-frostmarch.ws-backdrop-compact img.ws-backdrop-art { object-position: 50% 46%; }
@@ -735,3 +730,31 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 .ws .ws-sightlines svg { display: block; width: 100%; height: auto; max-width: 560px; margin: 0 auto 8px; }
 .ws-sightlines figcaption { font-size: 13px; line-height: 1.5; }
 @media (forced-colors: active) { .ws-sightlines svg rect { display: none; } }
+
+/* Art D2: in Chapters 2 and 3 the copper drake flies across each outdoor scene, drawn to scale. Its wingspan is about 12 m
+   (13 m tip to tail in this pose), so each place sets it at the size a nearby reference gives at the depth it flies:
+   - the Steaming South (and its half of both skies): beside the brass fortress over the jungle, where the fortress domes
+     and the near palms give about 5.4 px per metre of the 1680 px painting, so about 70 px (4.2% of the painting's width);
+   - the high patrol: out over the haze at the depth of the middle of the fortress bridge, whose walkers (about 11 px tall)
+     give about 7 px per metre, so about 90 px;
+   - Valley Fog: beside the fortress on the left crag (about 4.4 px per metre, 57 px), high in the clear air, and not at all
+     in the thin work strip, which shows only the fogged valley floor (no drake is ever drawn inside fog).
+   Each place and position is in the painting's own pixels; the per-strip numbers below are worked out from the strip's
+   aspect and the painting's object-position for that strip (desktop 1060:250 and 1060:120, phone 16:9 and 4:1), so if a
+   crop changes, these move with it. */
+.ws-backdrop .ws-drake-flying { width: 4%; left: 66%; top: 40%; }
+.ws-backdrop-steaming-south .ws-drake-flying, .ws-backdrop-both-skies .ws-drake-flying { left: 68.2%; top: 40.4%; width: 4.17%; }
+.ws-backdrop-steaming-south.ws-backdrop-compact .ws-drake-flying, .ws-backdrop-both-skies.ws-backdrop-compact .ws-drake-flying { left: 68.2%; top: 11.5%; width: 4.17%; }
+.ws-backdrop-high-patrol .ws-drake-flying { left: 65.8%; top: 49.9%; width: 5.36%; }
+.ws-backdrop-high-patrol.ws-backdrop-compact .ws-drake-flying { left: 65.8%; top: 61.2%; width: 5.36%; }
+.ws-backdrop-valley-fog .ws-drake-flying { left: 29.3%; top: 9%; width: 3.39%; }
+.ws-backdrop-valley-fog.ws-backdrop-compact .ws-drake-flying { display: none; }
+@media (max-width: 600px) {
+  .ws-backdrop-steaming-south .ws-drake-flying, .ws-backdrop-both-skies .ws-drake-flying { left: 58.2%; top: 50.1%; width: 5.47%; }
+  .ws-backdrop-steaming-south.ws-backdrop-compact .ws-drake-flying, .ws-backdrop-both-skies.ws-backdrop-compact .ws-drake-flying { left: 68.2%; top: 40.2%; width: 4.17%; }
+  .ws-backdrop-high-patrol .ws-drake-flying { left: 63.8%; top: 38.3%; width: 7.03%; }
+  .ws-backdrop-high-patrol.ws-backdrop-compact .ws-drake-flying { left: 65.8%; top: 38.4%; width: 5.36%; }
+  .ws-backdrop-valley-fog .ws-drake-flying { left: 29.3%; top: 18.5%; width: 3.41%; }
+}
+/* so small a drake needs only a faint shadow to lift it off the painting */
+.ws-backdrop .ws-drake-flying { filter: drop-shadow(0 1px 1px rgba(20, 16, 24, 0.5)); }
