@@ -2113,6 +2113,9 @@ use placeholders (the map strip and the Alchemist's portrait) and the art list b
    design's power becomes weight (a game rule in `economy.yaml`), tuned so Chapter 3's reference design still fits.
    Built in C4-2.
 3. Thrift stars (W57): add them now that the frost engine is a real weight, power and silver choice?
+   **Zach, 2026-12-21: "Add, and backfill Chapter 3".** Thrift stars (closing W57) on Chapter 4 puzzles and on
+   Chapter 3's, against a silver budget per puzzle; earlier Chapter 3 saves may show fewer stars after regrade.
+   Built with the economy work in C4-2.
 
 **Art needed for Chapter 4 (not approved; placeholders until it is).**
 - C4 title card, "The Alchemist's Crystal" (Mirelle at her crystal bench; the style of C1–C3).
