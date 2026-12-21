@@ -401,8 +401,9 @@ export function WyrmsightApp() {
   const scenePlace = ownScene && sceneScreen ? placeFor(sceneScreen).name : null;
   // a change request that moves the Aerie (the redeploy south) stands under the painting of where it goes
   const requestScene = !confirming && !showMap && !codex && !regrade && requests?.length ? screenBackdropFor(requests[0].id) : null;
-  // the copper drake perches on the ledge through Chapter 1's puzzles, and raises its wings over the chapter's end
-  const subject = onPuzzle && !inPrologue ? subjectFor(chapter.number) : null;
+  // the copper drake perches on the ledge through Chapter 1's puzzles, and raises its wings over the chapter's end; in
+  // Chapters 2 and 3 it flies across the place's sky (none in the workshop)
+  const subject = onPuzzle && !inPrologue ? subjectFor(chapter.number, scene) : null;
   // once the player is working on a puzzle (past its brief), the scene shrinks to a thin strip so the work starts higher,
   // above all on a phone (Chapter 1 UX item 3); the brief, the lessons and the Prologue keep the full scene
   const lessonUp = !!puzzle && !!lessonFor && (!lessonsRead.has(lessonFor.id) || rereading);
