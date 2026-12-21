@@ -40,7 +40,7 @@ rules:
     # - glass slower than the stop leaves a ring of warm housing in view; the stop blocks the rest, so the
     #   cold-shield efficiency is (1 - 1/(4 F_stop^2)) / (1 - 1/(4 F#^2));
     # - glass faster than the stop is clipped by it: the working aperture is at most focal length / F_stop.
-    # A detector warmer than cooled_below_k has no cold stop and the rule does not apply.
+    # A detector warmer than cooled_below_k, or an uncooled (thermal) one, has no cold stop and the rule does not apply.
     f_number: 2.0
     cooled_below_k: 200.0
     text: The cooled crystal looks out through a cold stop of fixed size, which decides how much warm housing it sees.
@@ -48,11 +48,18 @@ rules:
 # SWaP-C prices: weight (the drake's carry limit), power, size and cost in guild silver.
 swapc:
   body: {weight_kg: 1.0, power_w: 8.0, cost_silver: 100.0}          # electronics, case and saddle mount
-  cooler: {weight_kg: 1.2, power_w: 15.0, cost_silver: 300.0}       # dewar and frost engine, for a cooled detector
+  cooler: {weight_kg: 1.2, power_w: 15.0, cost_silver: 300.0}       # dewar and frost engine, for a cooled detector (never for an uncooled one)
   glass:
     # optics weight grows with the aperture cubed (game doc): kg_per_m3 * elements * D^3; cost with glass area
     kg_per_m3: 840.0
     silver_per_m2: 4000.0       # per element
+  fuel:
+    # Chapter 4 (Zach, 2026-12-21: "Weigh the boiler's fuel"): on a long patrol the steam boiler must carry fuel for the
+    # instrument's whole power draw, so every watt costs weight: kg_per_wh * power_w * patrol hours. 0.005 kg per
+    # watt-hour (coal and water for a small, inefficient boiler) keeps Chapter 3's reference design (33 W, 4.76 kg) under
+    # the copper drake's 6 kg on a 4-hour patrol (5.42 kg). A rule of thumb, not physics. A cooled crystal's frost engine
+    # (15 W) then costs 1.2 kg + 0.3 kg of fuel; an uncooled crystal costs neither.
+    kg_per_wh: 0.005
   barrel_kg_per_m: 1.0          # the tube that holds the glass at its focal length
   size_margin_m: 0.03           # case wall around the glass, for size
   size_extra_length_m: 0.08     # detector and dewar behind the focus, for size
@@ -64,3 +71,16 @@ swapc:
 # How much instrument each drake can carry on the saddle (the carry limit the judge checks).
 carry_limit_kg:
   copper-drake: 6.0
+  # Chapter 4 (4.2): Old Rider Hask's scout drake, a lighter breed that carries a small near-watch glass. 3.5 kg is a
+  # game rule chosen so the scout can lift a light glass with an uncooled crystal (about 3 kg) but not one that needs
+  # the frost engine (about 4 kg); see PLAN.md, Chapter 4 task C4-5.
+  scout-drake: 3.5
+
+# Thrift stars (Zach, 2026-12-21: from Chapter 4, backfilled to Chapter 3). A design's spend is its largest share of the
+# chapter's budget across weight, power and silver; a puzzle's stars.thrift cut-offs turn the spend into stars. Chapter
+# 3's budget makes weight the ledger that binds (its power never changes and its silver barely does): the weight budget
+# is the copper drake's carry limit, and power and silver are set loose enough not to bind.
+budgets:
+  3: {weight_kg: 6.0, power_w: 60.0, cost_silver: 1000.0}
+  # Chapter 4: the same budget; the long patrol's fuel (cr-long-patrol) now weighs on it too
+  4: {weight_kg: 6.0, power_w: 60.0, cost_silver: 1000.0}

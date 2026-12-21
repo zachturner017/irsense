@@ -56,7 +56,17 @@ def _sub_airy(given: dict) -> str:
     return rf"d = 2.44 \times {_tex_num(given['wavelength_um'])}\ \mu\mathrm{{m}} \times {_tex_num(given['f_number'])}"
 
 
-SUBSTITUTIONS = {"peak_wavelength_um": _sub_peak, "band_emission_fraction": _sub_band, "airy_diameter_um": _sub_airy}
+def _int_tex(v: float) -> str:
+    return f"{float(v):,.0f}".replace(",", r"\,")          # 10,000,000 as 10 000 000 (thin spaces)
+
+
+def _sub_fill(given: dict) -> str:
+    return (rf"t_{{full}} = \frac{{{_int_tex(given['full_well_e'])}\ \mathrm{{e^-}}}}"
+            rf"{{{_int_tex(given['e_per_ms'])}\ \mathrm{{e^-/ms}}}}")
+
+
+SUBSTITUTIONS = {"peak_wavelength_um": _sub_peak, "band_emission_fraction": _sub_band, "airy_diameter_um": _sub_airy,
+                 "fill_time_ms": _sub_fill}
 
 
 def card_numbers(eq: M.Equation, puzzle: M.Puzzle | None = None) -> tuple[dict, str] | None:
@@ -122,7 +132,8 @@ def method(m: M.Method | None) -> dict | None:
     if m.kind == "spec_sheet":
         from .loader import page_controls
         controls = {**page_controls("irst"), **page_controls("imager")}
-        out["rows"] = [dict(r, unit=controls.get(r["key"], {}).get("unit")) for r in m.args["rows"]]
+        out["rows"] = [dict(r, key=r["key"], unit=controls.get(r["key"], {}).get("unit")) if "key" in r
+                       else dict(r, key=r["output"], unit=M.SHEET_OUTPUTS[r["output"]]) for r in m.args["rows"]]
     return out
 
 

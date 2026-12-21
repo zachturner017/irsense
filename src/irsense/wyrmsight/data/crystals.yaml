@@ -1,0 +1,14 @@
+# Wyrmsight Chapter 4: the two kinds of crystal the Alchemist can fit, as a preset family ("crystal") a puzzle can
+# unlock like a glow-colour (loader.PRESETS). A choice applies the whole block (band and detector together).
+# - cooled: the patrol glass's own Middle Glow crystal, exactly the app's MWIR preset (bands.BAND_PRESETS), a photon
+#   detector at 77 K behind a cold stop, which needs the frost engine (economy.yaml).
+# - uncooled: a warming lattice (microbolometer) in the Far Glow, the only band the IRST page allows one in (C4-2,
+#   PLAN.md W70). Its noise is the engine's default NETD at F/1 (50 mK) and time constant (10 ms): generic figures, not a
+#   measured device. No frost engine, no cold stop.
+crystals:
+  cooled:
+    from_band: MWIR
+  uncooled:
+    overrides:
+      band: {name: LWIR, lambda_min_um: 8.0, lambda_max_um: 12.0, edge_width_um: 0.1}
+      detector: {kind: thermal, netd_mk_f1: 50.0, thermal_time_constant_ms: 10.0}

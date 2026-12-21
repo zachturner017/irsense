@@ -71,6 +71,30 @@ CONFIDENCE = {
               "change cannot be split, only its total shown. It inherits every assumption of the IRST page (grey-body "
               "source, Gaussian threshold, illustrative clutter)."),
     ),
+    "readout": dict(
+        label="Readout limit: a lower bound, off by default",
+        level="unchecked",
+        text=("With the IRST page's readout limit on, a frame takes at least rows read x columns / (outputs x pixel clock) "
+              "to read (readout.py), with no row or frame overhead, so the frame rate it allows is an upper bound on a real "
+              "circuit. Integrate-then-read leaves the frame period less the readout for integration; integrate-while-read "
+              "leaves the whole period. A window reads fewer rows and narrows the field of view. Unit-tested at its limits, "
+              "not compared with a device."),
+    ),
+    "uncooled": dict(
+        label="Uncooled crystal (IRST): NETD only",
+        level="unchecked",
+        text=("An uncooled (thermal) detector on the IRST page is described by its NETD at F/1, scaled by (1 + 4F²)/5 and the "
+              "optics' transmission, as on the imager page. Its signal is the point source's power spread over a pixel, in "
+              "scene radiance. There is no well, dark current or shot noise, and no measured device behind the NETD."),
+    ),
+    "plume": dict(
+        label="Breath plume (IRST): illustrative band shapes, off by default",
+        level="unchecked",
+        text=("With the IRST source's plume on, a hot-gas area adds emission in the CO₂ band near 4.3 µm and the H₂O band near "
+              "2.7 µm (plume.py). Each band is a pair of Gaussian wings of chosen width and depth, widening as the square root "
+              "of gas temperature, with emissivity 1 − exp(−depth). The shapes are illustrative, not line-by-line or measured: "
+              "the air's absorption of the band centre over a long path is only as good as the 5 cm⁻¹ band model's."),
+    ),
     "detection": dict(
         label="Detection: Gaussian threshold model",
         level="unchecked",

@@ -12,12 +12,17 @@ lexicon:
   - {term: Focal length, real: Focal length, key: optics.focal_length_m}
   - {term: Grinding true, real: Wavefront error, key: optics.wfe_rms_waves_at_band_center}
   - {term: The lens's own warmth, real: Optics self-emission, key: optics.emissivity_total}
-  - {term: Heat-drinking crystal, real: Photon detector, concept: true, note: "the only detector kind the pages offer"}
-  - {term: Warming lattice, real: Microbolometer (thermal detector), concept: true, note: "not offered: both pages model photon detectors only (PLAN.md deviation 6)"}
+  - {term: Heat-drinking crystal, real: Photon detector, concept: true, note: "the cooled crystal; the only kind on the imager page"}
+  - {term: Warming lattice, real: Microbolometer (thermal detector), concept: true, note: "Chapter 4's uncooled crystal, Far Glow only, IRST page (PLAN.md W70)"}
+  - {term: Crystal kind, real: "Detector type (cooled photon or uncooled microbolometer)", preset: crystal}
+  - {term: Crystal warmth, real: Detector temperature, key: detector.temperature_k}
+  - {term: Dark charge, real: Dark current, key: detector.dark_current_e_s}
+  - {term: Reading the crystal, real: Readout mode, key: readout.mode, page: irst}
   - {term: Crystal grain, real: Pixel pitch, key: detector.pitch_um}
   - {term: Crystal cup, real: Well capacity, key: detector.full_well_e}
   - {term: Drinking time, real: Integration time, key: detector.integration_time_ms}
   - {term: Frost engine, real: Stirling cryocooler, concept: true, note: "a SWaP-C item, not physics"}
+  - {term: Fire-breath, real: Hot-gas plume (CO2 and H2O bands), key: source.plume, page: irst}
   - {term: Frost hood, real: Cold shield, key: optics.cold_shield_efficiency}
   - {term: Wingbeat shiver, real: Line-of-sight jitter, key: optics.jitter_urad_rms}
   - {term: Drift, real: Line-of-sight rate (smear), key: optics.los_rate_urad_s}

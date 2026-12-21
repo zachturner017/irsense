@@ -38,7 +38,7 @@ from .. import __version__
 from ..cache import stable_hash
 from ..guided import merge
 from . import model as M
-from .judge import JudgeError, judge, puzzle_config, step_config
+from .judge import JudgeError, drake_of, economy_on, judge, patrol_hours, puzzle_config, step_config
 from .ledger import DESIGN_PREFIX, Ledger, LedgerError, shared_part
 
 MAX_REOPENS = 2                 # decisions one request reopens
@@ -121,7 +121,8 @@ def check(campaign: M.Campaign, ledger: Ledger, proving_id: str, design: dict | 
     design = dict(entry.design if design is None and entry is not None else design or {})
     extra = added_steps(campaign, ledger, proving_id)
     key = (proving_id, stable_hash(dict(ov=puzzle_config(campaign, ledger, p, design),
-                                        steps=[[s.label, s.overrides] for s in extra])), __version__)
+                                        steps=[[s.label, s.overrides] for s in extra],
+                                        patrol_h=patrol_hours(campaign, ledger))), __version__)
     hit = _memo.get(key)
     if hit is not None:
         return hit
@@ -134,7 +135,13 @@ def check(campaign: M.Campaign, ledger: Ledger, proving_id: str, design: dict | 
     ratios: dict = {}
     for r in v["requirements"]:
         ratios[r["step"]] = min(ratios.get(r["step"], r["ratio"]), r["ratio"])
-    out = Check(passed=v["passed"], margin=v["margin"], failing=failing, worst_step=worst, step_ratios=tuple(ratios.items()))
+    margin, carry = v["margin"], v.get("carry")
+    if carry is not None:
+        # the carry limit counts like a requirement here (limit over weight), so ranking a reopen can restore it too
+        margin = carry["ratio"] if margin is None else min(margin, carry["ratio"])
+        if not carry["passed"]:
+            failing += (dict(step=None, metric="carry_kg", value=carry["weight_kg"], required=carry["limit_kg"]),)
+    out = Check(passed=v["passed"], margin=margin, failing=failing, worst_step=worst, step_ratios=tuple(ratios.items()))
     if len(_memo) >= MEMO_SIZE:
         _memo.clear()
     _memo[key] = out
@@ -252,12 +259,13 @@ def build(campaign: M.Campaign, ledger: Ledger, proving_id: str, c: Check, reque
     """Step 6: one change request for a Proving that fails (or a scripted request's pass report)."""
     proving = campaign.puzzles[proving_id]
     rid = request.id if request is not None else DESIGN_PREFIX + proving_id
-    step = c.failing[0]["step"] if c.failing else c.worst_step
+    step = c.failing[0]["step"] if c.failing else c.worst_step     # None when only the weight fails: nothing to split
     if c.passed and request is not None:
         # a pass report explains the steps the request added: the hardest of them
         new = {s.label for a in request.add_steps if a.proving == proving_id for s in a.steps}
         hard = [(r, lab) for lab, r in c.step_ratios if lab in new]
-        step = min(hard)[1] if hard else step
+        # a request that adds no steps here (the long patrols only weigh the fuel) has no step to explain
+        step = min(hard)[1] if hard else (step if new else None)
     attr = _attribution(campaign, ledger, proving_id, step) if step else dict(separable=False, stages=[])
     stage = _dominant(attr)
     out = dict(id=rid, kind="scripted" if request is not None else "design", proving=proving_id,
@@ -294,7 +302,11 @@ def after_lock(campaign: M.Campaign, ledger: Ledger, puzzle_id: str) -> list[dic
     for r in campaign.requests.values():
         if r.on_lock != puzzle_id or not first_lock:
             continue
-        for proving_id in dict.fromkeys(a.proving for a in r.add_steps):
+        targets = [a.proving for a in r.add_steps]
+        if r.patrol_h:          # a long patrol weighs fuel in every carry check: report on each Proving that has one
+            targets += [pid for pid in campaign.puzzle_order() if campaign.puzzles[pid].is_proving
+                        and economy_on(campaign, campaign.puzzles[pid]) and drake_of(campaign.puzzles[pid])]
+        for proving_id in dict.fromkeys(targets):
             if ledger.active_entry(proving_id) is None:
                 continue
             out.append(build(campaign, ledger, proving_id, check(campaign, ledger, proving_id), r))

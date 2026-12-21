@@ -88,7 +88,7 @@ export function MethodView({ method, bands = [], peaks = false }: { method: Meth
       </div>
     );
   }
-  if (method.kind === "spec_sheet") return <SpecSheet rows={method.rows} />;
+  if (method.kind === "spec_sheet") return <SpecSheet rows={method.rows} title={typeof method.args.title === "string" ? method.args.title : undefined} />;
   return <p className="ws-note">Read the {method.args.plot} plot.</p>;
 }
 

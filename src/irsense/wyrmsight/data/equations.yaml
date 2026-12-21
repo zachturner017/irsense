@@ -61,3 +61,21 @@ equations:
     worked_example:
       given: {wavelength_um: 10.0, f_number: 2.0}
       text: A Far Glow lens at F/2 looking at 10 µm light makes a blur spot {result} µm across.
+
+  - id: fill-time
+    name: How long the cup takes to fill
+    concept: well-capacity
+    formula: fill_time_ms
+    latex: 't_{full} = \frac{N_{cup}}{\dot N}'
+    plain: "t_full = N_cup / (charge per millisecond)"
+    symbols:
+      't_{full}': drinking time that fills the cup, in milliseconds
+      'N_{cup}': how much charge the cup holds, in electrons
+      '\dot N': charge poured in every millisecond, in electrons per millisecond
+    card: >
+      Divide what the cup holds by what pours in each millisecond. The answer is the longest drinking time before the
+      cup overflows.
+    worked_example:
+      given: {full_well_e: 2000000.0, e_per_ms: 500000.0}
+      text: A cup of 2,000,000 electrons filling at 500,000 a millisecond is full after {result} ms.
+

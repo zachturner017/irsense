@@ -16,6 +16,7 @@ const PART_LABEL: Record<string, [string, string]> = {
   barrel: ["the barrel", "Lens barrel"],
   gimbal: ["the gimbal", "Gimbal"],
   cooler: ["the frost engine", "Cryocooler and dewar"],
+  fuel: ["the boiler's fuel", "Fuel for the patrol"],
 };
 
 const RULE_KEY_LABEL: Record<string, [string, string]> = {
@@ -45,7 +46,7 @@ export function CoinLedger({ swapc, carry, imposed, lens, live = false }: {
         <div className="ws-carry" data-testid="ws-carry">
           <div className="ws-carry-text">
             <Coin /> {g ? "Weight on the saddle" : "Weight"}: <strong data-testid="ws-weight">{fmt(swapc.weight_kg, 3)} kg</strong>
-            {" "}of the {g ? "copper drake's" : ""} {fmt(carry.limit_kg, 3)} kg carry limit
+            {" "}of the {g ? `${carry.drake.replace(/-/g, " ").toLowerCase()}'s` : ""} {fmt(carry.limit_kg, 3)} kg carry limit
             {" · "}<strong data-testid="ws-carry-result">{carry.passed ? "it can carry it" : "too heavy to fly"}</strong>
           </div>
           <div className="ws-carry-bar" aria-hidden="true">
@@ -89,13 +90,19 @@ export function RulesImposed({ imposed, lens }: { imposed: Imposed[]; lens: Lens
 }
 
 /** The glass's data sheet: the numbers an estimate works from (The Blur Spot). */
-export function SpecSheet({ rows }: { rows: { label: string; key: string; value: number; unit: string | null }[] }) {
+/** A data-sheet value: whole numbers written out in full with thin-space groups (10 000 000, as the equation card
+    writes them), anything else to four figures. */
+function sheetNumber(v: number): string {
+  return Number.isInteger(v) && Math.abs(v) >= 1e4 ? v.toLocaleString("en-US").replace(/,/g, "\u2009") : fmt(v, 4);
+}
+
+export function SpecSheet({ rows, title }: { rows: { label: string; key: string; value: number; unit: string | null }[]; title?: string }) {
   return (
     <table className="ws-table" data-testid="ws-spec-sheet">
-      <caption>The glass's data sheet</caption>
+      <caption>{title ?? "The glass's data sheet"}</caption>
       <tbody>
         {rows.map((r) => (
-          <tr key={r.key}><th scope="row">{r.label}</th><td data-testid={`ws-spec-${r.key}`}>{fmt(r.value, 4)}{r.unit ? ` ${r.unit}` : ""}</td></tr>
+          <tr key={r.key}><th scope="row">{r.label}</th><td data-testid={`ws-spec-${r.key}`}>{sheetNumber(r.value)}{r.unit ? ` ${r.unit}` : ""}</td></tr>
         ))}
       </tbody>
     </table>

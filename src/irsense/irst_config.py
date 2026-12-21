@@ -57,6 +57,21 @@ class IrstSourceCfg:
                          valid="Illustrative assumption, not measured data.")
     emissivity: float = ctl(0.8, group="source", label="Emissivity", min=0.0, exclusive_min=True, max=1.0, step=0.01,
                             typical=(0.3, 1.0), help="Grey emissivity; intensity I = ε A B(T) per unit wavenumber.")
+    plume: bool = ctl(False, group="source", label="Hot-gas plume",
+                      help="Add a breath plume of hot gas (CO₂ near 4.3 µm, H₂O near 2.7 µm) beside the grey body.",
+                      valid="Illustrative band shapes (plume.py), not fitted to line-by-line data or measurements.")
+    plume_temperature_k: float = ctl(1000.0, group="source", label="Plume temperature", unit="K", min=500.0, max=2500.0, step=10,
+                                     typical=(800.0, 1500.0), help="Temperature of the hot gas.", when={"source.plume": True},
+                                     valid="Illustrative assumption.")
+    plume_area_m2: float = ctl(2.0, group="source", label="Plume area", unit="m²", min=0.0, exclusive_min=True, max=1000.0,
+                               step=0.1, typical=(0.5, 20.0), help="Projected area of the plume toward the sensor.",
+                               when={"source.plume": True}, valid="Illustrative assumption.")
+    plume_co2_depth: float = ctl(3.0, group="source", label="Plume CO₂ depth", min=0.0, max=100.0, step=0.1, typical=(0.3, 10.0),
+                                 help="Peak optical depth of the plume's 4.3 µm CO₂ band (above about 3 it is a blackbody there).",
+                                 when={"source.plume": True}, valid="Illustrative assumption.")
+    plume_h2o_depth: float = ctl(1.0, group="source", label="Plume H₂O depth", min=0.0, max=100.0, step=0.1, typical=(0.1, 5.0),
+                                 help="Peak optical depth of the plume's 2.7 µm water band.", when={"source.plume": True},
+                                 valid="Illustrative assumption.")
     fluctuation: str = ctl("none", group="source", label="Intensity fluctuation", choices=["none", "lognormal"],
                            help=("none: a steady source. lognormal: the source's intensity is multiplied by a log-normal factor of mean 1 "
                                  "(one draw per dwell, independent between scans)."),
@@ -100,6 +115,20 @@ class IrstDetectionCfg:
                          help="Looks in the confirmation window (M of N); the same pixel must fire.")
     phase_mode: str = ctl("mean", group="detection", label="Pixel phase", choices=["mean", "worst", "best"],
                           help="Where the source falls on the pixel: averaged over phases, worst, or best.")
+
+
+@dataclass
+class IrstReadoutCfg:
+    mode: str = ctl("off", group="detection", label="Readout limit", choices=["off", "itr", "iwr"],
+                    help=("off: the frame rate is free. itr: integrate, then read (frame period at least integration plus readout). "
+                          "iwr: integrate while reading the last frame (frame period at least the longer of the two)."),
+                    valid="Readout time = rows read x columns / (outputs x pixel clock), with no row or frame overhead: a lower bound.")
+    outputs: int = ctl(4, group="detection", label="Readout outputs", min=1, max=64, step=1, typical=(1, 16),
+                       help="Parallel outputs the focal plane is read through.")
+    pixel_clock_mhz: float = ctl(10.0, group="detection", label="Pixel clock", unit="MHz", min=0.1, max=200.0, step=0.5,
+                                 typical=(5.0, 40.0), help="Pixels each output reads per second.")
+    window_rows: int = ctl(0, group="detection", label="Window rows", unit="px", min=0, max=16384, step=1, typical=(0, 512),
+                           help="Rows read (a window reads faster and narrows the field of view); 0 reads the whole frame.")
 
 
 @dataclass
@@ -183,6 +212,7 @@ class IrstConfig:
     detection: IrstDetectionCfg = ctl(group="detection", help="Detection.", factory=IrstDetectionCfg)
     background: IrstBackgroundCfg = ctl(group="clutter", help="Background.", factory=IrstBackgroundCfg)
     scan: IrstScanCfg = ctl(group="scan", help="Scan and search.", factory=IrstScanCfg)
+    readout: IrstReadoutCfg = ctl(group="detection", help="Readout (off by default).", factory=IrstReadoutCfg)
 
     @classmethod
     def from_dict(cls, d: dict) -> "IrstConfig":
@@ -204,13 +234,19 @@ class IrstConfig:
         b, g, de, dt = self.band, self.geometry, self.detector, self.detection
         _require(0.9 <= b.lambda_min_um < b.lambda_max_um <= 14.0, "band wavelengths must satisfy 0.9 <= min < max <= 14 um")
         _require(g.range_start_km < g.range_stop_km, "range_start_km must be below range_stop_km")
-        _require(de.kind == "photon", "the IRST page models photon detectors only")
+        _require(de.kind in ("photon", "thermal"), "detector.kind must be photon or thermal")
+        # An uncooled (thermal) crystal is a microbolometer, made for the Far Glow window (Wyrmsight Chapter 4, E4).
+        _require(de.kind == "photon" or (b.lambda_min_um >= 7.0 and b.lambda_max_um <= 14.0),
+                 "a thermal (uncooled) detector needs a long-wave band inside 7-14 um")
         _require(de.integration_time_ms == "auto" or float(de.integration_time_ms) > 0, "integration_time_ms invalid")
         _require(de.qe_cut_on_um < de.qe_cut_off_um, "detector.qe_cut_on_um must be below qe_cut_off_um")
         _require(self.scan.mode in ("staring", "step_stare", "panoramic"), "scan.mode invalid")
         _require(self.background.kind in ("auto", "cloud", "sea"), "background.kind invalid")
         _require(self.source.fluctuation in ("none", "lognormal"), "source.fluctuation invalid")
         _require(dt.confirm_m <= dt.confirm_n, "confirm_m must not exceed confirm_n")
+        ro = self.readout
+        _require(ro.mode in ("off", "itr", "iwr"), "readout.mode must be off, itr or iwr")
+        _require(0 <= int(ro.window_rows) <= int(de.format_px[1]), "readout.window_rows must be 0 or at most the format's rows")
         _require(self.atmosphere.model in ("tropical", "midlatitude_summer", "midlatitude_winter", "subarctic_summer",
                                            "subarctic_winter", "us_standard_1976"), "atmosphere.model invalid")
 

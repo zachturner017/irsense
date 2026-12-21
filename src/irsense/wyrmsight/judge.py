@@ -36,7 +36,7 @@ from ..cache import stable_hash
 from ..guided import merge
 from ..radiometry import SIGMA
 from . import model as M
-from .formulas import (BAND_FRACTION_STEP_CM, airy_diameter_um, airy_factor, band_emission_fraction,  # noqa: F401
+from .formulas import (BAND_FRACTION_STEP_CM, airy_diameter_um, airy_factor, band_emission_fraction, fill_time_ms,  # noqa: F401
                        peak_wavelength_um, wien_constant_um_k)
 from .ledger import Ledger
 from .loader import candidate_overrides, candidate_problems, page_config
@@ -54,7 +54,13 @@ def economy_on(campaign: M.Campaign, puzzle: M.Puzzle) -> bool:
 
 
 def drake_of(puzzle: M.Puzzle) -> str | None:
-    return next((u.split(":", 1)[1] for u in puzzle.uses if u.startswith("breed:")), None)
+    """The drake that carries the glass: the puzzle's mount:<id> when it hunts another breed (Chapter 4's Ember wyrm),
+    otherwise the breed it flies."""
+    for prefix in ("mount:", "breed:"):
+        d = next((u.split(":", 1)[1] for u in puzzle.uses if u.startswith(prefix)), None)
+        if d is not None:
+            return d
+    return None
 
 
 def engine_config(campaign: M.Campaign, puzzle: M.Puzzle, overrides: dict):
@@ -66,12 +72,21 @@ def engine_config(campaign: M.Campaign, puzzle: M.Puzzle, overrides: dict):
     return page_config(puzzle.page, ov), imposed
 
 
-def swapc_of(campaign: M.Campaign, puzzle: M.Puzzle, overrides: dict) -> tuple[dict | None, dict | None]:
-    """SWaP-C of the design and its carry check, or (None, None) outside economy chapters. Game layer, not physics."""
+def patrol_hours(campaign: M.Campaign, ledger: Ledger | None) -> float:
+    """Hours of fuel the boiler carries: the longest patrol of the change requests the ledger has fired (0 before any)."""
+    if ledger is None:
+        return 0.0
+    locked = {e.puzzle for e in ledger.entries}
+    return max((r.patrol_h for r in campaign.requests.values() if r.patrol_h and r.on_lock in locked), default=0.0)
+
+
+def swapc_of(campaign: M.Campaign, puzzle: M.Puzzle, overrides: dict, ledger: Ledger | None = None) -> tuple[dict | None, dict | None]:
+    """SWaP-C of the design and its carry check, or (None, None) outside economy chapters. Game layer, not physics.
+    With ``ledger``, the fuel of any long patrol it has fired is weighed too (Chapter 4)."""
     if not economy_on(campaign, puzzle) or not puzzle.steps:      # a calculation flies nothing
         return None, None
     from .economy import carry_check, price
-    sw = price(puzzle.page, overrides)
+    sw = price(puzzle.page, overrides, patrol_h=patrol_hours(campaign, ledger))
     drake = drake_of(puzzle)
     return sw, (carry_check(sw["weight_kg"], drake) if drake else None)
 
@@ -97,7 +112,9 @@ def evaluate_step(page: str, cfg) -> dict:
         r = irst.evaluate(cfg)
         h = r["headline"]
         notices = irst._irst_notices(validity.check(irst.to_imager_config(cfg)))
+        wf = np.asarray(r["well_fill_bg"], float)       # the background alone: when it overflows the frame is blank (C4-1)
         return dict(ranges_km=list(r["ranges_km"]), snr=list(r["snr"]),
+                    background_fill_max=float(np.nanmax(wf)) if np.isfinite(wf).any() else None,
                     pd=[None if not np.isfinite(x) else float(x) for x in np.asarray(r["pd"], float)], range_pd90_km=h["r90"], range_pd50_km=h["r50"],
                     range_pd90_cum_km=h["r90_cum"], false_alarms_per_hour=h["far_check_per_hour"],
                     revisit_s=r["scan"]["revisit_s"], envelope_notices=notices)
@@ -305,7 +322,7 @@ def judge(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: di
         cfg, imposed = engine_config(campaign, puzzle, overrides)
     except (ValueError, TypeError, KeyError) as e:
         raise JudgeError(f"the design is not a valid {puzzle.page} configuration: {e}") from None
-    swapc, carry = swapc_of(campaign, puzzle, overrides)
+    swapc, carry = swapc_of(campaign, puzzle, overrides, ledger)
 
     steps = tuple(puzzle.steps) + tuple(extra_steps)
     need_steps = bool(puzzle.requirement) or any(M.METRICS[a.metric]["scope"] != "pure" for a in puzzle.answer)
@@ -373,6 +390,12 @@ def judge(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: di
     stars = dict(margin=margin_stars(puzzle.stars.margin, margin) if passed and puzzle.graded and not learning else 0,
                  insight=insight_stars(True if puzzle.predict.kind == "none" else pred_correct, hints_used, learning)
                  if passed and puzzle.graded else 0)
+    thrift = None
+    if puzzle.stars.thrift is not None and swapc is not None:
+        # spend against the chapter's budget (game layer); stars only for a design that passes (W57 closed)
+        from .economy import thrift as thrift_of, thrift_stars
+        thrift = thrift_of(swapc, puzzle.chapter)
+        stars["thrift"] = thrift_stars(puzzle.stars.thrift, thrift["spend"]) if passed and puzzle.graded else 0
     shown = reveal or passed
     # the misconception names the right answer, so it waits with the answer until the estimate holds (W41)
     mis = [dict(id=m.id, text=m.text.text) for m in puzzle.debrief.misconceptions
@@ -381,6 +404,7 @@ def judge(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: di
     return dict(
         puzzle=puzzle.id, page=puzzle.page, passed=bool(passed), margin=margin, stars=stars, requirements=req_out,
         answers=ans_out, validity_gate=gate, imposed=imposed, swapc=swapc, carry=carry,
+        thrift=None if thrift is None else dict(thrift, cutoffs=list(puzzle.stars.thrift)),
         prediction=dict(kind=puzzle.predict.kind, value=prediction, correct=pred_correct,
                         answer=correct_choice if shown else None,   # hidden until the estimate holds (task 8)
                         reason=_reason_out(puzzle, reason, shown)),
@@ -447,6 +471,8 @@ def _answer_reference(a: M.AnswerItem, steps: dict):
         return hours
     if a.metric == "airy_diameter_um":
         return airy_diameter_um(a.args["wavelength_um"], a.args["f_number"])
+    if a.metric == "fill_time_ms":
+        return fill_time_ms(a.args["full_well_e"], a.args["e_per_ms"])
     if a.metric == "range_pd90_ratio":
         num, den = steps[a.args["num"]]["range_pd90_km"], steps[a.args["den"]]["range_pd90_km"]
         if num["status"] != "within" or den["status"] != "within":
@@ -571,6 +597,13 @@ def _working(a: M.AnswerItem, ref: float, steps: dict | None = None) -> dict | N
                     steps=[f"2.44 is twice the first dark ring of the diffraction pattern: {airy_factor():.4f}.",
                            f"d = {airy_factor():.2f} × {lam:g} µm × {F:g} = {ref:.1f} µm."],
                     functions=["irsense.wyrmsight.formulas.airy_diameter_um"])
+    if a.metric == "fill_time_ms":
+        n, q = a.args["full_well_e"], a.args["e_per_ms"]
+        return dict(equation=r"t_{full} = \frac{N_{cup}}{\dot N}",
+                    steps=[f"The cup holds {n:,.0f} electrons.",
+                           f"The background pours in {q:,.0f} electrons every millisecond.",
+                           f"{n:,.0f} ÷ {q:,.0f} per ms = {ref:.2f} ms. Drink any longer and the cup overflows."],
+                    functions=["irsense.wyrmsight.formulas.fill_time_ms"])
     if a.metric == "range_pd90_ratio" and steps:
         num, den = steps[a.args["num"]]["range_pd90_km"], steps[a.args["den"]]["range_pd90_km"]
         return dict(equation=r"\frac{R_{90}(\text{%s})}{R_{90}(\text{%s})}" % (a.args["num"], a.args["den"]),
@@ -636,7 +669,7 @@ def preview(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: 
             out[s.label]["diurnal"] = dict(hours=[float(x) for x in d["hours"]], target_k=[float(x) for x in d["T_tg_K"]],
                                            background_k=[float(x) for x in d["T_bg_K"]],
                                            crossover_hours=[float(x) for x in d["crossover_hours"]], hour=float(d["hour"]))
-    swapc, carry = swapc_of(campaign, puzzle, overrides)
+    swapc, carry = swapc_of(campaign, puzzle, overrides, ledger)
     imposed = engine_config(campaign, puzzle, overrides)[1]
     return dict(puzzle=puzzle.id, page=puzzle.page, steps=out, swapc=swapc, carry=carry, imposed=imposed,
                 provenance=dict(model_version=__version__, content_hash=campaign.content_hash))

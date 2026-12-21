@@ -8,6 +8,7 @@ chapters:
   - campaign/ch1.yaml
   - campaign/ch2.yaml
   - campaign/ch3.yaml
+  - campaign/ch4.yaml
 requests: campaign/requests.yaml
 lexicon: lexicon.yaml
 breeds: breeds.yaml

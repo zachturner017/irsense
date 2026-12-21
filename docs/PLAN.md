@@ -2028,3 +2028,359 @@ From the Chapter 4 assessment: two Chapter 3 features in the game design doc wer
 - Tests: `test_requests.py` (night steps follow the ledger, the Third Proving judged at night, the LWIR-at-8-km save
   reopens 2.1/2.3 and recovers); content tests updated for the second request; e2e "Chapter 3" checks the request
   panel (two Provings, one letter, Aerie at dusk, axe), and the Chapter 3 sweep test continues past it.
+
+## Wyrmsight Chapter 4: The Alchemist's Crystal (plan, 2026-12-21)
+
+Zach: "Good enough to continue with chapter 4". The coordinator read this as approval for the engine work Chapter 4
+needs (the readout model and the glowing-gas piece for the Ember wyrm's fire-breath), which breaks slice one's rule
+that the engine must not change. So every engine change below is small, sits in its own module or behind a key that
+is off by default (no existing number moves, the golden tests stay as they are), and gets a numbered entry under
+Deviations when it lands. One task at a time, each reviewed, as before. Chapter 4 art is not approved, so the screens
+use placeholders (the map strip and the Alchemist's portrait) and the art list below goes to Zach.
+
+**What the engine can and can't do today (checked 2026-12-21, main fd2169d).**
+- The IRST page models photon (cooled) detectors only: `IrstConfig.validate` refuses `detector.kind: thermal`, and
+  Deviation 6 (Zach, 2026-12-11) scoped the web app to cooled photon imagers. The engine's microbolometer path (NETD
+  at F/1) exists on the imager page only. An uncooled crystal on the IRST page is engine work.
+- Dark current already scales with crystal temperature (`detector.dark_current_scale`, T³ exp(−Eg/kT)), so "how cold
+  must the crystal be" can be taught with the photon model as it is.
+- The IRST page has no well fill: integration is "auto" (half the well) and nothing flags an overflow. The imager page
+  has both (`well_fill` and the amber "pixel saturates" flag). "Don't overflow at noon, don't starve at night" needs
+  the IRST page to report the well fill.
+- `detection.frame_rate_hz` is free up to 10 kHz on any format (the doc's free lunch); there is no readout model.
+- The source is one grey body. There is no hot-gas emission, so the Ember wyrm's breath can't be modelled yet. The
+  spectral grid is a 5 cm⁻¹ band model from 2.0 to 14.1 µm, so the CO₂ band at 4.3 µm and the H₂O band at 2.7 µm are
+  on the grid, but line-by-line effects (the narrow absorbed line centre) can only be shown in a simplified way.
+- The economy already prices a frost engine (1.2 kg, 15 W, 300 silver) for any crystal colder than 200 K, and every
+  slice-one and Chapter 3 detector runs at 77 K. So Chapter 3's reference design (70 mm, 200 mm) already carries the
+  frost engine: 4.76 kg of the copper drake's 6 kg, 33 W. The doc's go-back "the frost engine's weight pushes the
+  dragon over its carry limit" can't fire as the economy stands (see question 2).
+
+**Engine changes (each isolated; numbered as deviations when built).**
+- **E1 Well fill on the IRST page.** `irst.evaluate` returns `well_fill` per range (background, optics glow and dark
+  charge over the full well) and an amber "pixel saturates" flag, as the imager page does. No Pd changes. The game's
+  judge, not the engine, fails a design whose well overflows (a game rule, like the carry limit).
+- **E2 Readout model.** New `src/irsense/readout.py`: maximum frame rate from output count, pixel clock and the rows
+  read (windowing), with integrate-then-read (period ≥ integration + readout) or integrate-while-read (period ≥ the
+  longer of the two). New IRST detection keys, off by default, so today's free frame rate is unchanged unless a
+  config turns the model on; when on, `irst.evaluate` clamps the frame rate and flags it amber. Unit tests at the
+  limits and a confidence tag in `explain.py`.
+- **E3 Glowing gas (Ember wyrm's breath).** New `src/irsense/plume.py`: a hot-gas source part with band emission at
+  4.3 µm (CO₂) and 2.7 µm (H₂O), 900–1,200 K, emitting only while the wyrm breathes, added to the grey body. Off by
+  default; tagged "illustrative" in `explain.py`. The atmosphere's absorption of the band centre comes from the path
+  transmittance the engine already computes; the hot band is drawn wider than the cold air's absorption, so its wings
+  survive the path (the "red spike"). Exactly how wide is a modelling choice and will be documented as one.
+- **E4 Uncooled crystal on the IRST page (only if Zach chooses it, question 1).** Allow `detector.kind: thermal` on the
+  IRST page, with noise from the bolometer's NETD (as the imager page does) and no well or dark current. This undoes
+  Deviation 6 for the IRST page.
+
+**Game-layer work (no engine change).**
+- The judge fails an overflowing well and reports which step overflowed (noon) or starved (night, low SNR).
+- Economy: crystal choices priced (frost engine by crystal temperature; none for an uncooled crystal), and whatever
+  Zach chooses for the go-back (question 2) and thrift stars (question 3).
+- The doc's Chapter 4 go-back, the frost engine's weight reopening the Chapter 3 lens width or the cooled/uncooled
+  choice, as an emergent request through the existing request engine.
+
+**Proposed tasks.**
+- [x] **C4-1 Well fill and the drinking time (E1).** IRST well fill, the judge's overflow rule, tests. Unlocks puzzles
+  4.1–4.2.
+- [x] **C4-2 The crystal: cooling and the frost engine.** Crystal temperature (and E4 if chosen), economy prices,
+  the go-back. Unlocks 4.3 and the request.
+- [x] **C4-3 Readout (E2).** Frame rate from the readout; windowing as the way to go faster. Unlocks 4.4.
+- [x] **C4-4 The Ember wyrm (E3).** The breed, its breath, tests that MWIR sees the breath and LWIR barely does, and
+  that the band centre is absorbed over long paths. Unlocks 4.5.
+- [x] **C4-5 Chapter 4 content.** Lessons (photon and thermal crystals; the crystal cup and drinking time; cold and
+  dark current; reading the crystal out; the glow of hot gas), puzzles, the Fourth Proving, all numbers frozen by
+  solve/freeze. Proposed puzzles (mine; the doc gives only the area, the decisions and the Proving):
+  - 4.1 The Crystal Cup (estimate): from a data sheet, how many milliseconds of the noon sky fill the cup.
+  - 4.2 Noon and Night (find the window): a drinking time that neither overflows at noon nor starves at 03:00.
+  - 4.3 The Frost Engine (choose): how cold the crystal (or cooled against uncooled), against weight and power.
+  - 4.4 How Fast Can It Read? (trade): frames per look against the window read out.
+  - 4.5 The Ember Wyrm (predict, then choose): which glow-colour catches the fire-breath, and why the very centre of
+    the breath's colour never arrives.
+  - The Fourth Proving: both skies, noon and 03:00, the copper drake and the Ember wyrm, the carry limit, no
+    overflow.
+- [x] **C4-6 Screens and playthrough.** Chapter 4 in the browser with placeholders, any plot it needs (well fill
+  across the day; the breath's spectrum against the air's transmission), the full Playwright playthrough, phone
+  checks.
+
+**Open questions for Zach (asked on decision cards, 2026-12-21).**
+1. Does Chapter 4 teach cooled and uncooled crystals fully (needs E4 and undoes Deviation 6 for IRST), or cooled only
+   with crystal temperature as the choice?
+   **Zach, 2026-12-21: "Both, as a real choice".** E4 is in: uncooled crystals on the IRST page, built in C4-2.
+2. The cooler-weight go-back can't fire because Chapter 3 already weighs the frost engine. How should Chapter 4 add
+   weight? **Zach, 2026-12-21: "Weigh the boiler's fuel".** Chapter 4 adds a patrol length; the boiler's fuel for the
+   design's power becomes weight (a game rule in `economy.yaml`), tuned so Chapter 3's reference design still fits.
+   Built in C4-2.
+3. Thrift stars (W57): add them now that the frost engine is a real weight, power and silver choice?
+   **Zach, 2026-12-21: "Add, and backfill Chapter 3".** Thrift stars (closing W57) on Chapter 4 puzzles and on
+   Chapter 3's, against a silver budget per puzzle; earlier Chapter 3 saves may show fewer stars after regrade.
+   Built with the economy work in C4-2.
+
+**Art needed for Chapter 4 (not approved; placeholders until it is).**
+- C4 title card, "The Alchemist's Crystal" (Mirelle at her crystal bench; the style of C1–C3).
+- A backdrop for the Alchemist's crystal-works (not in the art brief; Ch4 lessons and briefs).
+- D9 Ember wyrm (the brief's P3 row): perched and breathing poses, with silhouette masks for the heat-glass, plus a
+  separate breath-plume mask so the game can light the breath from the simulator's numbers.
+- A frost engine and dewar prop (for the economy panel and the 4.3 card).
+- The Chapter 4 chapter-end painting (like the Ch2/Ch3 end paintings, not in the brief).
+- The Alchemist's portrait (M5) already exists.
+
+### Chapter 4 task C4-1 results: well fill on the IRST page (2026-12-21)
+
+- **Engine (E1, the first Chapter 4 engine change).** `irst.evaluate` returns two new arrays per range:
+  `well_fill`, the source pixel's charge (background, optics glow, dark charge and the source's share of the signal)
+  over the full well, as the imager page computes it; and `well_fill_bg`, the same for a background pixel beside it.
+  When the source pixel overflows, an amber "pixel saturates" notice (keys integration time, auto fill, full well)
+  says the model does not clip, as the imager page does. Nothing else in the result changed: no Pd, SNR or range moved,
+  so the golden and IRST example tests are untouched.
+- **Game layer.** A new step metric `background_fill_max` (IRST only; the imager keeps `well_fill_max`), the most the
+  background alone fills the cup across the sweep. A puzzle requirement `background_fill_max <= 1` fails a design whose
+  cup overflows, whatever range the unclipped model reports. It uses the background pixel, not the source pixel: a
+  near drake that saturates its own pixel is still seen, but a sky that overflows every pixel leaves a blank frame.
+  No content uses it yet (Chapter 4's puzzles will), so no frozen number moved.
+- **What the numbers say (Third Proving reference design, 70 mm, 200 mm, Steaming South, frame rate 100 Hz).**
+  - Middle Glow (MWIR) can't overflow at 100 frames a second: the background fills 19–34 % of the cup in the longest
+    integration a frame allows (10 ms). Its reach rises with the drinking time, 43.6 km at 0.5 ms to 64.7 km at 10 ms.
+  - Far Glow (LWIR) fills the cup about 50 times faster: the background overflows past about 1 ms (97 % at 1 ms,
+    195 % at 2 ms), while the unclipped model would report a longer reach (52.3 km at 2 ms against 50.1 km at 1 ms).
+    That is the "find the window" the doc wants, and the judge now fails it.
+  - Noon (13:00) against 03:00 changes the background fill by only about 10–20 % here (looking down at ground from
+    6 km). So "overflow at noon, starve at night" bites weakly in these skies; the stronger lesson is the glow-colour:
+    a Far Glow crystal's cup fills in about a millisecond, a Middle Glow crystal's in tens. Puzzle 4.2 may lean on that
+    instead; it will come back to Zach with the content task (C4-5).
+- **Tests.** `tests/test_irst.py` (4 new: fill is charge over well and source minus background is the signal; fill
+  scales with a fixed integration time and inversely with the well; auto integration fills the background pixel to
+  its target; an overflowing well is flagged amber), `tests/wyrmsight/test_judge.py` (2 new: the requirement passes an
+  unfilled cup and fails a full one; the metric is IRST-only). pytest 832 passed, 5 skipped. No screen changed, so
+  Playwright was not run.
+
+**Deviations.**
+- **W68. The engine changes for Chapter 4 (E1 first).** Slice one's rule was that the engine must not change except
+  `irst_attribution.py`. Zach approved the engine work Chapter 4 needs (2026-12-21, "Good enough to continue with
+  chapter 4"). E1 adds two output arrays and one amber notice to `irst.evaluate`, and changes no existing output.
+- **W69. The overflow rule reads the background pixel.** The game doc says "without overflowing the well"; the imager
+  page's `well_fill` is the source pixel's. The judge's metric is the background pixel's (`background_fill_max`),
+  because a saturated source pixel is still a detection and a saturated background is not.
+
+### Chapter 4 task C4-2 results: the uncooled crystal, the boiler's fuel and thrift stars (2026-12-21)
+
+Zach chose (decision cards, 2026-12-21): cooled and uncooled crystals as a real choice; the go-back by weighing the
+boiler's fuel; thrift stars from Chapter 4 and backfilled to Chapter 3. He said "Go" after reviewing C4-1.
+
+- **Engine (E4): an uncooled crystal on the IRST page.** `IrstConfig` now takes `detector.kind: thermal` (a
+  microbolometer), only with a long-wave band inside 7–14 µm. For a thermal crystal `irst.evaluate` works in scene
+  radiance instead of electrons, as the imager page's thermal path does: the noise is the NETD at F/1 scaled to the
+  optics (`Detector.figures_of_merit`, unchanged) times the band's dL/dT, averaged over the frames of a look; the
+  point source's signal is its share F of the aperture power spread over a pixel, `dL = F P / (A_pix Ω)` (the same
+  étendue as the photon path). The bolometer's time constant sets the smear; there is no well, dark current, shot
+  noise or integration time (those outputs are empty), and an amber "uncooled detector" notice says so. The synthetic
+  look (`render_sky_image`) is drawn in electrons, so it refuses a thermal crystal. `irst_attribution` uses the same
+  function (`irst.thermal_point_snr`), and reproduces `evaluate` exactly for thermal crystals too. The photon path is
+  untouched: no existing number moved. The IRST explorer page still hides `detector.kind` (Deviation 6 stands for the
+  explorer; only configs, such as the game's, can ask for a thermal crystal).
+  - On Chapter 3's reference glass (70 mm, F/2.9) over the Steaming South: Middle Glow cooled 64.7 km, Far Glow cooled
+    48.0 km, Far Glow uncooled 24.9 km (NETD 50 mK at F/1) or 28.3 km (30 mK). Going from cooled to uncooled Far Glow
+    is attributed wholly to the sensor stage (and a little to blur, through the smear time).
+- **Economy.** An uncooled crystal has no frost engine and no cold stop (so it may fly glass faster than F/2, which its
+  NETD rewards, as the F² scaling makes fast glass matter). New `swapc.fuel.kg_per_wh: 0.005`: `price(..., patrol_h)`
+  weighs the boiler's fuel for the design's whole power draw over the patrol. Chapter 3's reference design (33 W,
+  4.76 kg) carries 0.66 kg of fuel on a 4-hour patrol, 5.42 kg in all, still under 6 kg. A cooled crystal's frost
+  engine then costs 1.2 kg plus 0.3 kg of fuel.
+- **Long patrols (the Chapter 4 go-back).** A change request may now carry `patrol_h`. Once it has fired, every carry
+  check weighs that much fuel (`judge.patrol_hours` reads the ledger), and the request reports on every locked
+  economy Proving. A Proving that fails only on weight lists it as `carry_kg` (weight against the limit), counts
+  `limit / weight` in its margin so a reopen is ranked by whether it restores the carry limit, and skips the
+  breakdown (there is nothing to split). Tested with a test request (`cr-test-patrol`): a 90 mm lens that fitted in
+  Chapter 3 (5.74 kg) goes over with the fuel (6.40 kg), the request reopens the lens width first, and the reference
+  70 mm recovers it; the reference path passes. The real request, with its Chapter 4 trigger and the crystal choice
+  among what it reopens, comes with the content (C4-5).
+- **Thrift stars (W57 closed).** `economy.yaml` gains `budgets` by chapter (weight, power, silver) and a puzzle's
+  `stars.thrift` takes three falling cut-offs. A design's spend is its largest share of the budget (the ledger that
+  binds); stars only for a design that passes. Chapter 3's budget is 6 kg, 60 W, 1,000 silver, so weight binds (its
+  power never changes and its silver barely does), and 3.2, 3.3 and the Third Proving carry `[1.0, 0.9, 0.8]`: 70 mm
+  earns three (4.76 kg), 80 mm two, 90 mm one. 3.1 is a calculation, so it has none. The verdict returns `thrift`
+  (spend, the ledger that binds, the budget, the cut-offs); the debrief shows a coin-marked "Thrift stars" line with
+  what the next star would take, and the chapter end counts them. Saves regrade on load, so old Chapter 3 saves gain
+  thrift stars on their next load. In 3.3 every passing focal length weighs 4.6–4.8 kg, so its thrift is always three:
+  the star only bites on the lens width.
+- **Screens.** The Quartermaster's ledger names the fuel part; a change request that fails on weight says "the
+  instrument weighs ... kg, over the drake's 6 kg carry limit".
+- **Tests.** `tests/test_irst.py` (4: band rule, NETD and no well, the signal by hand, cooled beats uncooled and the
+  look refuses), `tests/test_irst_attribution.py` (two thermal reproduction cases, cooled to uncooled is the sensor),
+  `tests/wyrmsight/test_economy.py` (10: no frost engine or cold stop when uncooled, fuel by hand, the reference still
+  fits, thrift shares and stars, broken budgets refused, Chapter 3 thrift by lens width, puzzles without thrift keep
+  their stars), `tests/wyrmsight/test_requests.py` (3: patrol hours follow the ledger, the 90 mm go-back and recovery,
+  the reference path passes), e2e "Chapter 3" checks the thrift line and the chapter count. pytest 854 passed,
+  5 skipped; Playwright 76/76.
+
+**Deviations.**
+- **W70. An uncooled crystal on the IRST page (E4).** Reverses Deviation 6 for the IRST engine (not for the explorer's
+  controls), on Zach's choice. Signal and noise are in radiance for a thermal crystal; the fields named `signal_e`,
+  `bg_e`, `sigma_noise` hold radiance then (W m⁻² sr⁻¹ in band), as the imager page's `dN`/`sigma` already do.
+- **W71. Fuel weight and long patrols.** The doc's go-back is "the frost engine's weight pushes the dragon over its carry
+  limit". Chapter 3 already weighs the frost engine, so the weight comes from fuel for the design's power over a
+  patrol length set by a change request (Zach's choice). 0.005 kg per watt-hour is a game number, tuned so Chapter 3's
+  reference design still fits on a 4-hour patrol.
+- **W72. Thrift is the tightest share of the budget.** The docs name no chapter budget and don't say how the ledgers
+  combine; thrift here is the largest of weight, power and silver over the chapter's budget, with per-puzzle cut-offs.
+  Chapter 3's budgets and cut-offs are game numbers, chosen so weight binds and the leanest passing lens earns three.
+
+### Chapter 4 task C4-3 results: the readout limits the frame rate (2026-12-21)
+
+Zach said "Go" after reviewing C4-2.
+
+- **Engine (E2).** New `src/irsense/readout.py`: the readout time `rows read × columns / (outputs × pixel clock)` (no
+  row or frame overhead, so a lower bound), the fastest frame rate `1 / t_read`, and the longest integration a frame
+  allows: the frame period less the readout when integrate-then-read (`itr`), the whole period when
+  integrate-while-read (`iwr`). A new IRST config section `readout` (mode `off`/`itr`/`iwr`, outputs 4, pixel clock
+  10 MHz, window rows 0) is **off by default**, so no existing number moves. When on, `irst.readout_state` clamps the
+  frame rate the whole chain uses (integration cap, looks per second for the false-alarm rate, scan timing) and, with
+  a window, reads only those rows, so the field of view and the pixel count shrink with it. An amber "frame rate
+  limited by readout" notice says how long the readout takes and what was asked for; the result carries a `readout`
+  block. `irst_attribution` applies the same state and reproduces `evaluate` exactly; a readout change lands in the
+  sensor stage. Confidence tags `readout` and `uncooled` added to `explain.py`. The readout keys show on the IRST
+  explorer page with the detection controls (default off).
+- **What it does to the default IRST design (640 × 512, 4 outputs at 10 MHz, 100 frames a second).** Reading the
+  whole frame takes 8.2 ms. Integrate-while-read keeps the 10 ms integration (76.6 km); integrate-then-read leaves
+  1.8 ms (75.4 km). Asking for 1,000 frames a second gets 122; integrate-then-read then has no time left to integrate
+  and sees nothing. A 64-row window reads in 1.0 ms and runs at 977 frames a second, with an eighth of the field of
+  view. That is the doc's "windowing as the way to go faster" and the free lunch it closes.
+- **Not done here.** Nothing in the game turns the readout on yet: Chapter 4's puzzle 4.4 and its settings will
+  (C4-5). The frame rate is still the player's to ask for; the readout only says what the focal plane can deliver.
+- **Tests.** `tests/test_readout.py` (11: readout time by hand, both modes at their limits, clamping and windowing,
+  off changes nothing, integrate-then-read shortens the integration, a clamp is flagged and the false-alarm rate
+  follows the real rate, a window narrows the view, the attribution reproduces three readout cases, a readout change
+  is the sensor's). pytest 865 passed, 5 skipped; Playwright 76/76.
+
+**Deviations.**
+- **W73. The readout model (E2).** As the game doc's "New physics needed" row describes, with no row or frame overhead
+  (a lower bound on real circuits). It adds a config section to the IRST page, off by default.
+
+### Chapter 4 task C4-4 results: the Ember wyrm's fire-breath glows (2026-12-21)
+
+Zach said "Go" after reviewing C4-3.
+
+- **Engine (E3).** New `src/irsense/plume.py`: a hot-gas area that glows in the CO₂ band near 4.3 µm and the water band
+  near 2.7 µm. Each band is a Gaussian shape with emissivity `1 − exp(−depth)`; the CO₂ band has a narrow blue wing
+  (20 cm⁻¹, above the 2,397 cm⁻¹ band head) and a wide red wing (110 cm⁻¹), the water band one 120 cm⁻¹ shape, all
+  widening as the square root of gas temperature (reference 1,000 K). The IRST source gains `plume` (**off by
+  default**), `plume_temperature_k` 1,000, `plume_area_m2` 2, `plume_co2_depth` 3 and `plume_h2o_depth` 1.
+  `irst.source_intensity_nu` adds the plume to the grey body wherever the chain used the body alone, so transmission,
+  blur, sensor and detection all see it; `irst_attribution` uses the same function and reproduces `evaluate` exactly,
+  and a plume change lands in the source stage. An amber "illustrative plume" notice and a `plume` confidence tag in
+  `explain.py` say the band shapes are illustrative.
+- **The Ember wyrm.** New breed `ember-wyrm` in `breeds.yaml`: the copper drake's body (305 K, emissivity 0.9, 6 m²)
+  plus a 1,000 K, 2 m² breath. IRST page only; on the imager page it is its body alone.
+- **What it does (the test design, 25 mm glass at 3 km).** In the Middle Glow the breath lifts the SNR 3.6 to 6 times
+  and the range at Pd 0.9 from 32.4 km to past the 55 km end of the range grid. In the Far Glow nothing moves (under
+  1 %, and 32.4 km either way). Over 3 km of air the band centre (2,300–2,380 cm⁻¹) keeps under a thousandth of its
+  light while the wings keep 41 %; at 10 km 16 %, at 30 km 3 %. That is the doc's "the air eats the centre of the
+  band; the wings arrive".
+- **First widths did not work.** With a 60 cm⁻¹ red wing and a 12 cm⁻¹ blue wing nothing survived the band model's
+  air past a few km, so the widths were widened to 110 and 20. They are chosen, not fitted: recorded as W74.
+- **Found for C4-5.** `drake_of()` takes the puzzle's breed as both the target and the mount for the carry limit. A
+  puzzle hunting the Ember wyrm while flying the copper drake needs the mount kept apart from the target.
+- **Tests.** `tests/test_plume.py` (7: emissivity zero off the bands and one when thick, hotter gas has wider bands, off
+  changes nothing, the Middle Glow more than doubles and the Far Glow moves under 1 %, the air takes the centre and the
+  wings arrive and thin with range, the attribution reproduces the plume and calls it the source, the breed loads).
+  pytest 872 passed, 5 skipped; Playwright 76/76.
+
+**Deviations.**
+- **W74. The glowing-gas model (E3).** Illustrative band shapes, not line-by-line or measured gas emission; the widths
+  are chosen so the wings survive the 5 cm⁻¹ band model's air, which is itself the limit on how well the loss of the
+  band centre is shown. It adds keys to the IRST source, off by default.
+
+### Chapter 4 task C4-5 results: lessons, puzzles and the Fourth Proving (2026-12-21)
+
+Zach said "Go" after reviewing C4-4, and chose "A scout glass where uncooled wins" for the crystal choice.
+
+**What the simulator said about the proposed puzzles.** Two findings reshaped them (my proposal, not the doc's):
+- The Middle Glow cup never fills within a frame on the patrol. At Steaming South noon the background pours in
+  396,200 electrons a millisecond, so the 10 million cup fills in 25 ms against the 10 ms longest drinking time. Noon
+  and 03:00 differ by only 10-20 %. So "don't overflow at noon, don't starve at night" has no window on the patrol
+  glass, and 4.2 as proposed could not work. (A smaller cup was tried and rejected: see the next point.)
+- The Third Proving has about 1 % of reach to spare (64.6 km against 64.0). Change requests re-run every passed Proving
+  with the whole ledger, so any Chapter 4 lock that costs the patrol reach (a shorter drinking time, a smaller cup, a
+  faster frame, a warmer crystal) reopens Chapter 3, and often nothing can recover it. So Chapter 4 locks only what
+  keeps the earlier Provings: crystal warmth (85 K) and how the crystal is read (while drinking).
+
+**The chapter** (`data/campaign/ch4.yaml`; lessons by the Alchemist, the Clockwright and the Old Rider):
+- **4.1 The Crystal Cup** (estimate, no lock): from the crystal's data sheet (cup, longest drinking time, and the noon
+  charge from the simulator), how long the noon sky takes to fill the cup (25.2 ms); predict whether it fills within
+  10 ms (no). The misconception note says a Far Glow crystal's cup fills in under a millisecond at the same noon.
+  New equation card "How long the cup takes to fill" (`formulas.fill_time_ms`).
+- **4.2 The Frost Engine** (choose, no lock; Zach's choice): a light near-watch glass (50 mm, 100 mm, F/2) for Old Rider
+  Hask's scout drake. The cooled crystal reaches 52.3 km in the Steaming South but weighs 4.12 kg against the scout's
+  3.5 kg; the uncooled warming lattice reaches 22.9 km at 2.92 kg. The requirement is 22.8 km, so uncooled is right.
+  The patrol glass stays cooled.
+- **4.3 Cold Enough** (optimize, locks crystal warmth): the warmest crystal that keeps the patrol's reach at noon, 03:00
+  and dusk. Dark charge fills the cup: 77-90 K costs a few hundredths of a km, 101 K costs 3.5 km, 113 K halves the
+  reach. Taken at 85 K (64.6 km), because at 88 K the Second Proving's old F/12 glass falls short (30.999 against
+  31.0 km): its grains see so little sky that dark charge counts sooner. Reference 85 K, must-fail 89 K.
+- **4.4 How Should It Be Read?** (choose, locks the readout mode): at 100 frames a second a full frame takes 8.2 ms to
+  read. Integrate-then-read leaves 1.8 ms and 52.7 km; integrate-while-read keeps 10 ms and 64.5 km. Requirement
+  58.4 km.
+- **4.5 The Ember Wyrm** (choose glow-colour, no lock): the breathing Ember wyrm, hunted from the copper drake. Middle
+  Glow beyond 90 km, Far Glow 47.8 km; requirement 65.6 km.
+- **The Fourth Proving**: Frostmarch noon and 03:00, Steaming South noon, 03:00 and dusk, and the breathing Ember wyrm;
+  reach 64 km (reference 64.5 km); no cup may overflow (background fill at most 1, a fixed second requirement); the
+  copper drake carries 5.42 kg with the long patrol's fuel. Depends on 2.1, 2.3, 3.2, 3.3, 4.3, 4.4.
+- **The long patrols begin** (`cr-long-patrol`): fires on 4.2's lock, four-hour patrols, reopens 3.2's lens width. The
+  reference glass fits (5.42 of 6 kg); a heavier lens may not, and then the lens is reopened.
+- **Thrift stars** on 4.3, 4.4 and the Proving against a Chapter 4 budget (6 kg, 60 W, 1,000 silver), cut-offs
+  [1.0, 0.95, 0.91] so the reference design with its fuel (0.90 of the weight budget) earns three.
+
+**Game-layer additions (no engine change).**
+- `mount:<id>` in a puzzle's `use`: the drake that carries the glass when it is not the one hunted (4.2's scout, 4.5's
+  Ember wyrm). It sets the carry limit only; a mount may be a carry limit in `economy.yaml` without being a breed.
+- A `crystal` preset family (`data/crystals.yaml`): `cooled` is exactly the MWIR preset; `uncooled` is a Far Glow
+  warming lattice with the engine's default 50 mK NETD.
+- Spec sheets may show an engine number (`output: background_e_per_ms`, checked against the simulator by a test) and
+  take a title. Integration time (`float_or_choice`) can be unlocked as a number.
+- `solve` treats extra requirements as fixed values: a design that breaks one is blocked like one over the carry limit,
+  and the split rule leaves out blocked choices (4.2).
+- Web: labels for the crystal and readout choices, the sheet's title, the carry line names the mount. No new screens:
+  Chapter 4 plays on the existing ones with placeholders (C4-6 checks it in the browser).
+
+**Tests.** `tests/wyrmsight/test_ch4_claims.py` (8: every stated number against the simulator, the scout's carry,
+85 K against 88 K on the earlier Provings, the readout times, the mount, the Proving with fuel and no overflow, the
+crystal presets); content-rule tests for mounts, sheet rows and fixed requirements; older tests updated for five
+chapters, the new request and the reference path. pytest 895 passed, 5 skipped; Playwright 76/76.
+
+**Deviations.**
+- **W75. Chapter 4's puzzles differ from the proposal.** The noon-overflow window (proposed 4.2) can't happen on the
+  Middle Glow patrol, and Chapter 3's 1 % reach margin rules out Chapter 4 locks that cost reach, so the cup and the
+  breath are taught without a lock, the crystal kind on a scout glass (Zach's choice), and crystal warmth and the
+  readout mode are the locks. The doc's Proving rule "without overflowing the well at noon or starving at night" is
+  kept as the Fourth Proving's fixed no-overflow requirement plus its noon, 03:00 and dusk steps.
+- **W76. Game rules added for Chapter 4.** The scout drake's 3.5 kg carry limit and Chapter 4's budget and thrift
+  cut-offs are invented, labelled in `economy.yaml` and the puzzle comments.
+
+### Chapter 4 task C4-6 results: Chapter 4 in the browser (2026-12-21)
+
+Zach said "Go" after reviewing C4-5.
+
+- **Walk.** Every Chapter 4 screen (five lessons, five puzzles, the long-patrol letter, the Fourth Proving, the chapter
+  end) at 1440 px dark and 390 px light, played through the real UI with a save locked to the end of Chapter 3
+  (script `wyrmsight/ch4-walk/walk4.cjs` in project files). It played end to end with no horizontal overflow.
+- **Fixed from the walk.**
+  - The spec sheet showed 1.000e7 and 3.962e5; whole numbers now read in full (10 000 000, 396 200), as the equation
+    card writes them.
+  - Places: the lessons sit at "The Alchemist's crystal-works" (the Aerie's map strip, as the Lensgrinder's workshop
+    did before its painting); 4.1 and the patrol puzzles at the Steaming South; the scout glass at the Aerie; the
+    Fourth Proving and the chapter end in both skies. Chapter 4 is on the world map's three places.
+  - Backdrops: no Chapter 4 art is approved, so the patrol puzzles and the Ember wyrm reuse the high patrol (B5) and the
+    Fourth Proving both skies, with the copper drake flying as in Chapters 2 and 3; the lessons, 4.1 and the scout glass
+    show the map strip.
+  - The long-patrol letter showed a Frostmarch-to-Steaming-South reach comparison that had nothing to do with fuel. A
+    pass report for a request that adds no steps to a Proving now has no step to explain, so it shows only the letter
+    and its pass line.
+- **Placeholders still standing (art list above):** the C4 title card, the crystal-works backdrop, the Ember wyrm (the
+  4.5 and Proving screens show the copper drake), the frost engine prop and the chapter-end painting.
+- **Note.** Locking a Chapter 4 puzzle re-runs three economy-era Provings with their night steps; a lock can take
+  20-40 s cold on this container. The new e2e test waits up to 90 s.
+- **Tests.** e2e "Chapter 4: ..." plays the chapter through the UI (sheet numbers, the scout's carry limit, the
+  long-patrol pass, the fuel in the ledger, guild labels, thrift stars 9 of 9, the end map, axe on five screens).
+  pytest 895 passed, 5 skipped; Playwright 77/77.
+

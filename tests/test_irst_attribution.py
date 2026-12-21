@@ -16,6 +16,12 @@ CASES = {
                          "background": {"kind": "cloud", "cloud_height_m": 2500.0}},
     "panoramic, fluctuating": {"scan": {"mode": "panoramic"}, "source": {"fluctuation": "lognormal"}},
     "step-stare, no clutter": {"scan": {"mode": "step_stare"}, "clutter": {"clutter_rms_fraction": 0.0}},
+    "uncooled crystal, cloud with edges": {
+        "band": {"name": "LWIR", "lambda_min_um": 8.0, "lambda_max_um": 12.0, "edge_width_um": 0.1}, "detector": {"kind": "thermal"},
+        "geometry": {"sensor_altitude_m": 2000.0, "source_altitude_m": 2000.0}, "background": {"kind": "cloud", "cloud_height_m": 2500.0}},
+    "uncooled crystal, panoramic": {
+        "band": {"name": "LWIR", "lambda_min_um": 8.0, "lambda_max_um": 12.0, "edge_width_um": 0.1}, "detector": {"kind": "thermal"},
+        "scan": {"mode": "panoramic"}},
     "too few looks": {"scan": {"mode": "panoramic", "scan_rate_deg_s": 700.0}, "detection": {"confirm_m": 3, "confirm_n": 3}},
 }
 
@@ -146,3 +152,14 @@ def test_the_imager_attribution_is_unchanged():
     """The new module only imports from attribution.py; the imager's stage names stay as they were."""
     from irsense import attribution
     assert attribution.STAGES == ("surface", "transmission", "path", "blur", "sensor", "threshold")
+
+
+def test_cooled_to_uncooled_is_all_sensor():
+    lw = {"band": {"name": "LWIR", "lambda_min_um": 8.0, "lambda_max_um": 12.0, "edge_width_um": 0.1},
+          "clutter": {"clutter_rms_fraction": 0.0}}
+    cooled = {**lw, "detector": {"qe_cut_off_um": 12.4, "qe_edge_um": 0.3, "dark_current_e_s": 3.0e7, "read_noise_e": 300.0,
+                                 "full_well_e": 2.0e7, "integration_time_ms": "auto"}}
+    a = ia.attribute(cfg(cooled), cfg({**lw, "detector": {"kind": "thermal"}}))
+    assert a["separable"]
+    eff = {x["stage"]: x["effect"] for x in a["stages"]}
+    assert eff["sensor"] < 0 and all(v == 0.0 for k, v in eff.items() if k not in ("sensor", "blur"))
