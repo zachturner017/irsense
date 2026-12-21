@@ -1733,7 +1733,7 @@ test("Chapter 2 region backdrops: the coast over its lessons and puzzles, both s
   const art = backdrop.locator("img.ws-backdrop-art");
   const loaded = () => art.first().evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0);
   // 2.1's lesson: the Steaming South (art B2), with no dusk wash, named on a chip, not the map strip; the copper drake flies
-  // across its sky (art D2), in the upper part of the strip, clear of the haze
+  // across the scene (art D2), just in front of the fortress, wholly inside the strip
   await expect(page.getByTestId("ws-chapter-lesson")).toBeVisible();
   await expect(backdrop).toHaveAttribute("data-scene", "steaming-south");
   await expect(backdrop.locator(".ws-backdrop-sky")).toHaveCount(0);
@@ -1743,11 +1743,12 @@ test("Chapter 2 region backdrops: the coast over its lessons and puzzles, both s
   await expect(drake).toHaveAttribute("alt", "");
   const strip = (await backdrop.boundingBox())!;
   const bird = (await drake.boundingBox())!;
-  expect(bird.y + bird.height).toBeLessThan(strip.y + strip.height * 0.6);
+  expect(bird.y).toBeGreaterThanOrEqual(strip.y);
+  expect(bird.y + bird.height).toBeLessThanOrEqual(strip.y + strip.height + 1);
   expect(bird.x + bird.width).toBeLessThanOrEqual(strip.x + strip.width + 1);
-  // drawn to scale: about 13 m across at the fortress's depth is about 4% of the painting's width, not a giant over the coast
-  expect(bird.width / strip.width).toBeGreaterThan(0.035);
-  expect(bird.width / strip.width).toBeLessThan(0.05);
+  // drawn to scale: about 13 m across, just in front of the fortress's cliff, is about 10% of the painting's width
+  expect(bird.width / strip.width).toBeGreaterThan(0.09);
+  expect(bird.width / strip.width).toBeLessThan(0.11);
   await expect(page.getByTestId("ws-backdrop-place")).toHaveText("The Steaming South");
   await expect(page.getByTestId("ws-intro-map")).toHaveCount(0);
   await expect.poll(loaded).toBe(true);

@@ -731,30 +731,31 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 .ws-sightlines figcaption { font-size: 13px; line-height: 1.5; }
 @media (forced-colors: active) { .ws-sightlines svg rect { display: none; } }
 
-/* Art D2: in Chapters 2 and 3 the copper drake flies across each outdoor scene, drawn to scale. Its wingspan is about 12 m
-   (13 m tip to tail in this pose), so each place sets it at the size a nearby reference gives at the depth it flies:
-   - the Steaming South (and its half of both skies): beside the brass fortress over the jungle, where the fortress domes
-     and the near palms give about 5.4 px per metre of the 1680 px painting, so about 70 px (4.2% of the painting's width);
-   - the high patrol: out over the haze at the depth of the middle of the fortress bridge, whose walkers (about 11 px tall)
-     give about 7 px per metre, so about 90 px;
-   - Valley Fog: beside the fortress on the left crag (about 4.4 px per metre, 57 px), high in the clear air, and not at all
-     in the thin work strip, which shows only the fogged valley floor (no drake is ever drawn inside fog).
+/* Art D2: in Chapters 2 and 3 the copper drake flies across each outdoor scene, drawn to scale and near the viewer. Its
+   wingspan is about 12 m (13 m tip to tail in this pose). It flies just in front of the nearest structure in each place,
+   overlapping it, so it is sized a little larger than that structure's own scale and never reads as a giant out at the
+   haze or the far ranges:
+   - the Steaming South (and its half of both skies): in front of the brass fortress's cliff, whose domes give about 6 px
+     per metre of the 1680 px painting; the drake is a little nearer, at about 13 px per metre, so about 168 px (10%);
+   - the high patrol: in front of the near fortress on the left (its doors give about 15 px per metre), about 190 px;
+   - Valley Fog: in front of the fortress on the left crag, high in the clear air, about 130 px, and not at all in the thin
+     work strip, which shows only the fogged valley floor (no drake is ever drawn inside fog).
    Each place and position is in the painting's own pixels; the per-strip numbers below are worked out from the strip's
    aspect and the painting's object-position for that strip (desktop 1060:250 and 1060:120, phone 16:9 and 4:1), so if a
    crop changes, these move with it. */
-.ws-backdrop .ws-drake-flying { width: 4%; left: 66%; top: 40%; }
-.ws-backdrop-steaming-south .ws-drake-flying, .ws-backdrop-both-skies .ws-drake-flying { left: 68.2%; top: 40.4%; width: 4.17%; }
-.ws-backdrop-steaming-south.ws-backdrop-compact .ws-drake-flying, .ws-backdrop-both-skies.ws-backdrop-compact .ws-drake-flying { left: 68.2%; top: 11.5%; width: 4.17%; }
-.ws-backdrop-high-patrol .ws-drake-flying { left: 65.8%; top: 49.9%; width: 5.36%; }
-.ws-backdrop-high-patrol.ws-backdrop-compact .ws-drake-flying { left: 65.8%; top: 61.2%; width: 5.36%; }
-.ws-backdrop-valley-fog .ws-drake-flying { left: 29.3%; top: 9%; width: 3.39%; }
+.ws-backdrop .ws-drake-flying { width: 10%; left: 66%; top: 40%; }
+.ws-backdrop-steaming-south .ws-drake-flying, .ws-backdrop-both-skies .ws-drake-flying { left: 73.6%; top: 43.8%; width: 10%; }
+.ws-backdrop-steaming-south.ws-backdrop-compact .ws-drake-flying, .ws-backdrop-both-skies.ws-backdrop-compact .ws-drake-flying { left: 73.6%; top: 18.4%; width: 10%; }
+.ws-backdrop-high-patrol .ws-drake-flying { left: 30.1%; top: 31.7%; width: 11.31%; }
+.ws-backdrop-high-patrol.ws-backdrop-compact .ws-drake-flying { left: 30.1%; top: 23.2%; width: 11.31%; }
+.ws-backdrop-valley-fog .ws-drake-flying { left: 24.1%; top: 11.6%; width: 7.74%; }
 .ws-backdrop-valley-fog.ws-backdrop-compact .ws-drake-flying { display: none; }
 @media (max-width: 600px) {
-  .ws-backdrop-steaming-south .ws-drake-flying, .ws-backdrop-both-skies .ws-drake-flying { left: 58.2%; top: 50.1%; width: 5.47%; }
-  .ws-backdrop-steaming-south.ws-backdrop-compact .ws-drake-flying, .ws-backdrop-both-skies.ws-backdrop-compact .ws-drake-flying { left: 68.2%; top: 40.2%; width: 4.17%; }
-  .ws-backdrop-high-patrol .ws-drake-flying { left: 63.8%; top: 38.3%; width: 7.03%; }
-  .ws-backdrop-high-patrol.ws-backdrop-compact .ws-drake-flying { left: 65.8%; top: 38.4%; width: 5.36%; }
-  .ws-backdrop-valley-fog .ws-drake-flying { left: 29.3%; top: 18.5%; width: 3.41%; }
+  .ws-backdrop-steaming-south .ws-drake-flying, .ws-backdrop-both-skies .ws-drake-flying { left: 65.3%; top: 52%; width: 13.12%; }
+  .ws-backdrop-steaming-south.ws-backdrop-compact .ws-drake-flying, .ws-backdrop-both-skies.ws-backdrop-compact .ws-drake-flying { left: 73.6%; top: 43.4%; width: 10%; }
+  .ws-backdrop-high-patrol .ws-drake-flying { left: 17%; top: 28.2%; width: 14.84%; }
+  .ws-backdrop-high-patrol.ws-backdrop-compact .ws-drake-flying { left: 30.1%; top: 21.2%; width: 11.31%; }
+  .ws-backdrop-valley-fog .ws-drake-flying { left: 24.1%; top: 21.7%; width: 7.77%; }
 }
-/* so small a drake needs only a faint shadow to lift it off the painting */
+/* a soft shadow lifts it off the painting */
 .ws-backdrop .ws-drake-flying { filter: drop-shadow(0 1px 1px rgba(20, 16, 24, 0.5)); }
