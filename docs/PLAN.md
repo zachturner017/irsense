@@ -2109,7 +2109,9 @@ use placeholders (the map strip and the Alchemist's portrait) and the art list b
    with crystal temperature as the choice?
    **Zach, 2026-12-21: "Both, as a real choice".** E4 is in: uncooled crystals on the IRST page, built in C4-2.
 2. The cooler-weight go-back can't fire because Chapter 3 already weighs the frost engine. How should Chapter 4 add
-   weight?
+   weight? **Zach, 2026-12-21: "Weigh the boiler's fuel".** Chapter 4 adds a patrol length; the boiler's fuel for the
+   design's power becomes weight (a game rule in `economy.yaml`), tuned so Chapter 3's reference design still fits.
+   Built in C4-2.
 3. Thrift stars (W57): add them now that the frost engine is a real weight, power and silver choice?
 
 **Art needed for Chapter 4 (not approved; placeholders until it is).**
