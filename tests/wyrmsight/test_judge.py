@@ -493,3 +493,31 @@ def test_valley_fog_shows_its_working(camp):
     assert "pd" not in v["steps"]["fog"]                                          # curves stay out of the verdict
     p = J.preview(camp, reference_ledger(camp, "ch2-p2-fog"), "ch2-p2-fog")
     assert len(p["steps"]["fog"]["pd"]) == len(p["steps"]["fog"]["ranges_km"])
+
+
+def test_background_fill_requirement_fails_an_overflowing_cup(camp):
+    """Chapter 4 (C4-1): the IRST page reports how full the background alone leaves the crystal cup, and a requirement
+    on ``background_fill_max`` fails a design whose cup overflows, whatever its range (the engine does not clip)."""
+    pid = "ch2-p1-thirsty"
+    p = camp.puzzles[pid]
+    s0 = p.steps[0]
+
+    def run(detector):
+        step = M.Step(label=s0.label, uses=s0.uses, overrides={**s0.overrides, "detector": detector})
+        req = M.Requirement(metric="background_fill_max", op="<=", value=1.0, args={}, steps=())
+        c = dataclasses.replace(camp, puzzles={**camp.puzzles, pid: dataclasses.replace(
+            p, steps=(step,), requirement=(req,), stars=M.Stars(margin=(1.1, 1.3, 1.6)))})
+        return J.judge(c, Ledger(), pid, candidate={"band": "MWIR"}, prediction="MWIR")
+
+    ok = run({"integration_time_ms": 2.0})
+    fill = ok["steps"][s0.label]["background_fill_max"]
+    assert 0.0 < fill < 1.0 and ok["passed"]
+    assert ok["requirements"][0]["ratio"] == pytest.approx(1.0 / fill)
+    full = run({"integration_time_ms": 2.0, "full_well_e": 0.5 * fill * 1.0e7})   # a cup half the charge collected
+    assert full["steps"][s0.label]["background_fill_max"] == pytest.approx(2.0, rel=1e-9)
+    assert not full["passed"] and not full["requirements"][0]["passed"]
+
+
+def test_background_fill_is_an_irst_metric_only():
+    assert M.METRICS["background_fill_max"]["pages"] == ("irst",)
+    assert "background_fill_max" in M.REQUIREMENT_METRICS

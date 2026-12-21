@@ -2082,7 +2082,7 @@ use placeholders (the map strip and the Alchemist's portrait) and the art list b
   choice, as an emergent request through the existing request engine.
 
 **Proposed tasks.**
-- [ ] **C4-1 Well fill and the drinking time (E1).** IRST well fill, the judge's overflow rule, tests. Unlocks puzzles
+- [x] **C4-1 Well fill and the drinking time (E1).** IRST well fill, the judge's overflow rule, tests. Unlocks puzzles
   4.1–4.2.
 - [ ] **C4-2 The crystal: cooling and the frost engine.** Crystal temperature (and E4 if chosen), economy prices,
   the go-back. Unlocks 4.3 and the request.
@@ -2119,3 +2119,40 @@ use placeholders (the map strip and the Alchemist's portrait) and the art list b
 - A frost engine and dewar prop (for the economy panel and the 4.3 card).
 - The Chapter 4 chapter-end painting (like the Ch2/Ch3 end paintings, not in the brief).
 - The Alchemist's portrait (M5) already exists.
+
+### Chapter 4 task C4-1 results: well fill on the IRST page (2026-12-21)
+
+- **Engine (E1, the first Chapter 4 engine change).** `irst.evaluate` returns two new arrays per range:
+  `well_fill`, the source pixel's charge (background, optics glow, dark charge and the source's share of the signal)
+  over the full well, as the imager page computes it; and `well_fill_bg`, the same for a background pixel beside it.
+  When the source pixel overflows, an amber "pixel saturates" notice (keys integration time, auto fill, full well)
+  says the model does not clip, as the imager page does. Nothing else in the result changed: no Pd, SNR or range moved,
+  so the golden and IRST example tests are untouched.
+- **Game layer.** A new step metric `background_fill_max` (IRST only; the imager keeps `well_fill_max`), the most the
+  background alone fills the cup across the sweep. A puzzle requirement `background_fill_max <= 1` fails a design whose
+  cup overflows, whatever range the unclipped model reports. It uses the background pixel, not the source pixel: a
+  near drake that saturates its own pixel is still seen, but a sky that overflows every pixel leaves a blank frame.
+  No content uses it yet (Chapter 4's puzzles will), so no frozen number moved.
+- **What the numbers say (Third Proving reference design, 70 mm, 200 mm, Steaming South, frame rate 100 Hz).**
+  - Middle Glow (MWIR) can't overflow at 100 frames a second: the background fills 19–34 % of the cup in the longest
+    integration a frame allows (10 ms). Its reach rises with the drinking time, 43.6 km at 0.5 ms to 64.7 km at 10 ms.
+  - Far Glow (LWIR) fills the cup about 50 times faster: the background overflows past about 1 ms (97 % at 1 ms,
+    195 % at 2 ms), while the unclipped model would report a longer reach (52.3 km at 2 ms against 50.1 km at 1 ms).
+    That is the "find the window" the doc wants, and the judge now fails it.
+  - Noon (13:00) against 03:00 changes the background fill by only about 10–20 % here (looking down at ground from
+    6 km). So "overflow at noon, starve at night" bites weakly in these skies; the stronger lesson is the glow-colour:
+    a Far Glow crystal's cup fills in about a millisecond, a Middle Glow crystal's in tens. Puzzle 4.2 may lean on that
+    instead; it will come back to Zach with the content task (C4-5).
+- **Tests.** `tests/test_irst.py` (4 new: fill is charge over well and source minus background is the signal; fill
+  scales with a fixed integration time and inversely with the well; auto integration fills the background pixel to
+  its target; an overflowing well is flagged amber), `tests/wyrmsight/test_judge.py` (2 new: the requirement passes an
+  unfilled cup and fails a full one; the metric is IRST-only). pytest 832 passed, 5 skipped. No screen changed, so
+  Playwright was not run.
+
+**Deviations.**
+- **W68. The engine changes for Chapter 4 (E1 first).** Slice one's rule was that the engine must not change except
+  `irst_attribution.py`. Zach approved the engine work Chapter 4 needs (2026-12-21, "Good enough to continue with
+  chapter 4"). E1 adds two output arrays and one amber notice to `irst.evaluate`, and changes no existing output.
+- **W69. The overflow rule reads the background pixel.** The game doc says "without overflowing the well"; the imager
+  page's `well_fill` is the source pixel's. The judge's metric is the background pixel's (`background_fill_max`),
+  because a saturated source pixel is still a detection and a saturated background is not.

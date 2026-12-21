@@ -386,3 +386,34 @@ def test_all_irst_presets_load_and_have_a_finite_detection_range():
         assert h["r50"]["value_km"] is not None and 5 < h["r50"]["value_km"] < 200, pid
         assert ps[pid]["illustrative"] and "illustrative" in ps[pid]["name"]
     assert ps["irst_sky_lwir"]["config"]["band"]["name"] == "LWIR" and ps["irst_sky_swir"]["config"]["band"]["name"] == "SWIR"
+
+
+# ---- well fill on the IRST page (Wyrmsight Chapter 4, C4-1)
+def test_well_fill_is_the_collected_charge_over_the_full_well(base):
+    wf, wb = np.array(base["well_fill"], float), np.array(base["well_fill_bg"], float)
+    assert np.all(np.isfinite(wf)) and np.all(wf > wb) and np.all(wb > 0)
+    # the source pixel holds the background pixel's charge plus the source's share of the signal
+    fw = IrstConfig().detector.full_well_e
+    assert np.allclose((wf - wb) * fw, np.array(base["signal_e"], float), rtol=1e-9)
+
+
+def test_well_fill_scales_with_a_fixed_integration_time_and_the_full_well():
+    def run(t, fw=1.0e7):
+        return irst.evaluate(IrstConfig.from_dict({"geometry": {"range_num": 6}, "clutter": {"clutter_rms_fraction": 0.0},
+                                                   "detector": {"integration_time_ms": t, "full_well_e": fw}}))
+    a, b, c = run(1.0), run(2.0), run(2.0, fw=2.0e7)
+    assert np.allclose(np.array(b["well_fill"]) / np.array(a["well_fill"]), 2.0, rtol=1e-9)
+    assert np.allclose(np.array(b["well_fill_bg"]) / np.array(c["well_fill_bg"]), 2.0, rtol=1e-9)
+
+
+def test_auto_integration_fills_the_background_pixel_to_its_target():
+    r = irst.evaluate(IrstConfig.from_dict({"geometry": {"range_num": 6}, "detector": {"integration_time_ms": "auto", "max_integration_ms": 1000.0},
+                                            "detection": {"frame_rate_hz": 0.5}}))
+    assert np.allclose(np.array(r["well_fill_bg"], float), IrstConfig().detector.auto_fill_fraction, rtol=1e-6)
+
+
+def test_an_overflowing_well_is_flagged_amber():
+    r = irst.evaluate(IrstConfig.from_dict({"geometry": {"range_num": 6}, "detector": {"integration_time_ms": 10.0, "full_well_e": 1.0e5}}))
+    assert np.nanmax(np.array(r["well_fill_bg"], float)) > 1.0
+    n = [n for n in r["notices"] if n["label"] == "pixel saturates"]
+    assert len(n) == 1 and n[0]["level"] == "amber" and "detector.integration_time_ms" in n[0]["keys"]

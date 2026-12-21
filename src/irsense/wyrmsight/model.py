@@ -30,6 +30,7 @@ METRICS: dict[str, dict] = {
     "range_pd90_cum_km": dict(scope="step", pages=("irst",), unit="km", args=()),
     "snr_at_km": dict(scope="step", pages=("irst", "imager"), unit="", args=("at_km",)),
     "well_fill_max": dict(scope="step", pages=("imager",), unit="", args=()),
+    "background_fill_max": dict(scope="step", pages=("irst",), unit="", args=()),   # the cup filled by the background alone
     "false_alarms_per_hour": dict(scope="step", pages=("irst",), unit="/h", args=()),
     "revisit_s": dict(scope="step", pages=("irst",), unit="s", args=()),
     # answer metrics (estimate and window puzzles)
@@ -40,7 +41,7 @@ METRICS: dict[str, dict] = {
     "crossover_hours": dict(scope="step", pages=("imager",), unit="h", args=()),
     "airy_diameter_um": dict(scope="pure", pages=("irst", "imager"), unit="µm", args=("wavelength_um", "f_number")),
 }
-REQUIREMENT_METRICS = ("range_pd90_km", "range_pd50_km", "range_pd90_cum_km", "snr_at_km", "well_fill_max",
+REQUIREMENT_METRICS = ("range_pd90_km", "range_pd50_km", "range_pd90_cum_km", "snr_at_km", "well_fill_max", "background_fill_max",
                        "false_alarms_per_hour", "revisit_s")
 ANSWER_KINDS = ("number", "interval")
 # Game rule for interval answers of crossover hours (PLAN.md W34): an interval passes when it holds one of the

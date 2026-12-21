@@ -97,7 +97,9 @@ def evaluate_step(page: str, cfg) -> dict:
         r = irst.evaluate(cfg)
         h = r["headline"]
         notices = irst._irst_notices(validity.check(irst.to_imager_config(cfg)))
+        wf = np.asarray(r["well_fill_bg"], float)       # the background alone: when it overflows the frame is blank (C4-1)
         return dict(ranges_km=list(r["ranges_km"]), snr=list(r["snr"]),
+                    background_fill_max=float(np.nanmax(wf)) if np.isfinite(wf).any() else None,
                     pd=[None if not np.isfinite(x) else float(x) for x in np.asarray(r["pd"], float)], range_pd90_km=h["r90"], range_pd50_km=h["r50"],
                     range_pd90_cum_km=h["r90_cum"], false_alarms_per_hour=h["far_check_per_hour"],
                     revisit_s=r["scan"]["revisit_s"], envelope_notices=notices)

@@ -339,7 +339,8 @@ def evaluate(icfg: IrstConfig, ranges_km=None, *, detail_range_km: float | None 
     sigma_fl = src.fluct_sigma if src.fluctuation == "lognormal" else 0.0
     n = len(ranges)
     keys = ("elevation_deg", "tau_band", "irradiance_w_m2", "signal_e", "frac", "t_int_ms", "bg_e", "sigma_noise",
-            "sigma_clutter", "snr", "scr", "sigma_shot", "sigma_dark", "sigma_read", "sigma_fpn", "sigma_quant", "sigma_edge", "clutter_fine_e", "edge_level_e")
+            "sigma_clutter", "snr", "scr", "sigma_shot", "sigma_dark", "sigma_read", "sigma_fpn", "sigma_quant", "sigma_edge", "clutter_fine_e", "edge_level_e",
+            "well_fill", "well_fill_bg")
     out = {k: np.full(n, np.nan) for k in keys}
     idx = np.array([i for i, p in enumerate(paths) if p.valid], int)
     I_nu = intensity_nu(g.nu, src.temperature_k, src.area_m2, src.emissivity)
@@ -425,6 +426,8 @@ def evaluate(icfg: IrstConfig, ranges_km=None, *, detail_range_km: float | None 
         out["sigma_noise"][idx], out["sigma_clutter"][idx], out["sigma_edge"][idx] = nb.total, sig_c, sig_e
         out["sigma_shot"][idx], out["sigma_dark"][idx], out["sigma_read"][idx] = nb.shot, nb.dark_shot, nb.read
         out["sigma_fpn"][idx], out["sigma_quant"][idx] = nb.fpn, nb.quant
+        out["well_fill"][idx] = nb.mean_e / cfg.detector.full_well_e        # source pixel: scene, optics glow and dark charge
+        out["well_fill_bg"][idx] = det.noise(Nb, t, nfr).mean_e / cfg.detector.full_well_e   # a background pixel beside it
         out["snr"][idx] = dN / sigma
         out["scr"][idx] = np.where(sig_c > 0, dN / np.maximum(sig_c, 1e-300), np.nan)
         rd = detail_range_km if detail_range_km is not None else float(np.sqrt(ranges[0] * ranges[-1]))
@@ -492,6 +495,13 @@ def evaluate(icfg: IrstConfig, ranges_km=None, *, detail_range_km: float | None 
         amber(["detection.frame_rate_hz", "scan.smear_limit_px", "detector.max_integration_ms"], "irst.py (integration time)",
               "The integration time is capped by the frame period or, when panoramic, by the smear limit, below what the detector would use.",
               "integration capped")
+    wf = out["well_fill"]
+    if np.any(np.isfinite(wf) & (wf > 1.0)):
+        bad = ranges[np.isfinite(wf) & (wf > 1.0)]
+        amber(["detector.integration_time_ms", "detector.auto_fill_fraction", "detector.full_well_e"], "detector.py (well capacity)",
+              f"The source pixel over-fills the well (up to {100 * np.nanmax(wf):.0f} %) at {bad.min():.3g}–{bad.max():.3g} km. The model does "
+              "not clip at full well, so the SNR there is not physical: shorten the integration time or lower the auto fill fraction.",
+              "pixel saturates")
     if sun["warn"]:
         amber(["scan.sun_exclusion_deg", "geometry.los_azimuth_deg", "scan.el_center_deg"], "irst.py (sun exclusion)",
               f"The sun is {sep:.3g}° from the {'field of view' if scn.mode == 'staring' else 'field of regard'}, inside the {scn.sun_exclusion_deg:g}° "
