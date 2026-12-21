@@ -45,7 +45,7 @@ from .attribution import _det_signature
 from .clutter import filtered_fraction
 from .detector import Detector
 from .irst import (_cloud_background, aperture_area_m2, cox_munk_glint_factor, intensity_nu, pd_fluctuating,
-                   band_power_w, point_pixel_fraction, scan_timing, signal_rate_e_s, thermal_point_snr, threshold_sigma, to_imager_config)
+                   band_power_w, point_pixel_fraction, scan_timing, signal_rate_e_s, readout_state, thermal_point_snr, threshold_sigma, to_imager_config)
 from .irst_config import IrstConfig
 from .optics import Optics
 
@@ -97,6 +97,7 @@ def parts(icfg: IrstConfig, ranges_km, *, cancel=None) -> Parts:
 
     Same equations and order as :func:`irsense.irst.evaluate`.
     """
+    icfg, ro_info = readout_state(icfg)
     cfg = to_imager_config(icfg)
     ranges = np.atleast_1d(np.asarray(ranges_km, float))
     atmos, _ = engine.atmos_stage(cfg)
@@ -148,7 +149,7 @@ def parts(icfg: IrstConfig, ranges_km, *, cancel=None) -> Parts:
                 bg_base[j] = La_b[j]
                 edge_dL[j] = np.abs(La_b[j] - clear)
 
-    t_cap = np.full(R.size, 1.0 / dcfg.frame_rate_hz)
+    t_cap = np.full(R.size, ro_info["t_int_cap_s"])
     scan_rate_rad = 0.0
     if scn.mode == "panoramic":
         scan_rate_rad = np.radians(scn.scan_rate_deg_s)

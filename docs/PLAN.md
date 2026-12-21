@@ -2086,7 +2086,7 @@ use placeholders (the map strip and the Alchemist's portrait) and the art list b
   4.1–4.2.
 - [x] **C4-2 The crystal: cooling and the frost engine.** Crystal temperature (and E4 if chosen), economy prices,
   the go-back. Unlocks 4.3 and the request.
-- [ ] **C4-3 Readout (E2).** Frame rate from the readout; windowing as the way to go faster. Unlocks 4.4.
+- [x] **C4-3 Readout (E2).** Frame rate from the readout; windowing as the way to go faster. Unlocks 4.4.
 - [ ] **C4-4 The Ember wyrm (E3).** The breed, its breath, tests that MWIR sees the breath and LWIR barely does, and
   that the band centre is absorbed over long paths. Unlocks 4.5.
 - [ ] **C4-5 Chapter 4 content.** Lessons (photon and thermal crystals; the crystal cup and drinking time; cold and
@@ -2225,3 +2225,34 @@ boiler's fuel; thrift stars from Chapter 4 and backfilled to Chapter 3. He said 
 - **W72. Thrift is the tightest share of the budget.** The docs name no chapter budget and don't say how the ledgers
   combine; thrift here is the largest of weight, power and silver over the chapter's budget, with per-puzzle cut-offs.
   Chapter 3's budgets and cut-offs are game numbers, chosen so weight binds and the leanest passing lens earns three.
+
+### Chapter 4 task C4-3 results: the readout limits the frame rate (2026-12-21)
+
+Zach said "Go" after reviewing C4-2.
+
+- **Engine (E2).** New `src/irsense/readout.py`: the readout time `rows read × columns / (outputs × pixel clock)` (no
+  row or frame overhead, so a lower bound), the fastest frame rate `1 / t_read`, and the longest integration a frame
+  allows: the frame period less the readout when integrate-then-read (`itr`), the whole period when
+  integrate-while-read (`iwr`). A new IRST config section `readout` (mode `off`/`itr`/`iwr`, outputs 4, pixel clock
+  10 MHz, window rows 0) is **off by default**, so no existing number moves. When on, `irst.readout_state` clamps the
+  frame rate the whole chain uses (integration cap, looks per second for the false-alarm rate, scan timing) and, with
+  a window, reads only those rows, so the field of view and the pixel count shrink with it. An amber "frame rate
+  limited by readout" notice says how long the readout takes and what was asked for; the result carries a `readout`
+  block. `irst_attribution` applies the same state and reproduces `evaluate` exactly; a readout change lands in the
+  sensor stage. Confidence tags `readout` and `uncooled` added to `explain.py`. The readout keys show on the IRST
+  explorer page with the detection controls (default off).
+- **What it does to the default IRST design (640 × 512, 4 outputs at 10 MHz, 100 frames a second).** Reading the
+  whole frame takes 8.2 ms. Integrate-while-read keeps the 10 ms integration (76.6 km); integrate-then-read leaves
+  1.8 ms (75.4 km). Asking for 1,000 frames a second gets 122; integrate-then-read then has no time left to integrate
+  and sees nothing. A 64-row window reads in 1.0 ms and runs at 977 frames a second, with an eighth of the field of
+  view. That is the doc's "windowing as the way to go faster" and the free lunch it closes.
+- **Not done here.** Nothing in the game turns the readout on yet: Chapter 4's puzzle 4.4 and its settings will
+  (C4-5). The frame rate is still the player's to ask for; the readout only says what the focal plane can deliver.
+- **Tests.** `tests/test_readout.py` (11: readout time by hand, both modes at their limits, clamping and windowing,
+  off changes nothing, integrate-then-read shortens the integration, a clamp is flagged and the false-alarm rate
+  follows the real rate, a window narrows the view, the attribution reproduces three readout cases, a readout change
+  is the sensor's). pytest 865 passed, 5 skipped; Playwright 76/76.
+
+**Deviations.**
+- **W73. The readout model (E2).** As the game doc's "New physics needed" row describes, with no row or frame overhead
+  (a lower bound on real circuits). It adds a config section to the IRST page, off by default.

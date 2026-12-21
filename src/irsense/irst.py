@@ -23,7 +23,10 @@ from __future__ import annotations
 import numpy as np
 from scipy.stats import binom, norm
 
+import dataclasses as dc
+
 from . import atmosphere as atm
+from . import readout as ro_model
 from . import propagation as pp
 from . import scene as sc
 from . import engine
@@ -150,6 +153,21 @@ def pd_fluctuating(snr, k: float, m: int, n: int, sigma_ln: float, order: int = 
 def cumulative_pd(pd_scan, scans: int):
     """Probability of at least one confirmed detection in ``scans`` independent scans."""
     return 1.0 - (1.0 - np.asarray(pd_scan, float)) ** scans
+
+
+# ----------------------------------------------------------------------------- readout
+def readout_state(icfg: IrstConfig) -> tuple[IrstConfig, dict]:
+    """The config as the focal plane can run it (E2, :mod:`irsense.readout`): the frame rate clamped by the readout and,
+    with a window, only the rows read in the format (so the field of view and pixel count shrink with it). With the
+    readout off and no window it is ``icfg`` itself, so nothing moves."""
+    r = icfg.readout
+    cols, rows = (int(v) for v in icfg.detector.format_px)
+    info = ro_model.apply(icfg.detection.frame_rate_hz, rows, cols, r.mode, int(r.outputs), r.pixel_clock_mhz, int(r.window_rows))
+    if r.mode == "off" and not r.window_rows:
+        return icfg, info
+    new = dc.replace(icfg, detection=dc.replace(icfg.detection, frame_rate_hz=info["frame_rate_hz"]),
+                     detector=dc.replace(icfg.detector, format_px=[cols, info["rows_used"]]))
+    return new, info
 
 
 # ----------------------------------------------------------------------------- scan and search
@@ -346,6 +364,8 @@ def _cloud_background(cfg, atmos, g, h_s_km, dep, R, path, bcfg):
 
 
 def evaluate(icfg: IrstConfig, ranges_km=None, *, detail_range_km: float | None = None, cancel=None) -> dict:
+    requested_fps = icfg.detection.frame_rate_hz
+    icfg, ro_info = readout_state(icfg)
     cfg = to_imager_config(icfg)
     ranges = engine.default_ranges(cfg) if ranges_km is None else np.atleast_1d(np.asarray(ranges_km, float))
     atmos, _ = engine.atmos_stage(cfg)
@@ -419,7 +439,7 @@ def evaluate(icfg: IrstConfig, ranges_km=None, *, detail_range_km: float | None 
             rate_pt = signal_rate_e_s(g, det.S, I_nu, tau, R, A_ap, cfg.optics.transmission)
             rb = det.rate_from_radiance(La_b)
             t_auto = det.integration_time_s(rb)
-            t = np.minimum(t_auto, 1.0 / det_cfg.frame_rate_hz)                 # an integration cannot be longer than the frame period
+            t = np.minimum(t_auto, ro_info["t_int_cap_s"])      # no longer than the frame period (less the readout when integrate-then-read)
             if scn.mode == "panoramic":
                 t = np.minimum(t, timing["t_smear_s"])
             t_capped = bool(np.any(t < t_auto * (1 - 1e-9)))
@@ -541,6 +561,11 @@ def evaluate(icfg: IrstConfig, ranges_km=None, *, detail_range_km: float | None 
               f"The source pixel over-fills the well (up to {100 * np.nanmax(wf):.0f} %) at {bad.min():.3g}–{bad.max():.3g} km. The model does "
               "not clip at full well, so the SNR there is not physical: shorten the integration time or lower the auto fill fraction.",
               "pixel saturates")
+    if ro_info["clamped"]:
+        amber(["detection.frame_rate_hz", "readout.outputs", "readout.pixel_clock_mhz", "readout.window_rows"], "readout.py (readout time)",
+              f"Reading {ro_info['rows_used']} rows takes {ro_info['t_read_s'] * 1e3:.3g} ms, so the focal plane runs at most "
+              f"{ro_info['max_frame_rate_hz']:.4g} frames a second, not the {requested_fps:.4g} asked for. Read fewer rows (a window), "
+              "add outputs or clock faster.", "frame rate limited by readout")
     if is_thermal:
         amber(["detector.netd_mk_f1"], "irst.py (uncooled crystal)",
               "An uncooled (thermal) crystal's noise is its NETD at F/1, scaled to the optics; signal and noise are in scene radiance, "
@@ -560,7 +585,7 @@ def evaluate(icfg: IrstConfig, ranges_km=None, *, detail_range_km: float | None 
               "wavelength-dependent index. Not compared with data. It applies only where the sensor looks down onto the sea.")
     res = dict(ranges_km=ranges, pd=pd0, pd_far=pd_far, pd_cum=pd_cum, cum_detail=cum_detail, range_vs_far=r_far, headline=head,
                spectra=spectra, confirm=dict(m=m, n=n_thr, n_set=det_cfg.confirm_n), scan=timing, sun=sun, fluctuation_sigma=sigma_fl,
-               notices=notices, **out)
+               notices=notices, readout=dict(ro_info, requested_frame_rate_hz=requested_fps), **out)
     return engine._jsonable(res)
 
 

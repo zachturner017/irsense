@@ -71,6 +71,22 @@ CONFIDENCE = {
               "change cannot be split, only its total shown. It inherits every assumption of the IRST page (grey-body "
               "source, Gaussian threshold, illustrative clutter)."),
     ),
+    "readout": dict(
+        label="Readout limit: a lower bound, off by default",
+        level="unchecked",
+        text=("With the IRST page's readout limit on, a frame takes at least rows read x columns / (outputs x pixel clock) "
+              "to read (readout.py), with no row or frame overhead, so the frame rate it allows is an upper bound on a real "
+              "circuit. Integrate-then-read leaves the frame period less the readout for integration; integrate-while-read "
+              "leaves the whole period. A window reads fewer rows and narrows the field of view. Unit-tested at its limits, "
+              "not compared with a device."),
+    ),
+    "uncooled": dict(
+        label="Uncooled crystal (IRST): NETD only",
+        level="unchecked",
+        text=("An uncooled (thermal) detector on the IRST page is described by its NETD at F/1, scaled by (1 + 4F²)/5 and the "
+              "optics' transmission, as on the imager page. Its signal is the point source's power spread over a pixel, in "
+              "scene radiance. There is no well, dark current or shot noise, and no measured device behind the NETD."),
+    ),
     "detection": dict(
         label="Detection: Gaussian threshold model",
         level="unchecked",

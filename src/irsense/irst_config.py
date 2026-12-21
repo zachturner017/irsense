@@ -103,6 +103,20 @@ class IrstDetectionCfg:
 
 
 @dataclass
+class IrstReadoutCfg:
+    mode: str = ctl("off", group="detection", label="Readout limit", choices=["off", "itr", "iwr"],
+                    help=("off: the frame rate is free. itr: integrate, then read (frame period at least integration plus readout). "
+                          "iwr: integrate while reading the last frame (frame period at least the longer of the two)."),
+                    valid="Readout time = rows read x columns / (outputs x pixel clock), with no row or frame overhead: a lower bound.")
+    outputs: int = ctl(4, group="detection", label="Readout outputs", min=1, max=64, step=1, typical=(1, 16),
+                       help="Parallel outputs the focal plane is read through.")
+    pixel_clock_mhz: float = ctl(10.0, group="detection", label="Pixel clock", unit="MHz", min=0.1, max=200.0, step=0.5,
+                                 typical=(5.0, 40.0), help="Pixels each output reads per second.")
+    window_rows: int = ctl(0, group="detection", label="Window rows", unit="px", min=0, max=16384, step=1, typical=(0, 512),
+                           help="Rows read (a window reads faster and narrows the field of view); 0 reads the whole frame.")
+
+
+@dataclass
 class IrstBackgroundCfg:
     kind: str = ctl("auto", group="clutter", label="Background behind the source", choices=["auto", "cloud", "sea"],
                     help=("auto: clear sky when the sensor looks level or up, the ground when it looks down past the source. cloud: a cloud "
@@ -183,6 +197,7 @@ class IrstConfig:
     detection: IrstDetectionCfg = ctl(group="detection", help="Detection.", factory=IrstDetectionCfg)
     background: IrstBackgroundCfg = ctl(group="clutter", help="Background.", factory=IrstBackgroundCfg)
     scan: IrstScanCfg = ctl(group="scan", help="Scan and search.", factory=IrstScanCfg)
+    readout: IrstReadoutCfg = ctl(group="detection", help="Readout (off by default).", factory=IrstReadoutCfg)
 
     @classmethod
     def from_dict(cls, d: dict) -> "IrstConfig":
@@ -214,6 +229,9 @@ class IrstConfig:
         _require(self.background.kind in ("auto", "cloud", "sea"), "background.kind invalid")
         _require(self.source.fluctuation in ("none", "lognormal"), "source.fluctuation invalid")
         _require(dt.confirm_m <= dt.confirm_n, "confirm_m must not exceed confirm_n")
+        ro = self.readout
+        _require(ro.mode in ("off", "itr", "iwr"), "readout.mode must be off, itr or iwr")
+        _require(0 <= int(ro.window_rows) <= int(de.format_px[1]), "readout.window_rows must be 0 or at most the format's rows")
         _require(self.atmosphere.model in ("tropical", "midlatitude_summer", "midlatitude_winter", "subarctic_summer",
                                            "subarctic_winter", "us_standard_1976"), "atmosphere.model invalid")
 
