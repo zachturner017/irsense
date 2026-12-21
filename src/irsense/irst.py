@@ -258,6 +258,33 @@ def signal_rate_e_s(grid, S_det: np.ndarray, I_nu: np.ndarray, tau: np.ndarray, 
     return A_ap * tau_opt * grid.integrate(to_photons(E, grid.nu) * S_det[None, :])
 
 
+def band_power_w(grid, S_det: np.ndarray, I_nu: np.ndarray, tau: np.ndarray, R_km, A_ap: float):
+    """Filter-weighted power [W] a point source puts on the aperture, before the optics' transmission (thermal crystals)."""
+    R_m = np.asarray(R_km, float) * 1e3
+    return A_ap * grid.integrate(I_nu[None, :] * tau / R_m[:, None] ** 2 * S_det[None, :])
+
+
+def thermal_point_snr(det: Detector, F, P_ap, La_b, bg_base, edge_dL, clutter_rms: float, gfrac, edge_density: float,
+                      edge_on: bool, n_frames: int) -> dict:
+    """SNR of an uncooled (thermal) crystal's brightest pixel, in scene radiance at the aperture (Wyrmsight Chapter 4, E4).
+
+    A bolometer has no well, dark current or shot noise to count: its noise is the NETD, quoted at F/1 and scaled to the
+    optics (``Detector.figures_of_merit``), turned into a radiance by dL/dT of the band, ``NEdL = NETD dL/dT``, and averaged
+    over the frames of a look (the imager page's thermal path). The point source's share F of its aperture power P spread
+    over a pixel equals an extended scene of radiance ``dL = F P / (A_pix Omega)`` (the same etendue as the photon path, so
+    the optics' transmission cancels with the 1/tau in the NETD). Clutter uses the same radiance units."""
+    fom = det.figures_of_merit()
+    nedl = fom["NETD_mK"] * 1e-3 * fom["dL_dT"] / np.sqrt(n_frames)
+    g = det.grid
+    dL = F * P_ap / (det.A_pix * det.optics.omega_eff)
+    sig_c0 = clutter_rms * gfrac * g.integrate(det.S * bg_base)
+    sig_e = gfrac * np.sqrt(edge_density * (1.0 - edge_density)) * g.integrate(det.S * edge_dL) if edge_on else np.zeros_like(dL)
+    sig_c = np.hypot(sig_c0, sig_e)
+    sigma = np.hypot(nedl, sig_c)
+    return dict(signal=dL, nedl=nedl, sigma=sigma, sigma_clutter=sig_c, sigma_edge=sig_e, bg=g.integrate(det.S * La_b),
+                clutter_fine=clutter_rms * g.integrate(det.S * bg_base), edge_level=g.integrate(det.S * edge_dL), snr=dL / sigma)
+
+
 # ----------------------------------------------------------------------------- evaluation
 def _band_idx(grid, lam_lo, lam_hi):
     lam = grid.lam_um
@@ -328,6 +355,7 @@ def evaluate(icfg: IrstConfig, ranges_km=None, *, detail_range_km: float | None 
     det = Detector(g, cfg.band, cfg.detector, cfg.optics, opt)
     lam_s, lam_w = engine.effective_wavelengths(g, det)
     src, det_cfg, cl, bcfg, scn = icfg.source, icfg.detection, icfg.clutter, icfg.background, icfg.scan
+    is_thermal = cfg.detector.kind == "thermal"
     nfr = det_cfg.frames_integrated
     cols, rows = cfg.detector.format_px
     npix = int(cols) * int(rows)
@@ -384,15 +412,17 @@ def evaluate(icfg: IrstConfig, ranges_km=None, *, detail_range_km: float | None 
                     bg_labels.add("cloud")
             else:
                 bg_labels.add("sky")
-        rate_pt = signal_rate_e_s(g, det.S, I_nu, tau, R, A_ap, cfg.optics.transmission)
-        rb = det.rate_from_radiance(La_b)
-        t_auto = det.integration_time_s(rb)
-        t = np.minimum(t_auto, 1.0 / det_cfg.frame_rate_hz)                 # an integration cannot be longer than the frame period
-        scan_rate_rad = 0.0
-        if scn.mode == "panoramic":
-            scan_rate_rad = np.radians(scn.scan_rate_deg_s)
-            t = np.minimum(t, timing["t_smear_s"])
-        t_capped = bool(np.any(t < t_auto * (1 - 1e-9)))
+        scan_rate_rad = np.radians(scn.scan_rate_deg_s) if scn.mode == "panoramic" else 0.0
+        if is_thermal:      # a bolometer does not integrate to a well; its time constant sets the smear (E4)
+            t = np.full(idx.size, cfg.detector.thermal_time_constant_ms * 1e-3)
+        else:
+            rate_pt = signal_rate_e_s(g, det.S, I_nu, tau, R, A_ap, cfg.optics.transmission)
+            rb = det.rate_from_radiance(La_b)
+            t_auto = det.integration_time_s(rb)
+            t = np.minimum(t_auto, 1.0 / det_cfg.frame_rate_hz)                 # an integration cannot be longer than the frame period
+            if scn.mode == "panoramic":
+                t = np.minimum(t, timing["t_smear_s"])
+            t_capped = bool(np.any(t < t_auto * (1 - 1e-9)))
         r0s = [[pp.fried_from_integral(paths[i].turb_integral, lam) for lam in lam_s] for i in idx]
         active = np.sqrt(cfg.detector.fill_factor)
         F = np.empty(idx.size)
@@ -409,27 +439,36 @@ def evaluate(icfg: IrstConfig, ranges_km=None, *, detail_range_km: float | None 
                     return opt.mtf_system(nu, lam_s, lam_w, r0_by_lam=r0, t_int_s=te, pixel_active=active)
                 gfrac[j] = filtered_fraction(cl.clutter_corr_mrad * 1e-3, cl.clutter_exponent, mtf_c, opt.ifov,
                                              0.5 * cl.clutter_window_px * opt.ifov)
-        dN = F * rate_pt * t
-        Nb = rb * t
-        nb = det.noise(Nb + dN, t, nfr)
-        sig_c0 = cl.clutter_rms_fraction * gfrac * det.rate_from_radiance(bg_base) * t
-        p_e = bcfg.cloud_edge_density
-        sig_e = gfrac * np.sqrt(p_e * (1.0 - p_e)) * det.rate_from_radiance(edge_dL) * t if edge_on else np.zeros(idx.size)
-        sig_c = np.hypot(sig_c0, sig_e)
-        sigma = np.hypot(nb.total, sig_c)
-        out["clutter_fine_e"][idx] = cl.clutter_rms_fraction * det.rate_from_radiance(bg_base) * t
-        out["edge_level_e"][idx] = det.rate_from_radiance(edge_dL) * t
         out["elevation_deg"][idx] = -dep
         out["tau_band"][idx] = g.integrate(det.S * tau * I_nu[None, :]) / np.maximum(g.integrate(det.S * I_nu), 1e-300)
         out["irradiance_w_m2"][idx] = g.integrate(I_nu[None, :] * tau, axis=-1) / (R * 1e3) ** 2
-        out["signal_e"][idx], out["frac"][idx], out["t_int_ms"][idx], out["bg_e"][idx] = dN, F, t * 1e3, Nb
-        out["sigma_noise"][idx], out["sigma_clutter"][idx], out["sigma_edge"][idx] = nb.total, sig_c, sig_e
-        out["sigma_shot"][idx], out["sigma_dark"][idx], out["sigma_read"][idx] = nb.shot, nb.dark_shot, nb.read
-        out["sigma_fpn"][idx], out["sigma_quant"][idx] = nb.fpn, nb.quant
-        out["well_fill"][idx] = nb.mean_e / cfg.detector.full_well_e        # source pixel: scene, optics glow and dark charge
-        out["well_fill_bg"][idx] = det.noise(Nb, t, nfr).mean_e / cfg.detector.full_well_e   # a background pixel beside it
-        out["snr"][idx] = dN / sigma
-        out["scr"][idx] = np.where(sig_c > 0, dN / np.maximum(sig_c, 1e-300), np.nan)
+        out["frac"][idx] = F
+        if is_thermal:      # signal, noise and clutter in scene radiance (W m⁻² sr⁻¹ in band), not electrons (E4)
+            th = thermal_point_snr(det, F, band_power_w(g, det.S, I_nu, tau, R, A_ap), La_b, bg_base, edge_dL,
+                                   cl.clutter_rms_fraction, gfrac, bcfg.cloud_edge_density, edge_on, nfr)
+            out["signal_e"][idx], out["bg_e"][idx], out["sigma_noise"][idx] = th["signal"], th["bg"], th["nedl"]
+            out["sigma_clutter"][idx], out["sigma_edge"][idx], out["snr"][idx] = th["sigma_clutter"], th["sigma_edge"], th["snr"]
+            out["scr"][idx] = np.where(th["sigma_clutter"] > 0, th["signal"] / np.maximum(th["sigma_clutter"], 1e-300), np.nan)
+            out["clutter_fine_e"][idx], out["edge_level_e"][idx] = th["clutter_fine"], th["edge_level"]
+        else:
+            dN = F * rate_pt * t
+            Nb = rb * t
+            nb = det.noise(Nb + dN, t, nfr)
+            sig_c0 = cl.clutter_rms_fraction * gfrac * det.rate_from_radiance(bg_base) * t
+            p_e = bcfg.cloud_edge_density
+            sig_e = gfrac * np.sqrt(p_e * (1.0 - p_e)) * det.rate_from_radiance(edge_dL) * t if edge_on else np.zeros(idx.size)
+            sig_c = np.hypot(sig_c0, sig_e)
+            sigma = np.hypot(nb.total, sig_c)
+            out["clutter_fine_e"][idx] = cl.clutter_rms_fraction * det.rate_from_radiance(bg_base) * t
+            out["edge_level_e"][idx] = det.rate_from_radiance(edge_dL) * t
+            out["signal_e"][idx], out["t_int_ms"][idx], out["bg_e"][idx] = dN, t * 1e3, Nb
+            out["sigma_noise"][idx], out["sigma_clutter"][idx], out["sigma_edge"][idx] = nb.total, sig_c, sig_e
+            out["sigma_shot"][idx], out["sigma_dark"][idx], out["sigma_read"][idx] = nb.shot, nb.dark_shot, nb.read
+            out["sigma_fpn"][idx], out["sigma_quant"][idx] = nb.fpn, nb.quant
+            out["well_fill"][idx] = nb.mean_e / cfg.detector.full_well_e        # source pixel: scene, optics glow and dark charge
+            out["well_fill_bg"][idx] = det.noise(Nb, t, nfr).mean_e / cfg.detector.full_well_e   # a background pixel beside it
+            out["snr"][idx] = dN / sigma
+            out["scr"][idx] = np.where(sig_c > 0, dN / np.maximum(sig_c, 1e-300), np.nan)
         rd = detail_range_km if detail_range_km is not None else float(np.sqrt(ranges[0] * ranges[-1]))
         j = int(np.argmin(np.abs(np.log(R / rd)))) if R.size else 0
         sel = _band_idx(g, cfg.band.lambda_min_um, cfg.band.lambda_max_um)
@@ -502,6 +541,11 @@ def evaluate(icfg: IrstConfig, ranges_km=None, *, detail_range_km: float | None 
               f"The source pixel over-fills the well (up to {100 * np.nanmax(wf):.0f} %) at {bad.min():.3g}–{bad.max():.3g} km. The model does "
               "not clip at full well, so the SNR there is not physical: shorten the integration time or lower the auto fill fraction.",
               "pixel saturates")
+    if is_thermal:
+        amber(["detector.netd_mk_f1"], "irst.py (uncooled crystal)",
+              "An uncooled (thermal) crystal's noise is its NETD at F/1, scaled to the optics; signal and noise are in scene radiance, "
+              "not electrons. The NETD is a generic figure, not a measured device; there is no well, dark current or shot noise.",
+              "uncooled detector")
     if sun["warn"]:
         amber(["scan.sun_exclusion_deg", "geometry.los_azimuth_deg", "scan.el_center_deg"], "irst.py (sun exclusion)",
               f"The sun is {sep:.3g}° from the {'field of view' if scn.mode == 'staring' else 'field of regard'}, inside the {scn.sun_exclusion_deg:g}° "
@@ -576,6 +620,8 @@ def render_sky_image(icfg: IrstConfig, range_km: float, seed: int = 1, size: int
     random sub-pixel phase, times a log-normal factor when fluctuation is on).  The detection statistic is the local-mean-subtracted
     frame over the model's total noise sigma, compared with the threshold k.  Not a rendering of real sky or measured data.
     """
+    if icfg.detector.kind == "thermal":
+        raise ValueError("the synthetic look is drawn in electrons, so it is not offered for an uncooled (thermal) crystal")
     if size < 16 or size > 128 or size % 2:
         raise ValueError("size must be an even number of pixels in 16..128")
     r = evaluate(icfg, [range_km], detail_range_km=range_km)

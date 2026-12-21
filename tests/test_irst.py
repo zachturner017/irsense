@@ -417,3 +417,63 @@ def test_an_overflowing_well_is_flagged_amber():
     assert np.nanmax(np.array(r["well_fill_bg"], float)) > 1.0
     n = [n for n in r["notices"] if n["label"] == "pixel saturates"]
     assert len(n) == 1 and n[0]["level"] == "amber" and "detector.integration_time_ms" in n[0]["keys"]
+
+
+# ---- the uncooled (thermal) crystal on the IRST page (Wyrmsight Chapter 4, E4)
+_LW_THERMAL = {"band": {"name": "LWIR", "lambda_min_um": 8.0, "lambda_max_um": 12.0, "edge_width_um": 0.1},
+               "detector": {"kind": "thermal", "netd_mk_f1": 50.0}, "geometry": {"range_num": 8},
+               "clutter": {"clutter_rms_fraction": 0.0}}
+
+
+def _thermal(**over):
+    d = {k: dict(v) for k, v in _LW_THERMAL.items()}
+    for k, v in over.items():
+        d.setdefault(k, {}).update(v)
+    return irst.evaluate(IrstConfig.from_dict(d))
+
+
+def test_thermal_crystal_needs_a_long_wave_band():
+    with pytest.raises(ValueError, match="long-wave"):
+        IrstConfig.from_dict({"detector": {"kind": "thermal"}})          # the default band is the Middle Glow
+    IrstConfig.from_dict(_LW_THERMAL)
+
+
+def test_thermal_noise_is_the_netd_and_has_no_well():
+    a, b = _thermal(), _thermal(detector={"netd_mk_f1": 25.0})
+    assert np.allclose(np.array(b["snr"]) / np.array(a["snr"]), 2.0, rtol=1e-9)     # noise-limited: SNR goes as 1/NETD
+    assert np.all(np.isnan(np.array(a["well_fill"], float))) and np.all(np.isnan(np.array(a["t_int_ms"], float)))
+    assert any(n["label"] == "uncooled detector" for n in a["notices"])
+    c = _thermal(detection={"frames_integrated": 4})
+    assert np.allclose(np.array(c["snr"]) / np.array(a["snr"]), 2.0, rtol=1e-9)     # no fixed pattern: frames average as √N
+
+
+def test_thermal_signal_is_the_point_power_spread_over_a_pixel():
+    """dL = F P / (A_pix Ω): the aperture power of the source, the share F in the brightest pixel, as an extended radiance."""
+    from irsense import engine
+    from irsense.detector import Detector
+    from irsense.optics import Optics
+    icfg = IrstConfig.from_dict(_LW_THERMAL)
+    r = irst.evaluate(icfg)
+    cfg = irst.to_imager_config(icfg)
+    atmos, _ = engine.atmos_stage(cfg)
+    R = np.array(r["ranges_km"], float)
+    paths, _ = engine.path_stage(cfg, atmos, R)
+    g = atmos.grid
+    opt = Optics(cfg.optics, cfg.detector.pitch_um)
+    det = Detector(g, cfg.band, cfg.detector, cfg.optics, opt)
+    I = irst.intensity_nu(g.nu, icfg.source.temperature_k, icfg.source.area_m2, icfg.source.emissivity)
+    A_ap = irst.aperture_area_m2(cfg.optics.aperture_diameter_m, cfg.optics.obscuration_ratio)
+    tau = np.stack([p.tau for p in paths])
+    P = A_ap * g.integrate(I[None, :] * tau * det.S[None, :]) / (R * 1e3)[:, None].ravel() ** 2
+    expect = np.array(r["frac"]) * P / (det.A_pix * opt.omega_eff)
+    assert np.allclose(np.array(r["signal_e"]), expect, rtol=1e-9)
+    fom = det.figures_of_merit()
+    assert np.allclose(np.array(r["sigma_noise"]), fom["NETD_mK"] * 1e-3 * fom["dL_dT"], rtol=1e-12)
+
+
+def test_cooled_crystal_reaches_further_than_uncooled_and_the_look_is_refused():
+    cooled = _thermal(detector={"kind": "photon", "qe_cut_off_um": 12.4, "qe_edge_um": 0.3, "dark_current_e_s": 3.0e7,
+                                "read_noise_e": 300.0, "full_well_e": 2.0e7, "integration_time_ms": "auto"})
+    assert np.all(np.array(cooled["snr"]) > np.array(_thermal()["snr"]))
+    with pytest.raises(ValueError, match="uncooled"):
+        irst.render_sky_image(IrstConfig.from_dict(_LW_THERMAL), 20.0)

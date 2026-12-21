@@ -66,12 +66,21 @@ def engine_config(campaign: M.Campaign, puzzle: M.Puzzle, overrides: dict):
     return page_config(puzzle.page, ov), imposed
 
 
-def swapc_of(campaign: M.Campaign, puzzle: M.Puzzle, overrides: dict) -> tuple[dict | None, dict | None]:
-    """SWaP-C of the design and its carry check, or (None, None) outside economy chapters. Game layer, not physics."""
+def patrol_hours(campaign: M.Campaign, ledger: Ledger | None) -> float:
+    """Hours of fuel the boiler carries: the longest patrol of the change requests the ledger has fired (0 before any)."""
+    if ledger is None:
+        return 0.0
+    locked = {e.puzzle for e in ledger.entries}
+    return max((r.patrol_h for r in campaign.requests.values() if r.patrol_h and r.on_lock in locked), default=0.0)
+
+
+def swapc_of(campaign: M.Campaign, puzzle: M.Puzzle, overrides: dict, ledger: Ledger | None = None) -> tuple[dict | None, dict | None]:
+    """SWaP-C of the design and its carry check, or (None, None) outside economy chapters. Game layer, not physics.
+    With ``ledger``, the fuel of any long patrol it has fired is weighed too (Chapter 4)."""
     if not economy_on(campaign, puzzle) or not puzzle.steps:      # a calculation flies nothing
         return None, None
     from .economy import carry_check, price
-    sw = price(puzzle.page, overrides)
+    sw = price(puzzle.page, overrides, patrol_h=patrol_hours(campaign, ledger))
     drake = drake_of(puzzle)
     return sw, (carry_check(sw["weight_kg"], drake) if drake else None)
 
@@ -307,7 +316,7 @@ def judge(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: di
         cfg, imposed = engine_config(campaign, puzzle, overrides)
     except (ValueError, TypeError, KeyError) as e:
         raise JudgeError(f"the design is not a valid {puzzle.page} configuration: {e}") from None
-    swapc, carry = swapc_of(campaign, puzzle, overrides)
+    swapc, carry = swapc_of(campaign, puzzle, overrides, ledger)
 
     steps = tuple(puzzle.steps) + tuple(extra_steps)
     need_steps = bool(puzzle.requirement) or any(M.METRICS[a.metric]["scope"] != "pure" for a in puzzle.answer)
@@ -375,6 +384,12 @@ def judge(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: di
     stars = dict(margin=margin_stars(puzzle.stars.margin, margin) if passed and puzzle.graded and not learning else 0,
                  insight=insight_stars(True if puzzle.predict.kind == "none" else pred_correct, hints_used, learning)
                  if passed and puzzle.graded else 0)
+    thrift = None
+    if puzzle.stars.thrift is not None and swapc is not None:
+        # spend against the chapter's budget (game layer); stars only for a design that passes (W57 closed)
+        from .economy import thrift as thrift_of, thrift_stars
+        thrift = thrift_of(swapc, puzzle.chapter)
+        stars["thrift"] = thrift_stars(puzzle.stars.thrift, thrift["spend"]) if passed and puzzle.graded else 0
     shown = reveal or passed
     # the misconception names the right answer, so it waits with the answer until the estimate holds (W41)
     mis = [dict(id=m.id, text=m.text.text) for m in puzzle.debrief.misconceptions
@@ -383,6 +398,7 @@ def judge(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: di
     return dict(
         puzzle=puzzle.id, page=puzzle.page, passed=bool(passed), margin=margin, stars=stars, requirements=req_out,
         answers=ans_out, validity_gate=gate, imposed=imposed, swapc=swapc, carry=carry,
+        thrift=None if thrift is None else dict(thrift, cutoffs=list(puzzle.stars.thrift)),
         prediction=dict(kind=puzzle.predict.kind, value=prediction, correct=pred_correct,
                         answer=correct_choice if shown else None,   # hidden until the estimate holds (task 8)
                         reason=_reason_out(puzzle, reason, shown)),
@@ -638,7 +654,7 @@ def preview(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: 
             out[s.label]["diurnal"] = dict(hours=[float(x) for x in d["hours"]], target_k=[float(x) for x in d["T_tg_K"]],
                                            background_k=[float(x) for x in d["T_bg_K"]],
                                            crossover_hours=[float(x) for x in d["crossover_hours"]], hour=float(d["hour"]))
-    swapc, carry = swapc_of(campaign, puzzle, overrides)
+    swapc, carry = swapc_of(campaign, puzzle, overrides, ledger)
     imposed = engine_config(campaign, puzzle, overrides)[1]
     return dict(puzzle=puzzle.id, page=puzzle.page, steps=out, swapc=swapc, carry=carry, imposed=imposed,
                 provenance=dict(model_version=__version__, content_hash=campaign.content_hash))

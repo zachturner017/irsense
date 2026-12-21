@@ -16,6 +16,7 @@ const PART_LABEL: Record<string, [string, string]> = {
   barrel: ["the barrel", "Lens barrel"],
   gimbal: ["the gimbal", "Gimbal"],
   cooler: ["the frost engine", "Cryocooler and dewar"],
+  fuel: ["the boiler's fuel", "Fuel for the patrol"],
 };
 
 const RULE_KEY_LABEL: Record<string, [string, string]> = {

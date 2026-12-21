@@ -1,6 +1,7 @@
 // After the test-fire: the debrief (requirements, slate answers, prediction, misconceptions, working, why the reach
 // changes between steps), the change requests a lock fires, and the chapter's end.
-import { CoinLedger } from "./Economy";
+import { Coin, CoinLedger } from "./Economy";
+import { fmt } from "../format";
 import { useEffect, useRef, useState } from "react";
 import { stepAttribution, type Attribution, type Campaign, type ChangeRequest, type ChapterOutro, type Puzzle, type Regrade, type SaveGame, type StepAttribution, type Verdict } from "./api";
 import { choiceLabel, clock, designText, keyLabel, reachText, stageLabel, type Lens } from "./lens";
@@ -38,6 +39,16 @@ function refText(metric: string, v: unknown): string {
 const HEAT_GLASS = new Set(["ch1-p1-heat-seen"]);
 
 /** The heat-glass panes for a passed band-share estimate, lit by the simulator's exact shares (never the player's). */
+type Failing = ChangeRequest["failing"][number];
+
+/** One failing line of a change request: a step's reach against the requirement, or the weight against the carry limit. */
+function failingText(f: Failing): string {
+  if (f.metric === "carry_kg") {
+    return `the instrument weighs ${fmt(f.value as number, 3)} kg, over the drake's ${fmt(f.required, 3)} kg carry limit`;
+  }
+  return `${f.step} ${f.value && typeof f.value !== "number" ? reachText(f.value) : ""}${f.required ? ` against ${f.required} km` : ""}`;
+}
+
 export function heatGlassPanes(verdict: Verdict, puzzle: Puzzle): Pane[] | null {
   if (!verdict.passed || !HEAT_GLASS.has(puzzle.id)) return null;
   const panes: Pane[] = [];
@@ -143,6 +154,7 @@ export function Debrief({ verdict, puzzle, lens, still, proving }: {
       {verdict.passed ? (
         <StarsLine verdict={verdict} />
       ) : null}
+      {verdict.passed && verdict.thrift && verdict.stars.thrift !== undefined ? <ThriftLine verdict={verdict} lens={lens} /> : null}
       {withWorking.map((a, i) => a.working?.steps ? (
         <details key={a.id} open={i === 0 || !a.passed} className="ws-physics" data-testid={`ws-working-${a.id}`}>
           <summary>{verdict.passed ? "Real physics" : "How to get there"}: {prompts[a.id]}</summary>
@@ -283,7 +295,7 @@ export function RequestPanel({ requests, campaign, onDismiss, lens }: {
             <p className="ws-debrief pass" data-testid="ws-request-pass">{r.pass_text ?? `${r.proving_title} still holds.`}</p>
           ) : (
             <div className="ws-debrief fail" data-testid="ws-request-fail">
-              <p>{r.proving_title} no longer holds: {r.failing.map((f) => `${f.step} ${f.value ? reachText(f.value) : ""}${f.required ? ` against ${f.required} km` : ""}`).join("; ")}.</p>
+              <p>{r.proving_title} no longer holds: {r.failing.map(failingText).join("; ")}.</p>
               {r.reopens.length ? (
                 <p data-testid="ws-request-reopens">This reopens {r.reopens.map((c) => {
                   const units = campaign.chapters.flatMap((ch) => ch.puzzles).find((p) => p.id === c.puzzle)?.units;
@@ -323,6 +335,26 @@ function StarsLine({ verdict }: { verdict: Verdict }) {
   return (
     <p data-testid="ws-stars">Insight stars: {"★".repeat(n)}{"☆".repeat(3 - n)}
       <span className="ws-note"> ({parts.map(([ok, t]) => `${ok ? "✓" : "✗"} ${t}`).join(" · ")})</span></p>
+  );
+}
+
+const LEDGER: Record<string, [string, string, string]> = {   // [guild, real, unit]
+  weight_kg: ["weight", "weight", "kg"], power_w: ["boiler draw", "power", "W"], cost_silver: ["silver", "cost", "silver"],
+};
+
+/** Thrift stars (a guild rule, so it carries the coin): the design's largest share of the chapter's budget, and the
+    spend that would have earned the next star. */
+function ThriftLine({ verdict, lens }: { verdict: Verdict; lens: Lens }) {
+  const t = verdict.thrift!;
+  const n = verdict.stars.thrift ?? 0;
+  const [guild, real, unit] = LEDGER[t.binding];
+  const word = lens === "guild" ? guild : real;
+  const used = t.spend * t.budget[t.binding];
+  const next = n < 3 ? t.cutoffs[n] : null;
+  return (
+    <p data-testid="ws-thrift">Thrift stars: {"★".repeat(n)}{"☆".repeat(3 - n)} <Coin />
+      <span className="ws-note"> (your {word}: {fmt(used, 3)} {unit} of the chapter's {fmt(t.budget[t.binding], 3)} {unit}, {fmt(t.spend * 100, 3)} %
+        {next !== null ? `; ${fmt(next * t.budget[t.binding], 3)} ${unit} or less earns ${n === 2 ? "the third star" : "another star"}` : ""})</span></p>
   );
 }
 
@@ -372,6 +404,7 @@ export function ChapterEnd({ campaign, save, chapter, lens, onContinue, codex = 
   const entries = save.ledger.filter((e) => ids.has(e.puzzle) && !dead.has(e.seq));
   const titles = Object.fromEntries(ch.puzzles.map((p) => [p.id, p.title]));
   const stars = entries.reduce((n, e) => n + (e.result?.stars?.insight ?? 0), 0);
+  const thrifty = entries.filter((e) => e.result?.stars?.thrift !== undefined);
   const next = campaign.chapters.find((c) => c.number === chapter + 1);
   return (
     <article className="ws-card" aria-labelledby={ch.outro ? "ws-outro-h" : "ws-end-h"} data-testid="ws-chapter-end">
@@ -396,6 +429,9 @@ export function ChapterEnd({ campaign, save, chapter, lens, onContinue, codex = 
         ))}
       </ol>
       <p data-testid="ws-chapter-stars">Insight stars: {stars} of {entries.length * 3}.</p>
+      {thrifty.length ? (
+        <p data-testid="ws-chapter-thrift">Thrift stars: {thrifty.reduce((n, e) => n + (e.result?.stars?.thrift ?? 0), 0)} of {thrifty.length * 3} <Coin /></p>
+      ) : null}
       {codex.length && onCodex ? (
         <p data-testid="ws-chapter-codex">New in the codex:{" "}
           {codex.map((c) => <button key={c.id} type="button" className="ws-linkish" onClick={() => onCodex(c.id)}

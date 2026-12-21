@@ -45,7 +45,7 @@ from .attribution import _det_signature
 from .clutter import filtered_fraction
 from .detector import Detector
 from .irst import (_cloud_background, aperture_area_m2, cox_munk_glint_factor, intensity_nu, pd_fluctuating,
-                   point_pixel_fraction, scan_timing, signal_rate_e_s, threshold_sigma, to_imager_config)
+                   band_power_w, point_pixel_fraction, scan_timing, signal_rate_e_s, thermal_point_snr, threshold_sigma, to_imager_config)
 from .irst_config import IrstConfig
 from .optics import Optics
 
@@ -148,13 +148,12 @@ def parts(icfg: IrstConfig, ranges_km, *, cancel=None) -> Parts:
                 bg_base[j] = La_b[j]
                 edge_dL[j] = np.abs(La_b[j] - clear)
 
-    rb = det.rate_from_radiance(La_b)
     t_cap = np.full(R.size, 1.0 / dcfg.frame_rate_hz)
     scan_rate_rad = 0.0
     if scn.mode == "panoramic":
         scan_rate_rad = np.radians(scn.scan_rate_deg_s)
         t_cap = np.minimum(t_cap, timing["t_smear_s"])
-    t = np.minimum(det.integration_time_s(rb), t_cap)
+    t = _smear_time(det, La_b, t_cap)
     r0s = [[pp.fried_from_integral(p.turb_integral, lam) for lam in lam_s] for p in paths]
     active = np.sqrt(cfg.detector.fill_factor)
     F = np.empty(R.size)
@@ -181,15 +180,25 @@ def parts(icfg: IrstConfig, ranges_km, *, cancel=None) -> Parts:
                  grid_key=(float(g.nu[0]), float(g.nu[-1]), int(g.nu.size)))
 
 
+def _smear_time(det: Detector, La_b, t_cap) -> np.ndarray:
+    """The integration time (photon crystal), or the bolometer's time constant (thermal crystal), as irst.evaluate uses."""
+    if det.cfg.kind == "thermal":
+        return np.full(np.shape(t_cap), det.cfg.thermal_time_constant_ms * 1e-3)
+    return np.minimum(det.integration_time_s(det.rate_from_radiance(La_b)), t_cap)
+
+
 def snr(p: Parts) -> np.ndarray:
     """Single-look SNR of the brightest pixel at each range (signal over noise and clutter)."""
     s = p.sensor
+    rms, gfrac, pe, edge_on = p.clutter
+    if s.det.cfg.kind == "thermal":
+        return thermal_point_snr(s.det, p.F, band_power_w(p.grid, s.det.S, p.I_nu, p.tau, p.range_km, s.A_ap), p.La_b,
+                                 p.bg_base, p.edge_dL, rms, gfrac, pe, edge_on, s.nfr)["snr"]
     rate_pt = signal_rate_e_s(p.grid, s.det.S, p.I_nu, p.tau, p.range_km, s.A_ap, s.tau_opt)
     rb = s.det.rate_from_radiance(p.La_b)
     t = np.minimum(s.det.integration_time_s(rb), s.t_cap)
     dN = p.F * rate_pt * t
     nb = s.det.noise(rb * t + dN, t, s.nfr)
-    rms, gfrac, pe, edge_on = p.clutter
     sig_c0 = rms * gfrac * s.det.rate_from_radiance(p.bg_base) * t
     sig_e = gfrac * np.sqrt(pe * (1.0 - pe)) * s.det.rate_from_radiance(p.edge_dL) * t if edge_on else np.zeros_like(t)
     return dN / np.hypot(nb.total, np.hypot(sig_c0, sig_e))

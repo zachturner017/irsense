@@ -948,8 +948,12 @@ def _read_puzzle(ctx, lib, raw, path, chapter_no, mentors) -> M.Puzzle | None:
     sp = path + ("stars",)
     stars = M.Stars()
     if _mapping(ctx, st, sp, set(), {"margin", "thrift"}) is not None:
-        if "thrift" in st:
-            ctx.error(sp + ("thrift",), "thrift stars need the SWaP-C economy, which slice one does not build (PLAN.md W11)")
+        th = st.get("thrift")
+        if th is not None and (not isinstance(th, list) or len(th) != 3
+                               or not all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in th)
+                               or not (th[0] > th[1] > th[2] > 0)):
+            ctx.error(sp + ("thrift",), "thrift takes three falling cut-offs on spend / budget, all above 0")
+            th = None
         mg = st.get("margin")
         if mg == M.PLACEHOLDER_TOKEN:
             ctx.warn(sp + ("margin",), "PLACEHOLDER: to be set from engine runs (solve/freeze)")
@@ -960,6 +964,8 @@ def _read_puzzle(ctx, lib, raw, path, chapter_no, mentors) -> M.Puzzle | None:
                 ctx.error(sp + ("margin",), "margin takes three increasing ratios, the first at least 1")
             else:
                 stars = M.Stars(margin=tuple(float(x) for x in mg))
+        if th is not None:
+            stars = M.Stars(margin=stars.margin, thrift=tuple(float(x) for x in th))
 
     db = raw.get("debrief") or {}
     dp = path + ("debrief",)
@@ -1196,6 +1202,10 @@ def _read_chapter(ctx, lib, rel, mentors) -> tuple[M.Chapter | None, list[M.Puzz
                         economy=economy, outro=_read_outro(ctx, data.get("outro"), mentors, prologue))
     if economy:
         _check_carry(ctx, puzzles)
+    else:
+        for i, p in enumerate(puzzles):
+            if p.stars.thrift is not None:
+                ctx.error(("puzzles", i, "stars", "thrift"), "thrift stars need the SWaP-C economy (economy: true)")
     return chapter, puzzles, lessons
 
 
@@ -1250,6 +1260,9 @@ def _check_carry(ctx, puzzles) -> None:
             ctx.error(("puzzles", i, "use"), "a puzzle in an economy chapter flies exactly one breed (its carry limit applies)")
         elif drakes[0] not in eco.carry_limit_kg:
             ctx.error(("puzzles", i, "use"), f"economy.yaml has no carry limit for '{drakes[0]}'")
+    for i, p in enumerate(puzzles):
+        if p.stars.thrift is not None and (not p.steps or p.chapter not in eco.budgets):
+            ctx.error(("puzzles", i, "stars", "thrift"), "thrift stars need a design that flies and a budget for the chapter in economy.yaml")
 
 
 def _check_teaching(ctx_issues: list, campaign_parts: dict) -> None:
@@ -1305,7 +1318,7 @@ def _check_teaching(ctx_issues: list, campaign_parts: dict) -> None:
             err(p.source, f"{xid}.hints.worked_example", f"equation '{we}' has no worked example")
 
 
-def _read_requests(ctx, lib, rel, puzzles: dict, mentors) -> dict:
+def _read_requests(ctx, lib, rel, puzzles: dict, mentors, chapters=()) -> dict:
     data = ctx.read(rel)
     out: dict = {}
     if data is None:
@@ -1316,7 +1329,7 @@ def _read_requests(ctx, lib, rel, puzzles: dict, mentors) -> dict:
     order = list(puzzles)
     for i, r in enumerate(data["requests"] or []):
         path = ("requests", i)
-        if _mapping(ctx, r, path, {"id", "title", "on_lock", "reopens", "mentors", "text", "pass_text"}, {"add_steps"}) is None:
+        if _mapping(ctx, r, path, {"id", "title", "on_lock", "reopens", "mentors", "text", "pass_text"}, {"add_steps", "patrol_h"}) is None:
             continue
         rid = _str(ctx, r, "id", path)
         on_lock = r.get("on_lock")
@@ -1357,11 +1370,20 @@ def _read_requests(ctx, lib, rel, puzzles: dict, mentors) -> dict:
         for j, m in enumerate(ms):
             if m not in mentors:
                 ctx.error(path + ("mentors", j), f"unknown mentor '{m}'")
+        patrol = r.get("patrol_h")
+        if patrol is not None:
+            # a game rule (economy.price): the boiler's fuel for this patrol is weighed in every carry check from now on
+            if isinstance(patrol, bool) or not isinstance(patrol, (int, float)) or not 0 < patrol <= 24:
+                ctx.error(path + ("patrol_h",), "patrol_h: hours of patrol, more than 0 and at most 24")
+                patrol = None
+            elif on_lock in puzzles and not any(c.economy and c.number == puzzles[on_lock].chapter for c in chapters):
+                ctx.error(path + ("patrol_h",), "patrol_h weighs fuel, so it needs a request fired in a chapter with economy: true")
         if rid in out:
             ctx.error(path + ("id",), f"duplicate request id '{rid}'")
         out[rid] = M.ChangeRequest(id=rid, title=_str(ctx, r, "title", path), on_lock=on_lock, add_steps=tuple(adds),
                                    reopens=reopens, mentors=ms, text=_text(ctx, r.get("text"), path + ("text",)),
-                                   pass_text=_text(ctx, r.get("pass_text"), path + ("pass_text",)), source=ctx.where(path))
+                                   pass_text=_text(ctx, r.get("pass_text"), path + ("pass_text",)), source=ctx.where(path),
+                                   patrol_h=None if patrol is None else float(patrol))
     return out
 
 
@@ -1419,7 +1441,7 @@ def check(data_dir: str | Path | None = None) -> tuple[M.Campaign | None, list[I
                                 f"chapters must be numbered 1, 2, ... in order, after an optional Prologue 0 (got {nums})"))
     _check_teaching(ctx.issues, dict(concepts=concepts, equations=equations, lessons=lessons, puzzles=puzzles,
                                      sequence=[it for ch in chapters for it in ch.sequence]))
-    requests = _read_requests(ctx, lib, libs["requests"], puzzles, mentors)
+    requests = _read_requests(ctx, lib, libs["requests"], puzzles, mentors, chapters)
 
     # cross references that need every puzzle
     order = list(puzzles)

@@ -204,7 +204,10 @@ class IrstConfig:
         b, g, de, dt = self.band, self.geometry, self.detector, self.detection
         _require(0.9 <= b.lambda_min_um < b.lambda_max_um <= 14.0, "band wavelengths must satisfy 0.9 <= min < max <= 14 um")
         _require(g.range_start_km < g.range_stop_km, "range_start_km must be below range_stop_km")
-        _require(de.kind == "photon", "the IRST page models photon detectors only")
+        _require(de.kind in ("photon", "thermal"), "detector.kind must be photon or thermal")
+        # An uncooled (thermal) crystal is a microbolometer, made for the Far Glow window (Wyrmsight Chapter 4, E4).
+        _require(de.kind == "photon" or (b.lambda_min_um >= 7.0 and b.lambda_max_um <= 14.0),
+                 "a thermal (uncooled) detector needs a long-wave band inside 7-14 um")
         _require(de.integration_time_ms == "auto" or float(de.integration_time_ms) > 0, "integration_time_ms invalid")
         _require(de.qe_cut_on_um < de.qe_cut_off_um, "detector.qe_cut_on_um must be below qe_cut_off_um")
         _require(self.scan.mode in ("staring", "step_stare", "panoramic"), "scan.mode invalid")

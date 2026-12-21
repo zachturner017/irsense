@@ -289,3 +289,44 @@ def test_night_raids_reopen_the_patrol_glass_when_dusk_breaks_the_second_proving
                                   reopens=[c["puzzle"] for c in r["reopens"]], offer_reference=None)]
     fixed = led.lock(camp.puzzles["ch2-p1-thirsty"], MW, reopened_by="cr-night-raids", campaign=camp)
     assert R.after_lock(camp, fixed, "ch2-p1-thirsty") == []
+
+
+# ---- long patrols: the boiler's fuel is weighed (Chapter 4, C4-2; Zach: "Weigh the boiler's fuel")
+def _with_patrol(camp, hours=4.0, on_lock="ch3-proving"):
+    r = M.ChangeRequest(id="cr-test-patrol", title="Long patrols", on_lock=on_lock, add_steps=(),
+                        reopens=("ch3-p2-aperture", "ch3-p3-focal"), mentors=("quartermaster",),
+                        text=M.Text("The boiler must last the patrol."), pass_text=M.Text("It carries the fuel."),
+                        source="test", patrol_h=hours)
+    return replace(camp, requests={**camp.requests, r.id: r})
+
+
+def test_patrol_hours_follow_the_ledger(camp):
+    from irsense.wyrmsight.judge import patrol_hours
+    c = _with_patrol(camp)
+    assert patrol_hours(c, ledger_to(c, "ch3-p3-focal")) == 0.0
+    assert patrol_hours(c, ledger_to(c, "ch3-proving")) == 4.0
+
+
+def test_fuel_weight_reopens_the_lens_when_a_long_patrol_overloads_the_drake(camp):
+    """A 90 mm lens fits the copper drake in Chapter 3 (5.74 kg of 6 kg); fuel for a 4-hour patrol (33 W, 0.66 kg)
+    puts it over. The request reports the weight, reopens the lens width first (it restores the carry limit), and the
+    reference lens recovers it."""
+    c = _with_patrol(camp)
+    over = {"ch3-p2-aperture": {"optics.aperture_diameter_m": 0.09}}
+    led = ledger_to(c, "ch3-p3-focal", over)
+    assert R.check(c, led, "ch3-proving", {}).passed                 # it held before the long patrol
+    led = led.lock(c.puzzles["ch3-proving"], {}, rationale="ref", campaign=c)
+    rs = R.after_lock(c, led, "ch3-proving")
+    r = next(x for x in rs if x["proving"] == "ch3-proving")
+    assert r["id"] == "cr-test-patrol" and not r["passed"] and r["step"] is None
+    assert r["failing"] == [dict(step=None, metric="carry_kg", value=pytest.approx(6.397, abs=1e-3), required=6.0)]
+    assert r["reopens"][0]["puzzle"] == "ch3-p2-aperture" and r["reopens"][0]["best_passes"]
+    fixed = led.lock(c.puzzles["ch3-p2-aperture"], {"optics.aperture_diameter_m": 0.07}, reopened_by="cr-test-patrol", campaign=c)
+    assert R.check(c, fixed, "ch3-proving").passed
+
+
+def test_reference_path_carries_the_fuel(camp):
+    c = _with_patrol(camp)
+    led = ledger_to(c, "ch3-proving")
+    r = next(x for x in R.after_lock(c, led, "ch3-proving") if x["proving"] == "ch3-proving")
+    assert r["passed"] and r["id"] == "cr-test-patrol"

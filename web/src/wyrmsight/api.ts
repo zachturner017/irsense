@@ -148,6 +148,7 @@ export interface Swapc {
   cost_silver: number;
   elements: number;
   gimbal: string;
+  patrol_h?: number;          // hours of fuel weighed (Chapter 4 on); 0 before
   parts: Record<string, { weight_kg: number; power_w: number; cost_silver: number }>;
 }
 
@@ -198,7 +199,8 @@ export interface ChangeRequest {
   proving: string;
   proving_title: string;
   step: string | null;
-  failing: { step: string; metric: string; value: Range | null; required: number | null; reason?: string }[];
+  // metric "carry_kg": step is null, value the weight in kg and required the carry limit (Chapter 4's long patrols)
+  failing: { step: string | null; metric: string; value: Range | number | null; required: number | null; reason?: string }[];
   attribution: Attribution & { from?: { step: string }; to?: { step: string } };
   dominant_stage: string | null;
   mentors: { id: string; name: string; role: string }[];
@@ -304,7 +306,7 @@ export interface Verdict {
   puzzle: string;
   passed: boolean;
   margin: number | null;
-  stars: { margin: number; insight: number };
+  stars: { margin: number; insight: number; thrift?: number };
   answers: AnswerVerdict[];
   requirements: { metric: string; step: string; passed: boolean; ratio: number; required: number; value: Range | number | null }[];
   validity_gate: { step: string; reason: string }[];
@@ -316,6 +318,16 @@ export interface Verdict {
   imposed?: Imposed[];
   swapc?: Swapc | null;
   carry?: Carry | null;
+  /** spend against the chapter's budget (economy.yaml), for puzzles with thrift stars */
+  thrift?: Thrift | null;
+}
+
+export interface Thrift {
+  spend: number;
+  binding: "weight_kg" | "power_w" | "cost_silver";
+  shares: Record<string, number>;
+  budget: Record<string, number>;
+  cutoffs: number[];
 }
 
 export interface Judging {

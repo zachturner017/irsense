@@ -145,3 +145,71 @@ def test_blur_spot_prediction_and_working():
     assert a["reference"] == pytest.approx(2.4393 * 4.2 * 12, rel=1e-4)
     assert "F" in a["working"]["equation"] and len(a["working"]["steps"]) == 2
     assert math.isclose(J.airy_factor(), 2.4393, rel_tol=1e-4)
+
+
+# ---- Chapter 4 (C4-2): uncooled crystals, the boiler's fuel, thrift
+LW_UNCOOLED = {"band": {"name": "LWIR", "lambda_min_um": 8.0, "lambda_max_um": 12.0}, "detector": {"kind": "thermal"},
+               "optics": {"aperture_diameter_m": 0.07, "focal_length_m": 0.2}}
+
+
+def test_an_uncooled_crystal_has_no_frost_engine_or_cold_stop():
+    cooled = E.price("irst", {"optics": {"aperture_diameter_m": 0.07, "focal_length_m": 0.2}})
+    warm = E.price("irst", LW_UNCOOLED)
+    assert "cooler" in cooled["parts"] and "cooler" not in warm["parts"]
+    assert cooled["weight_kg"] - warm["weight_kg"] == pytest.approx(ECO.swapc["cooler"]["weight_kg"], abs=1e-3)
+    fast = copy.deepcopy(LW_UNCOOLED)
+    fast["optics"]["aperture_diameter_m"] = 0.2                      # F/1: a cooled crystal's cold stop would clip it
+    ov, imp = E.apply_rules("irst", fast)
+    assert ov["optics"]["aperture_diameter_m"] == 0.2 and not any(r["rule"] == "cold_stop" for r in imp)
+
+
+def test_fuel_weighs_the_whole_power_draw_over_the_patrol():
+    base = E.price("irst", {"optics": {"aperture_diameter_m": 0.07, "focal_length_m": 0.2}})
+    four = E.price("irst", {"optics": {"aperture_diameter_m": 0.07, "focal_length_m": 0.2}}, patrol_h=4.0)
+    k = ECO.swapc["fuel"]["kg_per_wh"]
+    assert "fuel" not in base["parts"] and four["parts"]["fuel"]["weight_kg"] == pytest.approx(k * base["power_w"] * 4.0, abs=1e-3)
+    assert four["power_w"] == base["power_w"] and four["patrol_h"] == 4.0
+    assert four["weight_kg"] < ECO.carry_limit_kg["copper-drake"]    # Chapter 3's reference design still fits
+    warm = E.price("irst", LW_UNCOOLED, patrol_h=4.0)
+    saved = four["weight_kg"] - warm["weight_kg"]
+    assert saved == pytest.approx(ECO.swapc["cooler"]["weight_kg"] + k * ECO.swapc["cooler"]["power_w"] * 4.0, abs=1e-3)
+    with pytest.raises(E.EconomyError, match="patrol_h"):
+        E.price("irst", {}, patrol_h=-1.0)
+
+
+def test_thrift_is_the_tightest_share_of_the_budget():
+    sw = E.price("irst", {"optics": {"aperture_diameter_m": 0.07, "focal_length_m": 0.2}})
+    t = E.thrift(sw, 3)
+    assert t["binding"] == "weight_kg" and t["spend"] == pytest.approx(sw["weight_kg"] / 6.0, abs=1e-4)
+    assert t["spend"] == max(t["shares"].values())
+    assert [E.thrift_stars((1.0, 0.9, 0.8), x) for x in (0.5, 0.8, 0.85, 0.9, 0.95, 1.0, 1.01)] == [3, 3, 2, 2, 1, 1, 0]
+    with pytest.raises(E.EconomyError, match="no budget"):
+        E.thrift(sw, 99)
+
+
+@pytest.mark.parametrize("mutate, match", [
+    (lambda d: d.pop("budgets"), "budgets"),
+    (lambda d: d["budgets"].update({3: {"weight_kg": 6.0}}), "exactly"),
+    (lambda d: d["budgets"].update({"three": {"weight_kg": 1, "power_w": 1, "cost_silver": 1}}), "chapter numbers"),
+    (lambda d: d["swapc"].pop("fuel"), "fuel"),
+])
+def test_broken_budgets_and_fuel_are_refused(mutate, match):
+    d = copy.deepcopy(RAW)
+    mutate(d)
+    with pytest.raises(E.EconomyError, match=match):
+        E.parse(d)
+
+
+@pytest.mark.parametrize("width, stars", [(0.07, 3), (0.08, 2), (0.09, 1), (0.1, 0)])
+def test_chapter_three_thrift_stars_trade_against_the_lens_width(width, stars):
+    """Thrift stars backfilled to Chapter 3: a wider lens buys reach and costs thrift; over the carry limit nothing."""
+    led = reference_ledger(CAMPAIGN, "ch3-p2-aperture")
+    v = J.judge(CAMPAIGN, led, "ch3-p2-aperture", candidate={"optics.aperture_diameter_m": width}, prediction="about 8 times")
+    assert v["stars"]["thrift"] == stars and v["thrift"]["binding"] == "weight_kg"
+    assert v["thrift"]["cutoffs"] == [1.0, 0.9, 0.8]
+
+
+def test_puzzles_without_thrift_keep_their_stars():
+    led = reference_ledger(CAMPAIGN, "ch2-p3-climb")
+    v = J.judge(CAMPAIGN, led, "ch2-p3-climb", candidate={"geometry.sensor_altitude_m": 6000.0}, prediction="up")
+    assert set(v["stars"]) == {"margin", "insight"} and v["thrift"] is None

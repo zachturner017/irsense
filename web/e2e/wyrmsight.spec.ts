@@ -1269,6 +1269,9 @@ test("Chapter 3: the blur spot from a data sheet, a lens the drake can carry, a 
   await page.getByTestId("ws-fire").click();
   await expect(page.getByTestId("ws-debrief")).toContainText("The design holds", { timeout: 30_000 });
   await expect(page.getByTestId("ws-prediction-result")).toContainText("(right)");
+  // thrift stars, backfilled to Chapter 3 (Zach, 2026-12-21): 4.76 kg of the chapter's 6 kg budget earns all three
+  await expect(page.getByTestId("ws-thrift")).toContainText("★★★");
+  await expect(page.getByTestId("ws-thrift")).toContainText("6 kg");
   await page.getByTestId("ws-debrief").getByTestId("ws-rules").locator("summary").click();
   await expect(page.getByTestId("ws-debrief").getByTestId("ws-rules")).toContainText("light through the glass");
   await axe(page);
@@ -1299,6 +1302,7 @@ test("Chapter 3: the blur spot from a data sheet, a lens the drake can carry, a 
   await lockWith(page);
   await expect(page.getByTestId("ws-chapter-end")).toContainText("Chapter 3 complete", { timeout: 30_000 });
   await expect(page.getByTestId("ws-chapter-end")).toContainText("Wider Glass · 70 mm");
+  await expect(page.getByTestId("ws-chapter-thrift")).toContainText("Thrift stars: 9 of 9");
   await expect(page.getByTestId("ws-end-map")).toHaveAttribute("data-place", "Frostmarch · Steaming South");
   await axe(page);
 });

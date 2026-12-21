@@ -95,7 +95,7 @@ def evaluate(campaign: M.Campaign, ledger: Ledger, p: M.Puzzle, candidate: dict)
         notices += [dict(step=s.label, reason=n["reason"]) for n in st["envelope_notices"]]
         if worst is None or (bound < worst if req.op in (">=", ">") else bound > worst):
             worst = bound
-    carry = swapc_of(campaign, p, overrides)[1]
+    carry = swapc_of(campaign, p, overrides, ledger)[1]
     return dict(candidate=candidate, steps=steps, worst=worst, notices=notices,
                 over_carry=bool(carry is not None and not carry["passed"]), weight_kg=carry["weight_kg"] if carry else None)
 

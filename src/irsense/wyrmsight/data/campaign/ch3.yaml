@@ -201,6 +201,9 @@ puzzles:
       - {metric: range_pd90_km, op: ">=", value: 65.7}
     # authoring input: the reach is what a 70 mm lens gives; the sweep finds the narrowest lens that matches it, and the
     # nearest lens that meets the reach but is too heavy for the copper drake is a second must-fail
+    # thrift stars (Zach, 2026-12-21): spend against Chapter 3's budget (economy.yaml), where weight binds; three stars
+    # at 4.8 kg or less (0.8 of 6 kg), two at 5.4 kg, one up to the carry limit
+    stars: {thrift: [1.0, 0.9, 0.8]}
     solve: {rule: at, design: {optics.aperture_diameter_m: 0.07}, points: 10, objective: min, frozen_with: "0.2.0.dev0"}
     locks: [optics.aperture_diameter_m]
     test:
@@ -250,6 +253,9 @@ puzzles:
       - {metric: range_pd90_km, op: ">=", value: 64.6}
     # authoring input: the reach is what a 200 mm focal length gives with the locked lens; the sweep finds the shortest
     # focal length that still matches it
+    # thrift stars (Zach, 2026-12-21): spend against Chapter 3's budget (economy.yaml), where weight binds; three stars
+    # at 4.8 kg or less (0.8 of 6 kg), two at 5.4 kg, one up to the carry limit
+    stars: {thrift: [1.0, 0.9, 0.8]}
     solve: {rule: at, design: {optics.focal_length_m: 0.2}, points: 9, objective: min, frozen_with: "0.2.0.dev0"}
     locks: [optics.focal_length_m]
     test:
@@ -296,5 +302,8 @@ puzzles:
             It could have, but the focal length was chosen with the lens width already locked, against the same reach.
     requirement:
       - {metric: range_pd90_km, op: ">=", value: 64.0}
+    # thrift stars (Zach, 2026-12-21): spend against Chapter 3's budget (economy.yaml), where weight binds; three stars
+    # at 4.8 kg or less (0.8 of 6 kg), two at 5.4 kg, one up to the carry limit
+    stars: {thrift: [1.0, 0.9, 0.8]}
     solve: {rule: reference, frozen_with: "0.2.0.dev0"}
     depends_on: [ch2-p1-thirsty, ch2-p3-climb, ch3-p2-aperture, ch3-p3-focal]

@@ -170,7 +170,7 @@ class Requirement:
 @dataclass(frozen=True)
 class Stars:
     margin: Any = None          # (1, 2, 3 stars) thresholds on value / required, or PLACEHOLDER, or None
-    thrift: Any = None          # needs the economy's chapter budget (not built yet, PLAN.md W11 and W57)
+    thrift: Any = None          # (1, 2, 3 stars) falling cut-offs on spend / chapter budget (economy.thrift), or None
 
 
 @dataclass(frozen=True)
@@ -399,6 +399,7 @@ class ChangeRequest:
     text: Text
     pass_text: Text
     source: str
+    patrol_h: float | None = None   # once fired, the boiler carries fuel for this many hours (economy chapters, Chapter 4)
 
 
 @dataclass(frozen=True)

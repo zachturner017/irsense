@@ -2084,7 +2084,7 @@ use placeholders (the map strip and the Alchemist's portrait) and the art list b
 **Proposed tasks.**
 - [x] **C4-1 Well fill and the drinking time (E1).** IRST well fill, the judge's overflow rule, tests. Unlocks puzzles
   4.1–4.2.
-- [ ] **C4-2 The crystal: cooling and the frost engine.** Crystal temperature (and E4 if chosen), economy prices,
+- [x] **C4-2 The crystal: cooling and the frost engine.** Crystal temperature (and E4 if chosen), economy prices,
   the go-back. Unlocks 4.3 and the request.
 - [ ] **C4-3 Readout (E2).** Frame rate from the readout; windowing as the way to go faster. Unlocks 4.4.
 - [ ] **C4-4 The Ember wyrm (E3).** The breed, its breath, tests that MWIR sees the breath and LWIR barely does, and
@@ -2162,3 +2162,66 @@ use placeholders (the map strip and the Alchemist's portrait) and the art list b
 - **W69. The overflow rule reads the background pixel.** The game doc says "without overflowing the well"; the imager
   page's `well_fill` is the source pixel's. The judge's metric is the background pixel's (`background_fill_max`),
   because a saturated source pixel is still a detection and a saturated background is not.
+
+### Chapter 4 task C4-2 results: the uncooled crystal, the boiler's fuel and thrift stars (2026-12-21)
+
+Zach chose (decision cards, 2026-12-21): cooled and uncooled crystals as a real choice; the go-back by weighing the
+boiler's fuel; thrift stars from Chapter 4 and backfilled to Chapter 3. He said "Go" after reviewing C4-1.
+
+- **Engine (E4): an uncooled crystal on the IRST page.** `IrstConfig` now takes `detector.kind: thermal` (a
+  microbolometer), only with a long-wave band inside 7–14 µm. For a thermal crystal `irst.evaluate` works in scene
+  radiance instead of electrons, as the imager page's thermal path does: the noise is the NETD at F/1 scaled to the
+  optics (`Detector.figures_of_merit`, unchanged) times the band's dL/dT, averaged over the frames of a look; the
+  point source's signal is its share F of the aperture power spread over a pixel, `dL = F P / (A_pix Ω)` (the same
+  étendue as the photon path). The bolometer's time constant sets the smear; there is no well, dark current, shot
+  noise or integration time (those outputs are empty), and an amber "uncooled detector" notice says so. The synthetic
+  look (`render_sky_image`) is drawn in electrons, so it refuses a thermal crystal. `irst_attribution` uses the same
+  function (`irst.thermal_point_snr`), and reproduces `evaluate` exactly for thermal crystals too. The photon path is
+  untouched: no existing number moved. The IRST explorer page still hides `detector.kind` (Deviation 6 stands for the
+  explorer; only configs, such as the game's, can ask for a thermal crystal).
+  - On Chapter 3's reference glass (70 mm, F/2.9) over the Steaming South: Middle Glow cooled 64.7 km, Far Glow cooled
+    48.0 km, Far Glow uncooled 24.9 km (NETD 50 mK at F/1) or 28.3 km (30 mK). Going from cooled to uncooled Far Glow
+    is attributed wholly to the sensor stage (and a little to blur, through the smear time).
+- **Economy.** An uncooled crystal has no frost engine and no cold stop (so it may fly glass faster than F/2, which its
+  NETD rewards, as the F² scaling makes fast glass matter). New `swapc.fuel.kg_per_wh: 0.005`: `price(..., patrol_h)`
+  weighs the boiler's fuel for the design's whole power draw over the patrol. Chapter 3's reference design (33 W,
+  4.76 kg) carries 0.66 kg of fuel on a 4-hour patrol, 5.42 kg in all, still under 6 kg. A cooled crystal's frost
+  engine then costs 1.2 kg plus 0.3 kg of fuel.
+- **Long patrols (the Chapter 4 go-back).** A change request may now carry `patrol_h`. Once it has fired, every carry
+  check weighs that much fuel (`judge.patrol_hours` reads the ledger), and the request reports on every locked
+  economy Proving. A Proving that fails only on weight lists it as `carry_kg` (weight against the limit), counts
+  `limit / weight` in its margin so a reopen is ranked by whether it restores the carry limit, and skips the
+  breakdown (there is nothing to split). Tested with a test request (`cr-test-patrol`): a 90 mm lens that fitted in
+  Chapter 3 (5.74 kg) goes over with the fuel (6.40 kg), the request reopens the lens width first, and the reference
+  70 mm recovers it; the reference path passes. The real request, with its Chapter 4 trigger and the crystal choice
+  among what it reopens, comes with the content (C4-5).
+- **Thrift stars (W57 closed).** `economy.yaml` gains `budgets` by chapter (weight, power, silver) and a puzzle's
+  `stars.thrift` takes three falling cut-offs. A design's spend is its largest share of the budget (the ledger that
+  binds); stars only for a design that passes. Chapter 3's budget is 6 kg, 60 W, 1,000 silver, so weight binds (its
+  power never changes and its silver barely does), and 3.2, 3.3 and the Third Proving carry `[1.0, 0.9, 0.8]`: 70 mm
+  earns three (4.76 kg), 80 mm two, 90 mm one. 3.1 is a calculation, so it has none. The verdict returns `thrift`
+  (spend, the ledger that binds, the budget, the cut-offs); the debrief shows a coin-marked "Thrift stars" line with
+  what the next star would take, and the chapter end counts them. Saves regrade on load, so old Chapter 3 saves gain
+  thrift stars on their next load. In 3.3 every passing focal length weighs 4.6–4.8 kg, so its thrift is always three:
+  the star only bites on the lens width.
+- **Screens.** The Quartermaster's ledger names the fuel part; a change request that fails on weight says "the
+  instrument weighs ... kg, over the drake's 6 kg carry limit".
+- **Tests.** `tests/test_irst.py` (4: band rule, NETD and no well, the signal by hand, cooled beats uncooled and the
+  look refuses), `tests/test_irst_attribution.py` (two thermal reproduction cases, cooled to uncooled is the sensor),
+  `tests/wyrmsight/test_economy.py` (10: no frost engine or cold stop when uncooled, fuel by hand, the reference still
+  fits, thrift shares and stars, broken budgets refused, Chapter 3 thrift by lens width, puzzles without thrift keep
+  their stars), `tests/wyrmsight/test_requests.py` (3: patrol hours follow the ledger, the 90 mm go-back and recovery,
+  the reference path passes), e2e "Chapter 3" checks the thrift line and the chapter count. pytest 854 passed,
+  5 skipped; Playwright 76/76.
+
+**Deviations.**
+- **W70. An uncooled crystal on the IRST page (E4).** Reverses Deviation 6 for the IRST engine (not for the explorer's
+  controls), on Zach's choice. Signal and noise are in radiance for a thermal crystal; the fields named `signal_e`,
+  `bg_e`, `sigma_noise` hold radiance then (W m⁻² sr⁻¹ in band), as the imager page's `dN`/`sigma` already do.
+- **W71. Fuel weight and long patrols.** The doc's go-back is "the frost engine's weight pushes the dragon over its carry
+  limit". Chapter 3 already weighs the frost engine, so the weight comes from fuel for the design's power over a
+  patrol length set by a change request (Zach's choice). 0.005 kg per watt-hour is a game number, tuned so Chapter 3's
+  reference design still fits on a 4-hour patrol.
+- **W72. Thrift is the tightest share of the budget.** The docs name no chapter budget and don't say how the ledgers
+  combine; thrift here is the largest of weight, power and silver over the chapter's budget, with per-puzzle cut-offs.
+  Chapter 3's budgets and cut-offs are game numbers, chosen so weight binds and the leanest passing lens earns three.
