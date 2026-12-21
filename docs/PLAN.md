@@ -2107,6 +2107,7 @@ use placeholders (the map strip and the Alchemist's portrait) and the art list b
 **Open questions for Zach (asked on decision cards, 2026-12-21).**
 1. Does Chapter 4 teach cooled and uncooled crystals fully (needs E4 and undoes Deviation 6 for IRST), or cooled only
    with crystal temperature as the choice?
+   **Zach, 2026-12-21: "Both, as a real choice".** E4 is in: uncooled crystals on the IRST page, built in C4-2.
 2. The cooler-weight go-back can't fire because Chapter 3 already weighs the frost engine. How should Chapter 4 add
    weight?
 3. Thrift stars (W57): add them now that the frost engine is a real weight, power and silver choice?
