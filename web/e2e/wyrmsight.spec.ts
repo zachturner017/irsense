@@ -962,10 +962,22 @@ test("Chapter 2 on a phone: the brief, the controls and the fog plot fit the scr
   await expect(page.getByTestId("ws-world-here-aerie")).toHaveCount(0);
   await page.getByTestId("ws-map-close").click();
 
-  // 2.1: the brief opens on its painted region (art B2), and the band choice and the reach table fit
+  // 2.1: the brief opens the chapter with its title card (art C2), the drake inside the phone's crop, and the band choice
+  // and the reach table fit
   await readLesson(page, "The Thirsty Sky");
-  await expect(page.getByTestId("ws-backdrop")).toHaveAttribute("data-scene", "steaming-south");
-  await expect(page.getByTestId("ws-backdrop-place")).toHaveText("The Steaming South");
+  const card = page.getByTestId("ws-title-card");
+  await expect(card).toHaveAttribute("data-card", "title-thirsty-sky");
+  await expect.poll(() => card.locator("img").evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
+  // the drake spans about 53% (head) to 82% (tail) across the painting
+  const shown = await card.locator("img").evaluate((i: HTMLImageElement) => {
+    const box = i.getBoundingClientRect();
+    const scale = Math.max(box.width / i.naturalWidth, box.height / i.naturalHeight);
+    const pos = parseFloat(getComputedStyle(i).objectPosition.split(" ")[0]) / 100;
+    const left = (i.naturalWidth * scale - box.width) * pos / scale;
+    return { left: left / i.naturalWidth, right: (left + box.width / scale) / i.naturalWidth };
+  });
+  expect(shown.left).toBeLessThan(0.5);
+  expect(shown.right).toBeGreaterThan(0.85);
   await fits();
   await predictAndDesign(page, "MWIR");
   await page.getByTestId("ws-u-band-MWIR").check();
@@ -1630,10 +1642,11 @@ test("art C1, U3 and D6: the Chapter 1 title card opens 1.1 and heads the map, s
   expect(await story.evaluate((e) => getComputedStyle(e).color)).toBe("rgb(43, 33, 22)");
   await axe(page);
 
-  // the same painting heads Chapter 1 on the chapter map (and no other chapter yet)
+  // the same painting heads Chapter 1 on the chapter map; Chapters 2 and 3 have their own (art C2, C3)
   await page.getByTestId("ws-position").click();
   await expect(page.getByTestId("ws-map-ch1").locator(".ws-map-chapter-art")).toHaveCount(1);
-  await expect(page.getByTestId("ws-map-ch2").locator(".ws-map-chapter-art")).toHaveCount(0);
+  await expect(page.getByTestId("ws-map-ch2").locator(".ws-map-chapter-art")).toHaveAttribute("src", /title-thirsty-sky/);
+  await expect(page.getByTestId("ws-map-ch3").locator(".ws-map-chapter-art")).toHaveAttribute("src", /title-darkglass/);
   await page.getByTestId("ws-position").click();
 
   // a phone keeps the drake inside the title card's crop (it spans about 52%-90% across the painting)
@@ -1731,17 +1744,32 @@ test("Chapter 2 region backdrops: the coast over its lessons and puzzles, both s
   const backdrop = page.getByTestId("ws-backdrop");
   const art = backdrop.locator("img.ws-backdrop-art");
   const loaded = () => art.first().evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0);
-  // 2.1's lesson and brief: the Steaming South (art B2), with no dusk wash and no drake, named on a chip, not the map strip
+  // 2.1's lesson: the Steaming South (art B2), with no dusk wash, named on a chip, not the map strip; the copper drake flies
+  // across the scene (art D2), just in front of the fortress, wholly inside the strip
   await expect(page.getByTestId("ws-chapter-lesson")).toBeVisible();
   await expect(backdrop).toHaveAttribute("data-scene", "steaming-south");
   await expect(backdrop.locator(".ws-backdrop-sky")).toHaveCount(0);
-  await expect(backdrop).toHaveAttribute("data-subject", "");
+  await expect(backdrop).toHaveAttribute("data-subject", "flying");
+  const drake = page.getByTestId("ws-drake-flying");
+  await expect.poll(() => drake.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
+  await expect(drake).toHaveAttribute("alt", "");
+  const strip = (await backdrop.boundingBox())!;
+  const bird = (await drake.boundingBox())!;
+  expect(bird.y).toBeGreaterThanOrEqual(strip.y);
+  expect(bird.y + bird.height).toBeLessThanOrEqual(strip.y + strip.height + 1);
+  expect(bird.x + bird.width).toBeLessThanOrEqual(strip.x + strip.width + 1);
+  // drawn to scale: about 13 m across, just in front of the fortress's cliff, is about 10% of the painting's width
+  expect(bird.width / strip.width).toBeGreaterThan(0.09);
+  expect(bird.width / strip.width).toBeLessThan(0.11);
   await expect(page.getByTestId("ws-backdrop-place")).toHaveText("The Steaming South");
   await expect(page.getByTestId("ws-intro-map")).toHaveCount(0);
   await expect.poll(loaded).toBe(true);
   await page.getByTestId("ws-lesson-continue").click();
   await expect(page.getByTestId("ws-brief")).toBeVisible();
-  await expect(backdrop).toHaveAttribute("data-scene", "steaming-south");
+  // 2.1 opens the chapter, so its brief shows the title card (art C2) in place of the strip
+  await expect(page.getByTestId("ws-title-card")).toHaveAttribute("data-card", "title-thirsty-sky");
+  await expect(page.getByTestId("ws-title-card")).toContainText("The Thirsty Sky");
+  await expect(backdrop).toHaveCount(0);
   // past the brief the strip thins as Chapter 1's does, and the chip drops to screen readers only
   await page.getByTestId("ws-to-predict").click();
   await expect(backdrop).toHaveAttribute("data-compact", "true");
@@ -1941,6 +1969,7 @@ test("Chapter 3 sweep: the Lensgrinder's workshop and the high patrol, guild lab
   // the lesson and 3.1 sit at the Lensgrinder's bench (art B6), named on the chip; no map strip in the head
   await expect(page.getByTestId("ws-chapter-lesson")).toContainText("The Blur of Light");
   await expect(scene).toHaveAttribute("data-scene", "workshop");
+  await expect(scene).toHaveAttribute("data-subject", "");                      // indoors: no drake in the workshop
   await expect(art.first()).toHaveAttribute("data-file", "workshop");
   await expect(page.getByTestId("ws-backdrop-place")).toHaveText("The Lensgrinder's workshop");
   await expect(page.getByTestId("ws-intro-map")).toHaveCount(0);
@@ -1948,7 +1977,25 @@ test("Chapter 3 sweep: the Lensgrinder's workshop and the high patrol, guild lab
   await axe(page);
   await page.getByTestId("ws-lesson-continue").click();
   await expect(page.getByTestId("ws-brief")).toBeVisible();
-  await expect(scene).toHaveAttribute("data-scene", "workshop");
+  // 3.1 opens the chapter, so its brief shows the title card (art C3) in place of the strip
+  const card = page.getByTestId("ws-title-card");
+  await expect(card).toHaveAttribute("data-card", "title-darkglass");
+  await expect(card).toContainText("Darkglass");
+  await expect.poll(() => card.locator("img").evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
+  await expect(scene).toHaveCount(0);
+  await axe(page);
+  // on a phone the crop keeps both the raised lens (about 13%-20% across) and his face (about 57%-72%)
+  await page.setViewportSize({ width: 390, height: 844 });
+  const shown = await card.locator("img").evaluate((i: HTMLImageElement) => {
+    const box = i.getBoundingClientRect();
+    const scale = Math.max(box.width / i.naturalWidth, box.height / i.naturalHeight);
+    const pos = parseFloat(getComputedStyle(i).objectPosition.split(" ")[0]) / 100;
+    const left = (i.naturalWidth * scale - box.width) * pos / scale;
+    return { left: left / i.naturalWidth, right: (left + box.width / scale) / i.naturalWidth };
+  });
+  expect(shown.left).toBeLessThan(0.13);
+  expect(shown.right).toBeGreaterThan(0.72);
+  await page.setViewportSize({ width: 1600, height: 1000 });
   // the story sets the scene; the task is the brief's alone
   await expect(page.getByTestId("ws-story")).not.toContainText("crystal grain");
 
@@ -1973,6 +2020,7 @@ test("Chapter 3 sweep: the Lensgrinder's workshop and the high patrol, guild lab
   await page.getByTestId("ws-lesson-continue").click();
   await expect(scene).toHaveAttribute("data-scene", "high-patrol");
   await expect(page.getByTestId("ws-backdrop-place")).toHaveText("The Steaming South");
+  await expect(scene).toHaveAttribute("data-subject", "flying");                // out on patrol, the drake flies
   await expect(page.getByTestId("ws-story")).not.toContainText("sees further");
   await predictAndDesign(page, "about 8 times");
   await expect(page.getByTestId("ws-design")).toContainText("Lens width");

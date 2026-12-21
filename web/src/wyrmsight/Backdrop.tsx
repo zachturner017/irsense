@@ -36,13 +36,18 @@ const SCREEN_BACKDROP: Record<string, string> = {
   "ch3-p3-focal": "high-patrol",
   "ch3-proving": "both-skies",
 };
-/** Which drake stands in each chapter's scene: Chapter 1 is about the copper drake, so it perches on the ledge. */
-const CHAPTER_SUBJECT: Record<number, Subject> = { 1: "perched" };
+/** Which drake stands in each chapter's scene: Chapter 1 is about the copper drake, so it perches on the ledge; in Chapters 2
+ * and 3 the riders are out on patrol, so it flies across the sky of the place (art D2), always in clear air above any haze
+ * or fog. Indoor scenes (the Lensgrinder's workshop) have no drake. */
+const CHAPTER_SUBJECT: Record<number, Subject> = { 1: "perched", 2: "flying", 3: "flying" };
+const INDOOR_SCENES = new Set(["workshop"]);
 
-/** Chapter title cards (art C1): a text-free painting that opens the chapter; the game sets the title over it. */
-const CHAPTER_TITLE_CARD: Record<number, string> = { 1: "title-heat-of-wyrms" };
+/** Chapter title cards (art C1-C3): a text-free painting that opens the chapter; the game sets the title over it. C2 shows
+ * the Steaming South's wet air drinking the distance: the near drake sharp, the far ones fading into the haze. C3 is the
+ * Lensgrinder at his bench holding up the first darkglass, opaque black with only a reflection (germanium, not glass). */
+const CHAPTER_TITLE_CARD: Record<number, string> = { 1: "title-heat-of-wyrms", 2: "title-thirsty-sky", 3: "title-darkglass" };
 
-export type Subject = "perched" | "wings-raised";
+export type Subject = "perched" | "wings-raised" | "flying";
 
 const ART = "wyrmsight/art";
 
@@ -50,6 +55,7 @@ const ART = "wyrmsight/art";
 const DRAKE: Record<Subject, { file: string; widths: [number, number]; ratio: number }> = {
   perched: { file: "copper-drake-perched", widths: [480, 960], ratio: 1289 / 591 },
   "wings-raised": { file: "copper-drake-wings-raised", widths: [600, 1200], ratio: 1171 / 885 },
+  flying: { file: "copper-drake-flying", widths: [600, 1200], ratio: 1344 / 734 },
 };
 
 export function titleCardFor(chapter: number | null | undefined): string | null {
@@ -60,7 +66,7 @@ export function titleCardFor(chapter: number | null | undefined): string | null 
 export function TitleCardImg(props: { card: string; className: string; sizes: string }) {
   const [ref, loaded, onLoad] = useLoaded();
   return (
-    <img ref={ref} onLoad={onLoad} data-loaded={loaded} className={props.className} src={`${ART}/title/${props.card}-840.webp`}
+    <img ref={ref} onLoad={onLoad} data-loaded={loaded} data-card={props.card} className={props.className} src={`${ART}/title/${props.card}-840.webp`}
       srcSet={`${ART}/title/${props.card}-840.webp 840w, ${ART}/title/${props.card}-1680.webp 1680w`} sizes={props.sizes}
       width={1680} height={688} alt="" decoding="async" />
   );
@@ -90,8 +96,10 @@ export function screenBackdropFor(id: string | null | undefined): string | null 
   return id ? SCREEN_BACKDROP[id] ?? null : null;
 }
 
-export function subjectFor(chapter: number | null | undefined): Subject | null {
-  return chapter === null || chapter === undefined ? null : CHAPTER_SUBJECT[chapter] ?? null;
+/** The drake in a chapter's scene; none indoors, so pass the scene where one is known. */
+export function subjectFor(chapter: number | null | undefined, scene?: string | null): Subject | null {
+  if (chapter === null || chapter === undefined || (scene && INDOOR_SCENES.has(scene))) return null;
+  return CHAPTER_SUBJECT[chapter] ?? null;
 }
 
 /** Marks an image loaded (also when it came from the cache before React saw it), so CSS can fade it in rather than
@@ -157,7 +165,7 @@ export function Backdrop(props: { scene: string; subject?: Subject | null; hero?
       {fog && sky ? <FogLayer file={fog} sky={sky} ready={loaded} /> : null}
       {place ? <p className={compact ? "ws-visually-hidden" : "ws-intro-place ws-backdrop-place"} data-testid="ws-backdrop-place">{place}</p> : null}
       {subject ? <DrakeImg subject={subject} className={`ws-backdrop-drake ws-drake-${subject}`}
-        sizes={subject === "perched" ? "(max-width: 600px) 60vw, 380px" : "(max-width: 600px) 70vw, 460px"} /> : null}
+        sizes={subject === "perched" ? "(max-width: 600px) 60vw, 380px" : subject === "flying" ? "(max-width: 600px) 15vw, 120px" : "(max-width: 600px) 70vw, 460px"} /> : null}
     </figure>
   );
 }

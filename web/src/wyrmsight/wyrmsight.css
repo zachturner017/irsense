@@ -526,6 +526,10 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 @media (max-width: 600px) {
   .ws-titlecard { aspect-ratio: 16 / 10; }
   .ws-titlecard-art { object-position: 82% 40%; }
+  /* C2: the drake flies a little left of C1's, so the crop sits further left to keep its head and near wing */
+  .ws-titlecard[data-card="title-thirsty-sky"] .ws-titlecard-art { object-position: 70% 40%; }
+  /* C3: the lens is at the far left and his face right of centre, so the crop sits left to hold both */
+  .ws-titlecard[data-card="title-darkglass"] .ws-titlecard-art { object-position: 30% 30%; }
   .ws-titlecard-band { padding: 36px 14px 10px; }
   .ws-titlecard-title { font-size: 22px; }
 }
@@ -537,6 +541,9 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
   object-position: 60% 40%; border-radius: 6px; margin: 0 0 8px; background: #2a2520;
   opacity: 0; transition: opacity var(--ws-slow) var(--ws-ease); }
 .ws .ws-map-chapter-art[data-loaded="true"] { opacity: 1; }
+/* C3's subject is a figure, not a sky: keep the top of the painting so his head and the raised lens stay in */
+.ws-titlecard-art[data-card="title-darkglass"] { object-position: 50% 15%; }
+.ws .ws-map-chapter-art[data-card="title-darkglass"] { object-position: 50% 10%; }
 
 /* Parchment (art U3) under story and lesson text: the tile, calmed by a cream wash so dark ink holds AAA contrast on
    its darkest fibre (7.0:1 in light, 5.6:1 in dark, where the sheet is dimmed a little so it doesn't glare). The ink is
@@ -723,3 +730,32 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 .ws .ws-sightlines svg { display: block; width: 100%; height: auto; max-width: 560px; margin: 0 auto 8px; }
 .ws-sightlines figcaption { font-size: 13px; line-height: 1.5; }
 @media (forced-colors: active) { .ws-sightlines svg rect { display: none; } }
+
+/* Art D2: in Chapters 2 and 3 the copper drake flies across each outdoor scene, drawn to scale and near the viewer. Its
+   wingspan is about 12 m (13 m tip to tail in this pose). It flies just in front of the nearest structure in each place,
+   overlapping it, so it is sized a little larger than that structure's own scale and never reads as a giant out at the
+   haze or the far ranges:
+   - the Steaming South (and its half of both skies): in front of the brass fortress's cliff, whose domes give about 6 px
+     per metre of the 1680 px painting; the drake is a little nearer, at about 13 px per metre, so about 168 px (10%);
+   - the high patrol: in front of the near fortress on the left (its doors give about 15 px per metre), about 190 px;
+   - Valley Fog: in front of the fortress on the left crag, high in the clear air, about 130 px, and not at all in the thin
+     work strip, which shows only the fogged valley floor (no drake is ever drawn inside fog).
+   Each place and position is in the painting's own pixels; the per-strip numbers below are worked out from the strip's
+   aspect and the painting's object-position for that strip (desktop 1060:250 and 1060:120, phone 16:9 and 4:1), so if a
+   crop changes, these move with it. */
+.ws-backdrop .ws-drake-flying { width: 10%; left: 66%; top: 40%; }
+.ws-backdrop-steaming-south .ws-drake-flying, .ws-backdrop-both-skies .ws-drake-flying { left: 73.6%; top: 43.8%; width: 10%; }
+.ws-backdrop-steaming-south.ws-backdrop-compact .ws-drake-flying, .ws-backdrop-both-skies.ws-backdrop-compact .ws-drake-flying { left: 73.6%; top: 18.4%; width: 10%; }
+.ws-backdrop-high-patrol .ws-drake-flying { left: 30.1%; top: 31.7%; width: 11.31%; }
+.ws-backdrop-high-patrol.ws-backdrop-compact .ws-drake-flying { left: 30.1%; top: 23.2%; width: 11.31%; }
+.ws-backdrop-valley-fog .ws-drake-flying { left: 24.1%; top: 11.6%; width: 7.74%; }
+.ws-backdrop-valley-fog.ws-backdrop-compact .ws-drake-flying { display: none; }
+@media (max-width: 600px) {
+  .ws-backdrop-steaming-south .ws-drake-flying, .ws-backdrop-both-skies .ws-drake-flying { left: 65.3%; top: 52%; width: 13.12%; }
+  .ws-backdrop-steaming-south.ws-backdrop-compact .ws-drake-flying, .ws-backdrop-both-skies.ws-backdrop-compact .ws-drake-flying { left: 73.6%; top: 43.4%; width: 10%; }
+  .ws-backdrop-high-patrol .ws-drake-flying { left: 17%; top: 28.2%; width: 14.84%; }
+  .ws-backdrop-high-patrol.ws-backdrop-compact .ws-drake-flying { left: 30.1%; top: 21.2%; width: 11.31%; }
+  .ws-backdrop-valley-fog .ws-drake-flying { left: 24.1%; top: 21.7%; width: 7.77%; }
+}
+/* a soft shadow lifts it off the painting */
+.ws-backdrop .ws-drake-flying { filter: drop-shadow(0 1px 1px rgba(20, 16, 24, 0.5)); }
