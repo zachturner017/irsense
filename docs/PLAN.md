@@ -2028,3 +2028,94 @@ From the Chapter 4 assessment: two Chapter 3 features in the game design doc wer
 - Tests: `test_requests.py` (night steps follow the ledger, the Third Proving judged at night, the LWIR-at-8-km save
   reopens 2.1/2.3 and recovers); content tests updated for the second request; e2e "Chapter 3" checks the request
   panel (two Provings, one letter, Aerie at dusk, axe), and the Chapter 3 sweep test continues past it.
+
+## Wyrmsight Chapter 4: The Alchemist's Crystal (plan, 2026-12-21)
+
+Zach: "Good enough to continue with chapter 4". The coordinator read this as approval for the engine work Chapter 4
+needs (the readout model and the glowing-gas piece for the Ember wyrm's fire-breath), which breaks slice one's rule
+that the engine must not change. So every engine change below is small, sits in its own module or behind a key that
+is off by default (no existing number moves, the golden tests stay as they are), and gets a numbered entry under
+Deviations when it lands. One task at a time, each reviewed, as before. Chapter 4 art is not approved, so the screens
+use placeholders (the map strip and the Alchemist's portrait) and the art list below goes to Zach.
+
+**What the engine can and can't do today (checked 2026-12-21, main fd2169d).**
+- The IRST page models photon (cooled) detectors only: `IrstConfig.validate` refuses `detector.kind: thermal`, and
+  Deviation 6 (Zach, 2026-12-11) scoped the web app to cooled photon imagers. The engine's microbolometer path (NETD
+  at F/1) exists on the imager page only. An uncooled crystal on the IRST page is engine work.
+- Dark current already scales with crystal temperature (`detector.dark_current_scale`, T³ exp(−Eg/kT)), so "how cold
+  must the crystal be" can be taught with the photon model as it is.
+- The IRST page has no well fill: integration is "auto" (half the well) and nothing flags an overflow. The imager page
+  has both (`well_fill` and the amber "pixel saturates" flag). "Don't overflow at noon, don't starve at night" needs
+  the IRST page to report the well fill.
+- `detection.frame_rate_hz` is free up to 10 kHz on any format (the doc's free lunch); there is no readout model.
+- The source is one grey body. There is no hot-gas emission, so the Ember wyrm's breath can't be modelled yet. The
+  spectral grid is a 5 cm⁻¹ band model from 2.0 to 14.1 µm, so the CO₂ band at 4.3 µm and the H₂O band at 2.7 µm are
+  on the grid, but line-by-line effects (the narrow absorbed line centre) can only be shown in a simplified way.
+- The economy already prices a frost engine (1.2 kg, 15 W, 300 silver) for any crystal colder than 200 K, and every
+  slice-one and Chapter 3 detector runs at 77 K. So Chapter 3's reference design (70 mm, 200 mm) already carries the
+  frost engine: 4.76 kg of the copper drake's 6 kg, 33 W. The doc's go-back "the frost engine's weight pushes the
+  dragon over its carry limit" can't fire as the economy stands (see question 2).
+
+**Engine changes (each isolated; numbered as deviations when built).**
+- **E1 Well fill on the IRST page.** `irst.evaluate` returns `well_fill` per range (background, optics glow and dark
+  charge over the full well) and an amber "pixel saturates" flag, as the imager page does. No Pd changes. The game's
+  judge, not the engine, fails a design whose well overflows (a game rule, like the carry limit).
+- **E2 Readout model.** New `src/irsense/readout.py`: maximum frame rate from output count, pixel clock and the rows
+  read (windowing), with integrate-then-read (period ≥ integration + readout) or integrate-while-read (period ≥ the
+  longer of the two). New IRST detection keys, off by default, so today's free frame rate is unchanged unless a
+  config turns the model on; when on, `irst.evaluate` clamps the frame rate and flags it amber. Unit tests at the
+  limits and a confidence tag in `explain.py`.
+- **E3 Glowing gas (Ember wyrm's breath).** New `src/irsense/plume.py`: a hot-gas source part with band emission at
+  4.3 µm (CO₂) and 2.7 µm (H₂O), 900–1,200 K, emitting only while the wyrm breathes, added to the grey body. Off by
+  default; tagged "illustrative" in `explain.py`. The atmosphere's absorption of the band centre comes from the path
+  transmittance the engine already computes; the hot band is drawn wider than the cold air's absorption, so its wings
+  survive the path (the "red spike"). Exactly how wide is a modelling choice and will be documented as one.
+- **E4 Uncooled crystal on the IRST page (only if Zach chooses it, question 1).** Allow `detector.kind: thermal` on the
+  IRST page, with noise from the bolometer's NETD (as the imager page does) and no well or dark current. This undoes
+  Deviation 6 for the IRST page.
+
+**Game-layer work (no engine change).**
+- The judge fails an overflowing well and reports which step overflowed (noon) or starved (night, low SNR).
+- Economy: crystal choices priced (frost engine by crystal temperature; none for an uncooled crystal), and whatever
+  Zach chooses for the go-back (question 2) and thrift stars (question 3).
+- The doc's Chapter 4 go-back, the frost engine's weight reopening the Chapter 3 lens width or the cooled/uncooled
+  choice, as an emergent request through the existing request engine.
+
+**Proposed tasks.**
+- [ ] **C4-1 Well fill and the drinking time (E1).** IRST well fill, the judge's overflow rule, tests. Unlocks puzzles
+  4.1–4.2.
+- [ ] **C4-2 The crystal: cooling and the frost engine.** Crystal temperature (and E4 if chosen), economy prices,
+  the go-back. Unlocks 4.3 and the request.
+- [ ] **C4-3 Readout (E2).** Frame rate from the readout; windowing as the way to go faster. Unlocks 4.4.
+- [ ] **C4-4 The Ember wyrm (E3).** The breed, its breath, tests that MWIR sees the breath and LWIR barely does, and
+  that the band centre is absorbed over long paths. Unlocks 4.5.
+- [ ] **C4-5 Chapter 4 content.** Lessons (photon and thermal crystals; the crystal cup and drinking time; cold and
+  dark current; reading the crystal out; the glow of hot gas), puzzles, the Fourth Proving, all numbers frozen by
+  solve/freeze. Proposed puzzles (mine; the doc gives only the area, the decisions and the Proving):
+  - 4.1 The Crystal Cup (estimate): from a data sheet, how many milliseconds of the noon sky fill the cup.
+  - 4.2 Noon and Night (find the window): a drinking time that neither overflows at noon nor starves at 03:00.
+  - 4.3 The Frost Engine (choose): how cold the crystal (or cooled against uncooled), against weight and power.
+  - 4.4 How Fast Can It Read? (trade): frames per look against the window read out.
+  - 4.5 The Ember Wyrm (predict, then choose): which glow-colour catches the fire-breath, and why the very centre of
+    the breath's colour never arrives.
+  - The Fourth Proving: both skies, noon and 03:00, the copper drake and the Ember wyrm, the carry limit, no
+    overflow.
+- [ ] **C4-6 Screens and playthrough.** Chapter 4 in the browser with placeholders, any plot it needs (well fill
+  across the day; the breath's spectrum against the air's transmission), the full Playwright playthrough, phone
+  checks.
+
+**Open questions for Zach (asked on decision cards, 2026-12-21).**
+1. Does Chapter 4 teach cooled and uncooled crystals fully (needs E4 and undoes Deviation 6 for IRST), or cooled only
+   with crystal temperature as the choice?
+2. The cooler-weight go-back can't fire because Chapter 3 already weighs the frost engine. How should Chapter 4 add
+   weight?
+3. Thrift stars (W57): add them now that the frost engine is a real weight, power and silver choice?
+
+**Art needed for Chapter 4 (not approved; placeholders until it is).**
+- C4 title card, "The Alchemist's Crystal" (Mirelle at her crystal bench; the style of C1–C3).
+- A backdrop for the Alchemist's crystal-works (not in the art brief; Ch4 lessons and briefs).
+- D9 Ember wyrm (the brief's P3 row): perched and breathing poses, with silhouette masks for the heat-glass, plus a
+  separate breath-plume mask so the game can light the breath from the simulator's numbers.
+- A frost engine and dewar prop (for the economy panel and the 4.3 card).
+- The Chapter 4 chapter-end painting (like the Ch2/Ch3 end paintings, not in the brief).
+- The Alchemist's portrait (M5) already exists.
