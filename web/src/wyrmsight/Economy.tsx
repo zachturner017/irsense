@@ -90,13 +90,19 @@ export function RulesImposed({ imposed, lens }: { imposed: Imposed[]; lens: Lens
 }
 
 /** The glass's data sheet: the numbers an estimate works from (The Blur Spot). */
+/** A data-sheet value: whole numbers written out in full with thin-space groups (10 000 000, as the equation card
+    writes them), anything else to four figures. */
+function sheetNumber(v: number): string {
+  return Number.isInteger(v) && Math.abs(v) >= 1e4 ? v.toLocaleString("en-US").replace(/,/g, "\u2009") : fmt(v, 4);
+}
+
 export function SpecSheet({ rows, title }: { rows: { label: string; key: string; value: number; unit: string | null }[]; title?: string }) {
   return (
     <table className="ws-table" data-testid="ws-spec-sheet">
       <caption>{title ?? "The glass's data sheet"}</caption>
       <tbody>
         {rows.map((r) => (
-          <tr key={r.key}><th scope="row">{r.label}</th><td data-testid={`ws-spec-${r.key}`}>{fmt(r.value, 4)}{r.unit ? ` ${r.unit}` : ""}</td></tr>
+          <tr key={r.key}><th scope="row">{r.label}</th><td data-testid={`ws-spec-${r.key}`}>{sheetNumber(r.value)}{r.unit ? ` ${r.unit}` : ""}</td></tr>
         ))}
       </tbody>
     </table>

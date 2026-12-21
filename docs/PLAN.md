@@ -2100,7 +2100,7 @@ use placeholders (the map strip and the Alchemist's portrait) and the art list b
     the breath's colour never arrives.
   - The Fourth Proving: both skies, noon and 03:00, the copper drake and the Ember wyrm, the carry limit, no
     overflow.
-- [ ] **C4-6 Screens and playthrough.** Chapter 4 in the browser with placeholders, any plot it needs (well fill
+- [x] **C4-6 Screens and playthrough.** Chapter 4 in the browser with placeholders, any plot it needs (well fill
   across the day; the breath's spectrum against the air's transmission), the full Playwright playthrough, phone
   checks.
 
@@ -2356,4 +2356,31 @@ chapters, the new request and the reference path. pytest 895 passed, 5 skipped; 
   kept as the Fourth Proving's fixed no-overflow requirement plus its noon, 03:00 and dusk steps.
 - **W76. Game rules added for Chapter 4.** The scout drake's 3.5 kg carry limit and Chapter 4's budget and thrift
   cut-offs are invented, labelled in `economy.yaml` and the puzzle comments.
+
+### Chapter 4 task C4-6 results: Chapter 4 in the browser (2026-12-21)
+
+Zach said "Go" after reviewing C4-5.
+
+- **Walk.** Every Chapter 4 screen (five lessons, five puzzles, the long-patrol letter, the Fourth Proving, the chapter
+  end) at 1440 px dark and 390 px light, played through the real UI with a save locked to the end of Chapter 3
+  (script `wyrmsight/ch4-walk/walk4.cjs` in project files). It played end to end with no horizontal overflow.
+- **Fixed from the walk.**
+  - The spec sheet showed 1.000e7 and 3.962e5; whole numbers now read in full (10 000 000, 396 200), as the equation
+    card writes them.
+  - Places: the lessons sit at "The Alchemist's crystal-works" (the Aerie's map strip, as the Lensgrinder's workshop
+    did before its painting); 4.1 and the patrol puzzles at the Steaming South; the scout glass at the Aerie; the
+    Fourth Proving and the chapter end in both skies. Chapter 4 is on the world map's three places.
+  - Backdrops: no Chapter 4 art is approved, so the patrol puzzles and the Ember wyrm reuse the high patrol (B5) and the
+    Fourth Proving both skies, with the copper drake flying as in Chapters 2 and 3; the lessons, 4.1 and the scout glass
+    show the map strip.
+  - The long-patrol letter showed a Frostmarch-to-Steaming-South reach comparison that had nothing to do with fuel. A
+    pass report for a request that adds no steps to a Proving now has no step to explain, so it shows only the letter
+    and its pass line.
+- **Placeholders still standing (art list above):** the C4 title card, the crystal-works backdrop, the Ember wyrm (the
+  4.5 and Proving screens show the copper drake), the frost engine prop and the chapter-end painting.
+- **Note.** Locking a Chapter 4 puzzle re-runs three economy-era Provings with their night steps; a lock can take
+  20-40 s cold on this container. The new e2e test waits up to 90 s.
+- **Tests.** e2e "Chapter 4: ..." plays the chapter through the UI (sheet numbers, the scout's carry limit, the
+  long-patrol pass, the fuel in the ledger, guild labels, thrift stars 9 of 9, the end map, axe on five screens).
+  pytest 895 passed, 5 skipped; Playwright 77/77.
 

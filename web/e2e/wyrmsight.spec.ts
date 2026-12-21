@@ -2065,3 +2065,139 @@ test("Chapter 3 sweep: the Lensgrinder's workshop and the high patrol, guild lab
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await axe(page);
 });
+
+async function afterChapterThree(page: Page) {
+  await fresh(page);
+  const ok = await page.evaluate(async () => {
+    const c = await (await fetch("api/wyrmsight/campaign")).json();
+    let save = c.new_save;
+    const steps: [string, Record<string, unknown>][] = [
+      ["ch1-p1-heat-seen", { answers: { "mwir-share": 0.0143, "lwir-share": 0.267 }, prediction: "Far Glow 8–12 µm" }],
+      ["ch1-p2-brightest", { candidate: { band: "MWIR" }, prediction: "MWIR" }],
+      ["ch1-p3-roosting", { candidate: { "site.local_hour": 6.0 }, answers: { "hardest-hours": [6.0, 6.2] }, prediction: "dawn" }],
+      ["ch1-proving", { candidate: { band: "LWIR" }, prediction: "LWIR" }],
+      ["ch2-p1-thirsty", { candidate: { band: "MWIR" }, prediction: "MWIR" }],
+      ["ch2-p2-fog", { answers: { "surviving-share": 0.19 } }],
+      ["ch2-p3-climb", { candidate: { "geometry.sensor_altitude_m": 6000.0 }, prediction: "up" }],
+      ["ch2-proving", { prediction: "yes" }],
+      ["ch3-p1-blur", { answers: { spot: 123 }, prediction: "bigger" }],
+      ["ch3-p2-aperture", { candidate: { "optics.aperture_diameter_m": 0.07 }, prediction: "about 8 times" }],
+      ["ch3-p3-focal", { candidate: { "optics.focal_length_m": 0.2 }, prediction: "up" }],
+      ["ch3-proving", { prediction: "yes" }],
+    ];
+    for (const [pid, j] of steps) {
+      const r = await fetch("api/wyrmsight/lock", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ save, puzzle: pid, hints_used: 0, ...j }) });
+      if (!r.ok) return `${pid}: ${await r.text()}`;
+      save = (await r.json()).save;
+    }
+    localStorage.setItem("wyrmsight.save.v1", JSON.stringify(save));
+    return "ok";
+  });
+  expect(ok).toBe("ok");
+  await page.reload();
+  await expect(page.getByTestId("ws-position")).toContainText("Chapter 4");
+}
+
+test("Chapter 4: the crystal cup, the scout's warming lattice, the long patrols, cold enough, reading while drinking, the Ember wyrm, the Fourth Proving", async ({ page }) => {
+  test.setTimeout(300_000);
+  await afterChapterThree(page);
+
+  // 4.1: the cup's fill time from the crystal's data sheet; the numbers read in full, as the card writes them
+  await readLesson(page, "The Crystal Cup");
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByTestId("ws-predict-no").check();
+  await page.getByTestId("ws-reason-middle-glow-trickle").check();
+  await page.getByTestId("ws-commit").click();
+  await expect(page.getByTestId("ws-spec-sheet")).toContainText("The crystal's data sheet");
+  await expect(page.getByTestId("ws-spec-detector.full_well_e")).toContainText("10 000 000");
+  await expect(page.getByTestId("ws-spec-background_e_per_ms")).toContainText("396 200");
+  await page.getByTestId("ws-answer-fill").fill("25");
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The estimate holds", { timeout: 30_000 });
+  await expect(page.getByTestId("ws-prediction-result")).toContainText("(right)");
+  await axe(page);
+  await lockWith(page);
+
+  // 4.2: the scout drake can't lift the frost engine; the warming lattice fits and meets the near watch's reach
+  await expect(page.getByTestId("ws-chapter-lesson")).toBeVisible({ timeout: 90_000 });   // the lock re-runs the Provings
+  await readLesson(page, "Two Kinds of Crystal");
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByTestId("ws-predict-uncooled").check();
+  await page.getByTestId("ws-reason-weight-decides").check();
+  await page.getByTestId("ws-commit").click();
+  await expect(page.getByTestId("ws-needed")).toContainText("scout drake's 3.5 kg carry limit");
+  await page.getByTestId("ws-u-crystal-cooled").check();
+  await expect(page.getByTestId("ws-carry-result")).toContainText("too heavy to fly", { timeout: 30_000 });
+  await expect(page.getByTestId("ws-carry")).toContainText("scout drake's");
+  await page.getByTestId("ws-u-crystal-uncooled").check();
+  await expect(page.getByTestId("ws-carry-result")).toContainText("it can carry it", { timeout: 30_000 });
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The design holds", { timeout: 30_000 });
+  await axe(page);
+  await lockWith(page);
+
+  // the long patrols fire on 4.2: the fuel is weighed on the Third Proving and still fits; nothing to split by stage
+  const request = page.getByTestId("ws-request");
+  await expect(request).toContainText("The long patrols begin", { timeout: 60_000 });
+  await expect(page.getByTestId("ws-request-pass")).toHaveCount(1);
+  await expect(request).not.toContainText("dB");
+  await axe(page);
+  await page.getByTestId("ws-request-continue").click();
+
+  // 4.3: the warmest crystal that keeps the reach; the ledger now counts the boiler's fuel
+  await expect(page.getByTestId("ws-chapter-lesson")).toBeVisible({ timeout: 90_000 });   // the lock re-runs the Provings
+  await readLesson(page, "Cold Enough");
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByTestId("ws-predict-down").check();
+  await page.getByTestId("ws-reason-dark-fills-cup").check();
+  await page.getByTestId("ws-commit").click();
+  await page.getByTestId("ws-u-detector.temperature_k").fill("85");
+  await expect(page.getByTestId("ws-coins")).toContainText("the boiler's fuel", { timeout: 30_000 });
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The design holds", { timeout: 60_000 });
+  await expect(page.getByTestId("ws-thrift")).toContainText("★★★");
+  await lockWith(page);
+
+  // 4.4: read while drinking, in guild words
+  await expect(page.getByTestId("ws-chapter-lesson")).toBeVisible({ timeout: 90_000 });   // the lock re-runs the Provings
+  await readLesson(page, "Reading the Crystal");
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByTestId("ws-predict-iwr").check();
+  await page.getByTestId("ws-reason-overlap").check();
+  await page.getByTestId("ws-commit").click();
+  await expect(page.getByTestId("ws-design")).toContainText("Read while drinking");
+  await page.getByTestId("ws-u-readout.mode-iwr").check();
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The design holds", { timeout: 60_000 });
+  await lockWith(page);
+
+  // 4.5: the Middle Glow catches the breath; the copper drake carries the glass
+  await expect(page.getByTestId("ws-chapter-lesson")).toBeVisible({ timeout: 90_000 });   // the lock re-runs the Provings
+  await readLesson(page, "The Glow of Hot Gas");
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByTestId("ws-predict-MWIR").check();
+  await page.getByTestId("ws-reason-breath-colours").check();
+  await page.getByTestId("ws-commit").click();
+  await page.getByTestId("ws-u-band-MWIR").check();
+  await expect(page.getByTestId("ws-carry")).toContainText("copper drake's", { timeout: 30_000 });
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The design holds", { timeout: 60_000 });
+  await lockWith(page);
+
+  // the Fourth Proving: both skies, day and night, the Ember wyrm, no overflow, the fuel on the saddle
+  await expect(page.getByTestId("ws-position")).toContainText("The Fourth Proving", { timeout: 90_000 });
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByTestId("ws-predict-yes").check();
+  await page.getByTestId("ws-reason-each-held").check();
+  await page.getByTestId("ws-commit").click();
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The design holds", { timeout: 90_000 });
+  await lockWith(page);
+  await expect(page.getByTestId("ws-chapter-end")).toContainText("Chapter 4 complete", { timeout: 30_000 });
+  await expect(page.getByTestId("ws-chapter-end")).toContainText("Cold Enough · 85 K");
+  await expect(page.getByTestId("ws-chapter-end")).toContainText("Read while drinking");
+  await expect(page.getByTestId("ws-chapter-thrift")).toContainText("Thrift stars: 9 of 9");
+  await expect(page.getByTestId("ws-end-map")).toHaveAttribute("data-place", "Frostmarch · Steaming South");
+  await axe(page);
+});

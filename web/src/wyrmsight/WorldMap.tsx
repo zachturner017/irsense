@@ -31,21 +31,21 @@ export interface Place {
 /** Region ids match data/regions.yaml where the region exists there (the Aerie is the guild's home, not an atmosphere). */
 export const PLACES: Place[] = [
   {
-    id: "frostmarch", name: "The Frostmarch", chapters: [2, 3],
+    id: "frostmarch", name: "The Frostmarch", chapters: [2, 3, 4],
     blurb: "Subarctic highlands in the north: cold, dry, clear air where every ridge stays sharp to the horizon.",
     shape: "M188,52 L300,66 L450,82 L600,112 L720,92 L780,60 L850,78 L992,34 L1012,92 L1082,112 L1062,182 L1002,216 L900,216 "
       + "L800,202 L700,236 L600,242 L530,202 L440,202 L380,242 L300,222 L258,170 L200,152 L160,120 Z",
     label: [560, 64], pin: [640, 160],
   },
   {
-    id: "aerie", name: "The Aerie", chapters: [0, 1, 3],
+    id: "aerie", name: "The Aerie", chapters: [0, 1, 3, 4],
     blurb: "The guild's brass fortress in the mountains, where the dragon riders train. The Prologue and Chapter 1 are set here, "
-      + "and Chapter 3's glass is ground at the Lensgrinder's bench.",
+      + "Chapter 3's glass is ground at the Lensgrinder's bench, and Chapter 4's crystal grown at the Alchemist's crystal-works.",
     shape: "M682,330 L700,298 L760,278 L812,240 L832,268 L892,298 L952,330 L962,420 L902,424 L842,402 L760,402 L700,382 Z",
     label: [826, 456], pin: [822, 330],
   },
   {
-    id: "steaming-south", name: "The Steaming South", chapters: [2, 3],
+    id: "steaming-south", name: "The Steaming South", chapters: [2, 3, 4],
     blurb: "A jungle coast in the south-east: warm, wet air that drinks long-wave heat, with distance dissolving into haze.",
     shape: "M836,542 L920,514 L1000,514 L1062,520 L1102,560 L1112,622 L1092,692 L1062,742 L1002,782 L900,792 L800,772 "
       + "L730,742 L760,718 L900,722 L862,642 L830,582 Z",

@@ -35,11 +35,18 @@ const SCREEN_BACKDROP: Record<string, string> = {
   "ch3-p2-aperture": "high-patrol",
   "ch3-p3-focal": "high-patrol",
   "ch3-proving": "both-skies",
+  // Chapter 4 (no Chapter 4 art is approved yet): the patrol puzzles and the Ember wyrm fly the Steaming South sector at
+  // patrol height (B5) and the Fourth Proving both skies; the crystal-works lessons, 4.1 and the scout glass show the
+  // map strip until their paintings exist
+  "ch4-p3-cold": "high-patrol",
+  "ch4-p4-readout": "high-patrol",
+  "ch4-p5-ember": "high-patrol",
+  "ch4-proving": "both-skies",
 };
 /** Which drake stands in each chapter's scene: Chapter 1 is about the copper drake, so it perches on the ledge; in Chapters 2
  * and 3 the riders are out on patrol, so it flies across the sky of the place (art D2), always in clear air above any haze
  * or fog. Indoor scenes (the Lensgrinder's workshop) have no drake. */
-const CHAPTER_SUBJECT: Record<number, Subject> = { 1: "perched", 2: "flying", 3: "flying" };
+const CHAPTER_SUBJECT: Record<number, Subject> = { 1: "perched", 2: "flying", 3: "flying", 4: "flying" };
 const INDOOR_SCENES = new Set(["workshop"]);
 
 /** Chapter title cards (art C1-C3): a text-free painting that opens the chapter; the game sets the title over it. C2 shows

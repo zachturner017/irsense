@@ -264,7 +264,8 @@ def build(campaign: M.Campaign, ledger: Ledger, proving_id: str, c: Check, reque
         # a pass report explains the steps the request added: the hardest of them
         new = {s.label for a in request.add_steps if a.proving == proving_id for s in a.steps}
         hard = [(r, lab) for lab, r in c.step_ratios if lab in new]
-        step = min(hard)[1] if hard else step
+        # a request that adds no steps here (the long patrols only weigh the fuel) has no step to explain
+        step = min(hard)[1] if hard else (step if new else None)
     attr = _attribution(campaign, ledger, proving_id, step) if step else dict(separable=False, stages=[])
     stage = _dominant(attr)
     out = dict(id=rid, kind="scripted" if request is not None else "design", proving=proving_id,
