@@ -24,6 +24,8 @@ const SCREEN_BACKDROP: Record<string, string> = {
   // the Second Proving flies both skies: the Frostmarch on the left fades into the Steaming South on the right
   "ch2-proving": "both-skies",
   "cr-steaming-south": "steaming-south",
+  // the night-raids letter reaches the Aerie as the light goes (art B1, the Aerie at dusk)
+  "cr-night-raids": "aerie-dusk",
   // Chapter 3: the lessons and 3.1 at the Lensgrinder's workshop (art B6); the lens and focal-length puzzles fly the glass
   // over the Steaming South sector from the patrol height locked in 2.3 (B5); the Third Proving flies both skies
   "ch3-l1-blur": "workshop",

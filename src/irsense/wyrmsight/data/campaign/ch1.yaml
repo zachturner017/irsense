@@ -288,7 +288,7 @@ puzzles:
       - {metric: range_pd90_km, op: ">=", value: 12.4}
     solve: {rule: split, frozen_with: "0.2.0.dev0"}
     locks: [band]
-    reopened_by: [cr-steaming-south]
+    reopened_by: [cr-steaming-south, cr-night-raids]
     test:
       reference_solution: {band: LWIR}
       must_fail: [{band: MWIR}]

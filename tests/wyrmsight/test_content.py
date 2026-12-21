@@ -41,7 +41,7 @@ def test_campaign_shape(campaign):
     assert sum(not p.is_proving for p in ps if p.chapter <= 2) == 6
     assert sum(not p.is_proving for p in ps if p.chapter == 3) == 3
     assert [p.id for p in ps if p.is_proving] == ["ch1-proving", "ch2-proving", "ch3-proving"]
-    assert list(campaign.requests) == ["cr-steaming-south"]
+    assert list(campaign.requests) == ["cr-steaming-south", "cr-night-raids"]
     for ch in campaign.chapters[1:]:
         assert ch.puzzles[-1] == ch.proving
     assert campaign.puzzle_order() == [p.id for p in ps]
@@ -193,7 +193,8 @@ BROKEN = [
      "is not a valid irst configuration", "fog_depth_m: -5.0"),
     (CH2, "{label: Frostmarch, use: [region:frostmarch]}\n    unlocked", "{label: Frostmarch, use: [region:glass-sea]}\n    unlocked",
      "unknown region 'glass-sea'", None),
-    (CH1, "    reopened_by: [cr-steaming-south]\n", "", "does not list 'cr-steaming-south' in reopened_by", None),
+    (CH1, "    reopened_by: [cr-steaming-south, cr-night-raids]\n", "    reopened_by: [cr-night-raids]\n",
+     "does not list 'cr-steaming-south' in reopened_by", None),
     (REQ, "reopens: [ch1-proving]", "reopens: [ch2-p3-climb]", "is played after 'ch1-proving'", None),
     (REQ, "reopens: [ch1-proving]", "reopens: [ch1-p3-roosting]", "locks no decision", None),
     (CH1, "  plots:\n    irst: [pd, spectrum, shootout]", "  plots:\n    irst: [pd, heatmap]", "'heatmap' is not a irst plot", None),

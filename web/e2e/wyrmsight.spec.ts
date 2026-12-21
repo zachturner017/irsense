@@ -1242,6 +1242,18 @@ test("Chapter 3: the blur spot from a data sheet, a lens the drake can carry, a 
   await axe(page);
   await lockWith(page);
 
+  // Chapter 3's first lock brings the night raids (PLAN.md W67): the small hours and dusk join both locked Provings,
+  // and the reference design holds in each; one letter, one heading per Proving, the Aerie at dusk behind it
+  const request = page.getByTestId("ws-request");
+  await expect(request).toContainText("Night raids begin", { timeout: 60_000 });
+  await expect(page.getByTestId("ws-request-proving")).toHaveCount(2);
+  await expect(page.getByTestId("ws-request-proving").nth(1)).toContainText("The Second Proving");
+  await expect(page.getByTestId("ws-request-pass")).toHaveCount(2);
+  await expect(request.locator(".ws-story-line")).toHaveCount(1);
+  await expect(page.getByTestId("ws-backdrop")).toHaveAttribute("data-scene", "aerie-dusk");
+  await axe(page);
+  await page.getByTestId("ws-request-continue").click();
+
   // 3.2: the reach and the carry limit; the coin ledger shows a lens too heavy to fly
   await readLesson(page, "The Weight of Glass");
   await page.getByTestId("ws-to-predict").click();
@@ -1998,6 +2010,8 @@ test("Chapter 3 sweep: the Lensgrinder's workshop and the high patrol, guild lab
   await expect(page.getByTestId("ws-debrief")).toContainText("The estimate holds", { timeout: 30_000 });
   await expect(page.locator(".ws-misconception")).toContainText("about eight crystal grains wide");
   await lockWith(page);
+  await expect(page.getByTestId("ws-request")).toContainText("Night raids begin", { timeout: 60_000 });
+  await page.getByTestId("ws-request-continue").click();
 
   // 3.2: the Quartermaster in guild words, the slider says lens width, the glass flies on the high patrol
   await expect(page.getByTestId("ws-chapter-lesson")).toContainText("The Weight of Glass");

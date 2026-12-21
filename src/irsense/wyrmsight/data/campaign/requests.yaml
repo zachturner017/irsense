@@ -1,5 +1,5 @@
 # Change requests (game design doc, "Change requests"). Slice one has one, brought forward from Chapter 4.
-# Reading of when it fires: PLAN.md W13.
+# Reading of when it fires: PLAN.md W13. Chapter 3 adds "Night raids begin" (PLAN.md W67).
 requests:
   - id: cr-steaming-south
     title: The Aerie redeploys to the Steaming South
@@ -15,3 +15,37 @@ requests:
       its warm, wet air. The Weather-Scholar and the Alchemist disagree about whether your glow-colour will hold.
     pass_text: >
       Your glow-colour holds the reach in the Steaming South too. The breakdown below shows how much reach the wet air costs.
+
+  # Game doc, scripted examples: fires in Chapter 3; every Proving now includes 03:00 and the dusk crossover; reopens
+  # the Chapter 1 band choice. Since W35 the patrol glass (IRST) has its own glow-colour (2.1) and height (2.3), so the
+  # Second Proving's night steps reopen those (Zach, 2026-12-20). The engine reopens at most two decisions at once and
+  # only ones that move the failing Proving, so the First Proving reopens its band and the Second reopens 2.1 or 2.3.
+  # 19.3 h is the First Proving's dusk (the crossover guided scenario's evening hour). The Third Proving is not locked
+  # when this fires; its night steps are judged with it from then on (requests.added_steps).
+  - id: cr-night-raids
+    title: Night raids begin
+    on_lock: ch3-p1-blur
+    add_steps:
+      - proving: ch1-proving
+        steps:
+          - {label: "03:00", overrides: {site: {local_hour: 3.0}}}
+      - proving: ch2-proving
+        steps:
+          - {label: Frostmarch 03:00, use: [region:frostmarch], overrides: {site: {local_hour: 3.0}}}
+          - {label: Frostmarch dusk, use: [region:frostmarch], overrides: {site: {local_hour: 19.3}}}
+          - {label: Steaming South 03:00, use: [region:steaming-south], overrides: {site: {local_hour: 3.0}}}
+          - {label: Steaming South dusk, use: [region:steaming-south], overrides: {site: {local_hour: 19.3}}}
+      - proving: ch3-proving
+        steps:
+          - {label: Frostmarch 03:00, use: [region:frostmarch], overrides: {site: {local_hour: 3.0}}}
+          - {label: Frostmarch dusk, use: [region:frostmarch], overrides: {site: {local_hour: 19.3}}}
+          - {label: Steaming South 03:00, use: [region:steaming-south], overrides: {site: {local_hour: 3.0}}}
+          - {label: Steaming South dusk, use: [region:steaming-south], overrides: {site: {local_hour: 19.3}}}
+    reopens: [ch1-proving, ch2-p1-thirsty, ch2-p3-climb]
+    mentors: [weather-scholar, wing-marshal]
+    text: >
+      Sealed orders from the Wing Marshal: raiders now come in the dark. From now on every Proving is flown in the
+      small hours and again at dusk, when drake and rock pass through the same warmth. The Weather-Scholar warns that
+      a glow-colour chosen by daylight may not hold through the night.
+    pass_text: >
+      Your design holds in the small hours and at dusk too. The breakdown below shows what the night changes.

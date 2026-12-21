@@ -59,7 +59,11 @@ def test_reference_path_only_reports_the_redeploy_pass(camp):
     assert r["step"] == "Steaming South noon" and r["dominant_stage"] == "transmission"
     assert r["mentors"][0]["id"] == "weather-scholar"
     assert r["attribution"]["new"] < r["attribution"]["old"]
-    assert all(not v for k, v in seen.items() if k != "ch1-proving")
+    assert all(not v for k, v in seen.items() if k not in ("ch1-proving", "ch3-p1-blur"))
+    # Night raids (W67) fires on 3.1 and reports a pass on both locked Provings
+    rs = seen["ch3-p1-blur"]
+    assert [(r["id"], r["proving"], r["passed"]) for r in rs] == [("cr-night-raids", "ch1-proving", True),
+                                                                  ("cr-night-raids", "ch2-proving", True)]
 
 
 def test_redeploy_with_the_wrong_glow_reopens_the_proving(camp, before_proving):
@@ -226,3 +230,62 @@ def test_save_refuses_a_forged_pending_request(camp, before_proving):
         L.save_from_dict(bad, camp)
     with pytest.raises(L.LedgerError, match="malformed"):
         L.save_from_dict(_save(camp, before_proving, ["x"]), camp)
+
+
+# ----------------------------------------------------------------------------- Night raids begin (PLAN.md W67)
+NIGHT = ["Frostmarch 03:00", "Frostmarch dusk", "Steaming South 03:00", "Steaming South dusk"]
+
+
+def ledger_to(camp, upto, over=None):
+    """Every puzzle locked at its reference solution (with ``over`` swapped in) up to and including ``upto``."""
+    led = L.Ledger()
+    for pid in camp.puzzle_order():
+        p = camp.puzzles[pid]
+        led = led.lock(p, {**(p.test.reference_solution or {}), **(over or {}).get(pid, {})}, rationale="ref", campaign=camp)
+        if pid == upto:
+            return led
+
+
+def test_night_raids_add_the_small_hours_and_dusk_to_every_proving(camp):
+    before = ledger_to(camp, "ch2-proving")
+    assert "cr-night-raids" not in [r.id for r in R.fired(camp, before)]
+    led = ledger_to(camp, "ch3-p1-blur")              # fires on Chapter 3's first lock
+    assert [r.id for r in R.fired(camp, led)] == ["cr-steaming-south", "cr-night-raids"]
+    assert [s.label for s in R.added_steps(camp, led, "ch1-proving")] == ["Steaming South noon", "03:00"]
+    for pv in ("ch2-proving", "ch3-proving"):
+        assert [s.label for s in R.added_steps(camp, led, pv)] == NIGHT
+    hours = {s.label: s.overrides["site"]["local_hour"] for s in R.added_steps(camp, led, "ch2-proving")}
+    # the First Proving's own dusk hour, so "dusk" means the same hour in every Proving
+    dusk = {s.label: s.overrides for s in camp.puzzles["ch1-proving"].steps}["dusk"]["site"]["local_hour"]
+    assert hours == {"Frostmarch 03:00": 3.0, "Frostmarch dusk": dusk, "Steaming South 03:00": 3.0, "Steaming South dusk": dusk}
+
+
+def test_night_raids_judge_the_third_proving_at_night(camp):
+    from irsense.wyrmsight.judge import judge
+    led = ledger_to(camp, "ch3-p3-focal")
+    v = judge(camp, led, "ch3-proving", candidate={}, prediction="yes",
+              extra_steps=R.added_steps(camp, led, "ch3-proving"))
+    assert v["passed"] and {r["step"] for r in v["requirements"]} >= set(NIGHT)
+
+
+def test_night_raids_reopen_the_patrol_glass_when_dusk_breaks_the_second_proving(camp):
+    """LWIR patrol glass flown at 8 km passes the Second Proving by day but falls short at Steaming South dusk. The
+    request names the Chapter 1 band too, but that cannot move this Proving, so it reopens 2.1 and 2.3 (at most two),
+    pre-filled with the old answers; MWIR at the same height recovers it."""
+    over = {"ch2-p1-thirsty": {"band": "LWIR"}, "ch2-p3-climb": {"geometry.sensor_altitude_m": 8000.0}}
+    led = ledger_to(camp, "ch2-proving", over)
+    assert R.check(camp, led, "ch2-proving").passed                 # a fair save: it held before the night raids
+    led = led.lock(camp.puzzles["ch3-p1-blur"], {}, rationale="ref", campaign=camp)
+    rs = R.after_lock(camp, led, "ch3-p1-blur")
+    by = {r["proving"]: r for r in rs}
+    assert by["ch1-proving"]["passed"]
+    r = by["ch2-proving"]
+    assert r["id"] == "cr-night-raids" and not r["passed"] and r["kind"] == "scripted"
+    assert [f["step"] for f in r["failing"]] == ["Steaming South dusk"]
+    assert {c["puzzle"] for c in r["reopens"]} == {"ch2-p1-thirsty", "ch2-p3-climb"} and len(r["reopens"]) <= R.MAX_REOPENS
+    assert all(c["best_passes"] for c in r["reopens"])
+    assert {c["puzzle"]: c["design"] for c in r["reopens"]} == over
+    assert R.pending(rs) == [dict(id="cr-night-raids", proving="ch2-proving",
+                                  reopens=[c["puzzle"] for c in r["reopens"]], offer_reference=None)]
+    fixed = led.lock(camp.puzzles["ch2-p1-thirsty"], MW, reopened_by="cr-night-raids", campaign=camp)
+    assert R.after_lock(camp, fixed, "ch2-p1-thirsty") == []
