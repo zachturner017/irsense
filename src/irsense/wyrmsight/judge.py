@@ -36,7 +36,7 @@ from ..cache import stable_hash
 from ..guided import merge
 from ..radiometry import SIGMA
 from . import model as M
-from .formulas import (BAND_FRACTION_STEP_CM, airy_diameter_um, airy_factor, band_emission_fraction,  # noqa: F401
+from .formulas import (BAND_FRACTION_STEP_CM, airy_diameter_um, airy_factor, band_emission_fraction, fill_time_ms,  # noqa: F401
                        peak_wavelength_um, wien_constant_um_k)
 from .ledger import Ledger
 from .loader import candidate_overrides, candidate_problems, page_config
@@ -54,7 +54,13 @@ def economy_on(campaign: M.Campaign, puzzle: M.Puzzle) -> bool:
 
 
 def drake_of(puzzle: M.Puzzle) -> str | None:
-    return next((u.split(":", 1)[1] for u in puzzle.uses if u.startswith("breed:")), None)
+    """The drake that carries the glass: the puzzle's mount:<id> when it hunts another breed (Chapter 4's Ember wyrm),
+    otherwise the breed it flies."""
+    for prefix in ("mount:", "breed:"):
+        d = next((u.split(":", 1)[1] for u in puzzle.uses if u.startswith(prefix)), None)
+        if d is not None:
+            return d
+    return None
 
 
 def engine_config(campaign: M.Campaign, puzzle: M.Puzzle, overrides: dict):
@@ -465,6 +471,8 @@ def _answer_reference(a: M.AnswerItem, steps: dict):
         return hours
     if a.metric == "airy_diameter_um":
         return airy_diameter_um(a.args["wavelength_um"], a.args["f_number"])
+    if a.metric == "fill_time_ms":
+        return fill_time_ms(a.args["full_well_e"], a.args["e_per_ms"])
     if a.metric == "range_pd90_ratio":
         num, den = steps[a.args["num"]]["range_pd90_km"], steps[a.args["den"]]["range_pd90_km"]
         if num["status"] != "within" or den["status"] != "within":
@@ -589,6 +597,13 @@ def _working(a: M.AnswerItem, ref: float, steps: dict | None = None) -> dict | N
                     steps=[f"2.44 is twice the first dark ring of the diffraction pattern: {airy_factor():.4f}.",
                            f"d = {airy_factor():.2f} × {lam:g} µm × {F:g} = {ref:.1f} µm."],
                     functions=["irsense.wyrmsight.formulas.airy_diameter_um"])
+    if a.metric == "fill_time_ms":
+        n, q = a.args["full_well_e"], a.args["e_per_ms"]
+        return dict(equation=r"t_{full} = \frac{N_{cup}}{\dot N}",
+                    steps=[f"The cup holds {n:,.0f} electrons.",
+                           f"The background pours in {q:,.0f} electrons every millisecond.",
+                           f"{n:,.0f} ÷ {q:,.0f} per ms = {ref:.2f} ms. Drink any longer and the cup overflows."],
+                    functions=["irsense.wyrmsight.formulas.fill_time_ms"])
     if a.metric == "range_pd90_ratio" and steps:
         num, den = steps[a.args["num"]]["range_pd90_km"], steps[a.args["den"]]["range_pd90_km"]
         return dict(equation=r"\frac{R_{90}(\text{%s})}{R_{90}(\text{%s})}" % (a.args["num"], a.args["den"]),

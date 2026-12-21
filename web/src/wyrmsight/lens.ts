@@ -23,8 +23,17 @@ export function designText(design: Record<string, unknown>, units: Record<string
   }).join(", ");
 }
 
+// Chapter 4's other choices: the crystal kind and how the crystal is read out, [guild words, real terms].
+const CHOICE: Record<string, [string, string]> = {
+  cooled: ["Cooled crystal (frost engine)", "Cooled photon detector"],
+  uncooled: ["Warming lattice (no frost engine)", "Uncooled microbolometer"],
+  itr: ["Drink, then read", "Integrate then read"],
+  iwr: ["Read while drinking", "Integrate while read"],
+};
+
 export function choiceLabel(value: unknown, lens: Lens): string {
   const v = String(value);
+  if (CHOICE[v]) return CHOICE[v][lens === "guild" ? 0 : 1];
   return GLOW[v] ? bandLabel(v, lens) : v;
 }
 
@@ -33,6 +42,7 @@ export function keyLabel(key: string | null, preset: string | null, control: Con
   if (lens === "guild" && entry) return entry.term;
   if (control) return control.label;
   if (preset === "band") return "Spectral band";
+  if (preset === "crystal") return "Detector type";
   return entry?.real ?? key ?? preset ?? "";
 }
 

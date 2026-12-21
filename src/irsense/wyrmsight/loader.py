@@ -56,7 +56,17 @@ class ContentError(ValueError):
 
 
 # ----------------------------------------------------------------------------- page schemas and presets
-PRESETS = {"band": {k: v for k, v in BAND_PRESETS.items() if v["enabled"]}}
+def _crystal_presets() -> dict:
+    """Chapter 4's crystal family (data/crystals.yaml): a band preset's block, or an override block of its own."""
+    doc = yaml.safe_load((DATA_DIR / "crystals.yaml").read_text(encoding="utf-8"))
+    out = {}
+    for name, c in doc["crystals"].items():
+        ov = copy.deepcopy(BAND_PRESETS[c["from_band"]]["overrides"]) if "from_band" in c else {}
+        out[name] = dict(label=name, enabled=True, overrides=merge(ov, copy.deepcopy(c.get("overrides", {}))))
+    return out
+
+
+PRESETS = {"band": {k: v for k, v in BAND_PRESETS.items() if v["enabled"]}, "crystal": _crystal_presets()}
 
 
 @lru_cache(maxsize=None)
@@ -423,9 +433,13 @@ def _resolve_uses(ctx, lib, page, uses, path) -> dict:
     out: dict = {}
     for i, u in enumerate(uses):
         kind, _, name = u.partition(":")
+        if kind == "mount" and name:
+            # the drake that carries the instrument, when it is not the one hunted (Chapter 4): it sets the carry
+            # limit only, so it adds no overrides; its limit is checked against economy.yaml by _check_carry
+            continue
         table = lib.get(kind)
         if table is None or not name:
-            ctx.error(path + (i,), f"'{u}' must be breed:<id>, region:<id> or setting:<id>")
+            ctx.error(path + (i,), f"'{u}' must be breed:<id>, region:<id>, setting:<id> or mount:<id>")
             continue
         item = table.get(name)
         if item is None:
@@ -496,7 +510,7 @@ def _read_unlocked(ctx, page, raw, path) -> tuple[M.Unlocked, ...]:
                     for j, v in enumerate(choices or []):
                         if v not in c["choices"]:
                             ctx.error(up + ("choices", j), f"'{v}' is not a value of {key} ({c['choices']})")
-                elif c["type"] in ("float", "int"):
+                elif c["type"] in ("float", "int", "float_or_choice"):     # float_or_choice: its number (integration time)
                     if choices is not None:
                         ctx.error(up + ("choices",), "a numeric control takes min and max, not choices")
                     for name, v in (("min", lo), ("max", hi)):
@@ -730,8 +744,11 @@ def _read_solve(ctx, raw, path, ptype, unlocked, reqs) -> dict | None:
     if rule not in M.SOLVE_RULES:
         ctx.error(path + ("rule",), f"rule must be one of {M.SOLVE_RULES}")
         return None
-    if len(reqs) != 1:
-        ctx.error(path, "solve sets exactly one requirement")
+    if not reqs:
+        ctx.error(path, "solve sets one requirement")
+    elif any(M.is_placeholder(r.value) for r in reqs[1:]):
+        # the first requirement is solved; any others are fixed authoring values (Chapter 4's no-overflow rule)
+        ctx.error(path, "solve sets the first requirement only; the others must be fixed values")
     out = dict(rule=rule)
     fw = raw.get("frozen_with")
     if fw == M.PLACEHOLDER_TOKEN:
@@ -800,15 +817,21 @@ def _read_method(ctx, raw, path, page) -> M.Method | None:
     elif kind == "spec_sheet":
         # {rows: [{label, key, value}]}: values of the page's config keys the player works from (checked against the
         # reference ledger's design by tests/wyrmsight/test_content.py, so a sheet never disagrees with the design)
+        # A row may instead name an engine output (M.SHEET_OUTPUTS: {label, output, value}, Chapter 4), and the sheet
+        # may carry a title (default: the glass's data sheet).
         rows = args.get("rows") if isinstance(args, dict) else None
         controls = page_controls(page)
-        if set(args) != {"rows"} or not isinstance(rows, list) or not rows:
-            ctx.error(ap, "a spec sheet takes rows: [{label, key, value}]")
+        if not isinstance(args, dict) or not {"rows"} <= set(args) <= {"rows", "title"} or not isinstance(rows, list) or not rows \
+                or not isinstance(args.get("title", ""), str):
+            ctx.error(ap, "a spec sheet takes rows: [{label, key, value}] and an optional title")
         else:
             for j, r in enumerate(rows):
-                if (not isinstance(r, dict) or set(r) != {"label", "key", "value"} or not isinstance(r.get("label"), str)
-                        or r.get("key") not in controls or not _num(r.get("value"))):
-                    ctx.error(ap + ("rows", j), f"a row takes label, key (a {page} control) and a number value")
+                ok = isinstance(r, dict) and isinstance(r.get("label"), str) and _num(r.get("value")) and (
+                    (set(r) == {"label", "key", "value"} and r.get("key") in controls)
+                    or (set(r) == {"label", "output", "value"} and r.get("output") in M.SHEET_OUTPUTS))
+                if not ok:
+                    ctx.error(ap + ("rows", j), f"a row takes label, key (a {page} control) or output (one of "
+                              f"{sorted(M.SHEET_OUTPUTS)}) and a number value")
     elif kind == "page_plot":
         if not isinstance(args, dict) or set(args) != {"plot"} or args.get("plot") not in M.PLOT_IDS[page]:
             ctx.error(ap, f"a page plot takes plot: one of {list(M.PLOT_IDS[page])}")
@@ -1256,10 +1279,12 @@ def _check_carry(ctx, puzzles) -> None:
         if not p.steps:
             continue
         drakes = [u.split(":", 1)[1] for u in p.uses if u.startswith("breed:")]
-        if len(drakes) != 1:
-            ctx.error(("puzzles", i, "use"), "a puzzle in an economy chapter flies exactly one breed (its carry limit applies)")
-        elif drakes[0] not in eco.carry_limit_kg:
-            ctx.error(("puzzles", i, "use"), f"economy.yaml has no carry limit for '{drakes[0]}'")
+        mounts = [u.split(":", 1)[1] for u in p.uses if u.startswith("mount:")]
+        if len(drakes) != 1 or len(mounts) > 1:
+            ctx.error(("puzzles", i, "use"), "a puzzle in an economy chapter flies exactly one breed (its carry limit "
+                      "applies), or names the one drake that carries the glass with mount:<id>")
+        elif (mounts or drakes)[0] not in eco.carry_limit_kg:
+            ctx.error(("puzzles", i, "use"), f"economy.yaml has no carry limit for '{(mounts or drakes)[0]}'")
     for i, p in enumerate(puzzles):
         if p.stars.thrift is not None and (not p.steps or p.chapter not in eco.budgets):
             ctx.error(("puzzles", i, "stars", "thrift"), "thrift stars need a design that flies and a budget for the chapter in economy.yaml")

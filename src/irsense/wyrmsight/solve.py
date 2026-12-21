@@ -27,7 +27,7 @@ import yaml
 
 from .. import __version__
 from . import model as M
-from .judge import JudgeError, _interval, _metric, evaluate_step, puzzle_config, step_config, swapc_of
+from .judge import JudgeError, _holds, _interval, _metric, evaluate_step, puzzle_config, step_config, swapc_of
 from .ledger import Ledger
 from .loader import DATA_DIR, load_campaign, page_config
 from ..guided import merge
@@ -95,38 +95,62 @@ def evaluate(campaign: M.Campaign, ledger: Ledger, p: M.Puzzle, candidate: dict)
         notices += [dict(step=s.label, reason=n["reason"]) for n in st["envelope_notices"]]
         if worst is None or (bound < worst if req.op in (">=", ">") else bound > worst):
             worst = bound
+    # further requirements are fixed authoring values (Chapter 4's "the cup must not overflow"): a design that breaks one
+    # is blocked, like one over the carry limit
+    broken = []
+    for r in p.requirement[1:]:
+        for s in p.steps:
+            if r.steps and s.label not in r.steps:
+                continue
+            st = evaluate_step(p.page, step_config(campaign, p, overrides, s.overrides))
+            iv = _interval(r.metric, _metric(r.metric, r.args, st), st)
+            if iv is None or not _holds(r.op, iv, r.value):
+                broken.append(f"{r.metric} {r.op} {r.value:g} at {s.label}")
     carry = swapc_of(campaign, p, overrides, ledger)[1]
-    return dict(candidate=candidate, steps=steps, worst=worst, notices=notices,
-                over_carry=bool(carry is not None and not carry["passed"]), weight_kg=carry["weight_kg"] if carry else None)
+    over = bool(carry is not None and not carry["passed"])
+    return dict(candidate=candidate, steps=steps, worst=worst, notices=notices, over_carry=over, broken=broken,
+                blocked=over or bool(broken), weight_kg=carry["weight_kg"] if carry else None)
 
 
 def solve(campaign: M.Campaign, pid: str) -> dict:
     p = campaign.puzzles.get(pid)
     if p is None:
         raise SolveError(f"unknown puzzle {pid!r}")
-    if p.solve is None or len(p.requirement) != 1:
+    if p.solve is None or not p.requirement:
         raise SolveError(f"{pid} has no solve: block (only requirement puzzles are solved)")
+    if any(M.is_placeholder(r.value) for r in p.requirement[1:]):
+        raise SolveError(f"{pid}: only the first requirement is solved; the others are fixed values")
     if p.requirement[0].op not in (">=", ">"):
         raise SolveError("only >= requirements are solved in slice one")
     led = reference_ledger(campaign, pid)
     rows = [evaluate(campaign, led, p, c) for c in candidates(p)]
     rule = p.solve["rule"]
     if rule == "split":
-        ranked = sorted(rows, key=lambda r: -r["worst"])
-        best, second = ranked[0], ranked[1]
-        if not best["worst"] > second["worst"] * SPLIT_MIN_RATIO:
-            raise SolveError(f"{pid}: the best two choices are within {SPLIT_MIN_RATIO - 1:.0%} "
-                             f"({best['worst']:.3g} vs {second['worst']:.3g}): no real decision")
-        value = sig_round(math.sqrt(best["worst"] * second["worst"]), 3)
-        ref, must_fail = best["candidate"], [r["candidate"] for r in ranked[1:]]
+        # a choice over the carry limit (or breaking a fixed requirement) can't win however far it sees (Chapter 4's
+        # scout glass): when exactly one choice is left, the requirement is its worst step rounded down, as for "at"
+        free = sorted((r for r in rows if not r.get("blocked")), key=lambda r: -r["worst"])
+        if not free:
+            raise SolveError(f"{pid}: every choice is over the carry limit or breaks a fixed requirement")
+        if len(free) == 1:
+            best = free[0]
+            if not any(r["worst"] >= best["worst"] for r in rows if r.get("blocked")):
+                raise SolveError(f"{pid}: the one carryable choice also reaches furthest: split by reach instead")
+            value = sig_round(best["worst"], 3, "down")
+        else:
+            best, second = free[0], free[1]
+            if not best["worst"] > second["worst"] * SPLIT_MIN_RATIO:
+                raise SolveError(f"{pid}: the best two choices are within {SPLIT_MIN_RATIO - 1:.0%} "
+                                 f"({best['worst']:.3g} vs {second['worst']:.3g}): no real decision")
+            value = sig_round(math.sqrt(best["worst"] * second["worst"]), 3)
+        ref, must_fail = best["candidate"], [r["candidate"] for r in sorted(rows, key=lambda r: -r["worst"]) if r is not best]
     elif rule == "at":
         key = p.unlocked[0].key
         d = p.solve["design"][key]
         at = next(r for r in rows if r["candidate"][key] == float(d))
-        if at["over_carry"]:
-            raise SolveError(f"{pid}: the authored design is over the drake's carry limit")
+        if at["blocked"]:
+            raise SolveError(f"{pid}: the authored design is over the drake's carry limit or breaks a fixed requirement")
         value = sig_round(at["worst"], 3, "down")
-        ok = [r for r in rows if r["worst"] >= value and not r["over_carry"]]
+        ok = [r for r in rows if r["worst"] >= value and not r["blocked"]]
         bad = [r for r in rows if r["worst"] < value]
         if not ok or not bad:
             raise SolveError(f"{pid}: every swept design {'passes' if not bad else 'fails'}: no real decision")
@@ -136,12 +160,13 @@ def solve(campaign: M.Campaign, pid: str) -> dict:
         if not side:
             raise SolveError(f"{pid}: no failing design on the far side of the reference solution")
         must_fail = [(max if p.solve["objective"] == "min" else min)(side, key=lambda r: r["candidate"][key])["candidate"]]
-        # an economy chapter: the nearest design that meets the reach but is too heavy to carry fails too
-        heavy = [r for r in rows if r["over_carry"] and r["worst"] >= value]
+        # an economy chapter: the nearest design that meets the reach but is too heavy to carry (or breaks a fixed
+        # requirement) fails too
+        heavy = [r for r in rows if r["blocked"] and r["worst"] >= value]
         if heavy:
             must_fail.append(min(heavy, key=lambda r: abs(r["candidate"][key] - ref[key]))["candidate"])
     else:
-        if rows[0]["over_carry"]:
+        if rows[0]["blocked"]:
             raise SolveError(f"{pid}: the reference ledger's design is over the drake's carry limit")
         value = sig_round(rows[0]["worst"], 2, "down")
         ref, must_fail = None, []
@@ -158,9 +183,9 @@ def report(sol: dict) -> str:
     for r in sol["rows"]:
         cand = ", ".join(f"{k}={v}" for k, v in r["candidate"].items()) or "(reference ledger design)"
         steps = "; ".join(f"{k}: {_fmt(v['value'])}" for k, v in r["steps"].items())
-        mark = "pass" if r["worst"] >= sol["requirement"] and not r.get("over_carry") else "fail"
+        mark = "pass" if r["worst"] >= sol["requirement"] and not r.get("blocked") else "fail"
         lines.append(f"  {cand:<40} worst {r['worst']:.4g}  {mark}  [{steps}]" + (f"  envelope: {len(r['notices'])}" if r["notices"] else "")
-                     + (f"  weight {r['weight_kg']:.2f} kg" if r.get("weight_kg") is not None else "") + ("  OVER CARRY" if r.get("over_carry") else ""))
+                     + (f"  weight {r['weight_kg']:.2f} kg" if r.get("weight_kg") is not None else "") + ("  OVER CARRY" if r.get("over_carry") else "") + "".join(f"  BREAKS {b}" for b in r.get("broken", ())))
     lines.append(f"  requirement: {sol['metric']} {sol['op']} {sol['requirement']:g}")
     lines.append(f"  reference solution: {sol['reference_solution']}")
     lines.append(f"  must fail: {sol['must_fail']}")

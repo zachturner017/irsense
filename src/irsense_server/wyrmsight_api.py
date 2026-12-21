@@ -67,7 +67,8 @@ def _carry(c: M.Campaign, p: M.Puzzle) -> dict | None:
         return None
     from irsense.wyrmsight.economy import load
     drake = J.drake_of(p)
-    return dict(drake=c.breeds[drake].name, limit_kg=load().carry_limit_kg[drake])
+    name = c.breeds[drake].name if drake in c.breeds else drake.replace("-", " ").capitalize()   # a mount need not be hunted
+    return dict(drake=name, limit_kg=load().carry_limit_kg[drake])
 
 
 def puzzle_public(p: M.Puzzle, c: M.Campaign | None = None) -> dict:
@@ -80,6 +81,8 @@ def puzzle_public(p: M.Puzzle, c: M.Campaign | None = None) -> dict:
         e = dict(id=u.id, key=u.key, preset=u.preset, choices=list(u.choices) if u.choices else None, min=u.min, max=u.max)
         if u.key:
             e["control"] = controls[u.key]
+            if e["control"]["type"] == "float_or_choice":       # unlocked as a number only (Chapter 4's integration time)
+                e["control"] = {k: v for k, v in e["control"].items() if k != "choices"} | {"type": "float"}
         unlocked.append(e)
     return dict(**puzzle_summary(p), brief=_text(p.brief),
                 predict=dict(kind=p.predict.kind, prompt=_text(p.predict.prompt),

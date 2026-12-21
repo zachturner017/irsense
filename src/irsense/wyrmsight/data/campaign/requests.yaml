@@ -49,3 +49,21 @@ requests:
       a glow-colour chosen by daylight may not hold through the night.
     pass_text: >
       Your design holds in the small hours and at dusk too. The breakdown below shows what the night changes.
+
+  # Chapter 4 (Zach, 2026-12-21: "Weigh the boiler's fuel"): from the lock of 4.2 every patrol lasts four hours, so the
+  # boiler carries fuel for the instrument's whole power draw (economy.yaml swapc.fuel). It adds no steps; it re-weighs
+  # every economy Proving. The reference glass fits (5.42 kg of 6 kg); a heavier lens chosen in 3.2 may not, and then
+  # the request reopens the lens width (game doc: "the frost engine's weight pushes the dragon over its carry limit").
+  - id: cr-long-patrol
+    title: The long patrols begin
+    on_lock: ch4-p2-frost
+    patrol_h: 4.0
+    reopens: [ch3-p2-aperture]
+    mentors: [quartermaster, wing-marshal]
+    text: >
+      Orders from the Wing Marshal: with the Ember wyrm abroad, every patrol now lasts four hours. The Quartermaster
+      reminds the guild that the frost engine, the gimbal and the crystal all run off the drake's boiler, and the
+      boiler's fuel rides on the saddle.
+    pass_text: >
+      Your glass and its fuel still fit on the copper drake. The Quartermaster's ledger now counts the fuel for the
+      patrol.

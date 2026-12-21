@@ -40,6 +40,8 @@ METRICS: dict[str, dict] = {
     "range_pd90_ratio": dict(scope="puzzle", pages=("irst", "imager"), unit="", args=("num", "den")),
     "crossover_hours": dict(scope="step", pages=("imager",), unit="h", args=()),
     "airy_diameter_um": dict(scope="pure", pages=("irst", "imager"), unit="µm", args=("wavelength_um", "f_number")),
+    # Chapter 4 (4.1): how long a steady charge takes to fill the crystal cup
+    "fill_time_ms": dict(scope="pure", pages=("irst", "imager"), unit="ms", args=("full_well_e", "e_per_ms")),
 }
 REQUIREMENT_METRICS = ("range_pd90_km", "range_pd50_km", "range_pd90_cum_km", "snr_at_km", "well_fill_max", "background_fill_max",
                        "false_alarms_per_hour", "revisit_s")
@@ -56,6 +58,9 @@ SUPPORT_KINDS = ("card", "derivation", "worked_example")       # how an equation
 HINT_TIERS = ("nudge", "equation", "worked_example", "first_step")   # the hint ladder, in the order it is climbed
 METHOD_KINDS = ("slice_table", "spectrum_plot", "page_plot",    # how an estimate is reached (principle 4)
                 "spec_sheet")                                    # the glass's data sheet: config values to work from
+# Engine numbers a spec sheet row may show instead of a config value (Chapter 4): name -> unit. Checked against the
+# engine by tests/wyrmsight/test_content.py, so the sheet never disagrees with the simulator.
+SHEET_OUTPUTS = {"background_e_per_ms": "e⁻/ms"}
 LESSON_SECTION_KINDS = ("text", "plot", "equation", "derivation")
 LESSON_PLOTS = ("spectrum",)                                    # plots a lesson can show (served by formulas.py)
 

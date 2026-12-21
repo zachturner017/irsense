@@ -2089,7 +2089,7 @@ use placeholders (the map strip and the Alchemist's portrait) and the art list b
 - [x] **C4-3 Readout (E2).** Frame rate from the readout; windowing as the way to go faster. Unlocks 4.4.
 - [x] **C4-4 The Ember wyrm (E3).** The breed, its breath, tests that MWIR sees the breath and LWIR barely does, and
   that the band centre is absorbed over long paths. Unlocks 4.5.
-- [ ] **C4-5 Chapter 4 content.** Lessons (photon and thermal crystals; the crystal cup and drinking time; cold and
+- [x] **C4-5 Chapter 4 content.** Lessons (photon and thermal crystals; the crystal cup and drinking time; cold and
   dark current; reading the crystal out; the glow of hot gas), puzzles, the Fourth Proving, all numbers frozen by
   solve/freeze. Proposed puzzles (mine; the doc gives only the area, the decisions and the Proving):
   - 4.1 The Crystal Cup (estimate): from a data sheet, how many milliseconds of the noon sky fill the cup.
@@ -2290,3 +2290,70 @@ Zach said "Go" after reviewing C4-3.
 - **W74. The glowing-gas model (E3).** Illustrative band shapes, not line-by-line or measured gas emission; the widths
   are chosen so the wings survive the 5 cm⁻¹ band model's air, which is itself the limit on how well the loss of the
   band centre is shown. It adds keys to the IRST source, off by default.
+
+### Chapter 4 task C4-5 results: lessons, puzzles and the Fourth Proving (2026-12-21)
+
+Zach said "Go" after reviewing C4-4, and chose "A scout glass where uncooled wins" for the crystal choice.
+
+**What the simulator said about the proposed puzzles.** Two findings reshaped them (my proposal, not the doc's):
+- The Middle Glow cup never fills within a frame on the patrol. At Steaming South noon the background pours in
+  396,200 electrons a millisecond, so the 10 million cup fills in 25 ms against the 10 ms longest drinking time. Noon
+  and 03:00 differ by only 10-20 %. So "don't overflow at noon, don't starve at night" has no window on the patrol
+  glass, and 4.2 as proposed could not work. (A smaller cup was tried and rejected: see the next point.)
+- The Third Proving has about 1 % of reach to spare (64.6 km against 64.0). Change requests re-run every passed Proving
+  with the whole ledger, so any Chapter 4 lock that costs the patrol reach (a shorter drinking time, a smaller cup, a
+  faster frame, a warmer crystal) reopens Chapter 3, and often nothing can recover it. So Chapter 4 locks only what
+  keeps the earlier Provings: crystal warmth (85 K) and how the crystal is read (while drinking).
+
+**The chapter** (`data/campaign/ch4.yaml`; lessons by the Alchemist, the Clockwright and the Old Rider):
+- **4.1 The Crystal Cup** (estimate, no lock): from the crystal's data sheet (cup, longest drinking time, and the noon
+  charge from the simulator), how long the noon sky takes to fill the cup (25.2 ms); predict whether it fills within
+  10 ms (no). The misconception note says a Far Glow crystal's cup fills in under a millisecond at the same noon.
+  New equation card "How long the cup takes to fill" (`formulas.fill_time_ms`).
+- **4.2 The Frost Engine** (choose, no lock; Zach's choice): a light near-watch glass (50 mm, 100 mm, F/2) for Old Rider
+  Hask's scout drake. The cooled crystal reaches 52.3 km in the Steaming South but weighs 4.12 kg against the scout's
+  3.5 kg; the uncooled warming lattice reaches 22.9 km at 2.92 kg. The requirement is 22.8 km, so uncooled is right.
+  The patrol glass stays cooled.
+- **4.3 Cold Enough** (optimize, locks crystal warmth): the warmest crystal that keeps the patrol's reach at noon, 03:00
+  and dusk. Dark charge fills the cup: 77-90 K costs a few hundredths of a km, 101 K costs 3.5 km, 113 K halves the
+  reach. Taken at 85 K (64.6 km), because at 88 K the Second Proving's old F/12 glass falls short (30.999 against
+  31.0 km): its grains see so little sky that dark charge counts sooner. Reference 85 K, must-fail 89 K.
+- **4.4 How Should It Be Read?** (choose, locks the readout mode): at 100 frames a second a full frame takes 8.2 ms to
+  read. Integrate-then-read leaves 1.8 ms and 52.7 km; integrate-while-read keeps 10 ms and 64.5 km. Requirement
+  58.4 km.
+- **4.5 The Ember Wyrm** (choose glow-colour, no lock): the breathing Ember wyrm, hunted from the copper drake. Middle
+  Glow beyond 90 km, Far Glow 47.8 km; requirement 65.6 km.
+- **The Fourth Proving**: Frostmarch noon and 03:00, Steaming South noon, 03:00 and dusk, and the breathing Ember wyrm;
+  reach 64 km (reference 64.5 km); no cup may overflow (background fill at most 1, a fixed second requirement); the
+  copper drake carries 5.42 kg with the long patrol's fuel. Depends on 2.1, 2.3, 3.2, 3.3, 4.3, 4.4.
+- **The long patrols begin** (`cr-long-patrol`): fires on 4.2's lock, four-hour patrols, reopens 3.2's lens width. The
+  reference glass fits (5.42 of 6 kg); a heavier lens may not, and then the lens is reopened.
+- **Thrift stars** on 4.3, 4.4 and the Proving against a Chapter 4 budget (6 kg, 60 W, 1,000 silver), cut-offs
+  [1.0, 0.95, 0.91] so the reference design with its fuel (0.90 of the weight budget) earns three.
+
+**Game-layer additions (no engine change).**
+- `mount:<id>` in a puzzle's `use`: the drake that carries the glass when it is not the one hunted (4.2's scout, 4.5's
+  Ember wyrm). It sets the carry limit only; a mount may be a carry limit in `economy.yaml` without being a breed.
+- A `crystal` preset family (`data/crystals.yaml`): `cooled` is exactly the MWIR preset; `uncooled` is a Far Glow
+  warming lattice with the engine's default 50 mK NETD.
+- Spec sheets may show an engine number (`output: background_e_per_ms`, checked against the simulator by a test) and
+  take a title. Integration time (`float_or_choice`) can be unlocked as a number.
+- `solve` treats extra requirements as fixed values: a design that breaks one is blocked like one over the carry limit,
+  and the split rule leaves out blocked choices (4.2).
+- Web: labels for the crystal and readout choices, the sheet's title, the carry line names the mount. No new screens:
+  Chapter 4 plays on the existing ones with placeholders (C4-6 checks it in the browser).
+
+**Tests.** `tests/wyrmsight/test_ch4_claims.py` (8: every stated number against the simulator, the scout's carry,
+85 K against 88 K on the earlier Provings, the readout times, the mount, the Proving with fuel and no overflow, the
+crystal presets); content-rule tests for mounts, sheet rows and fixed requirements; older tests updated for five
+chapters, the new request and the reference path. pytest 895 passed, 5 skipped; Playwright 76/76.
+
+**Deviations.**
+- **W75. Chapter 4's puzzles differ from the proposal.** The noon-overflow window (proposed 4.2) can't happen on the
+  Middle Glow patrol, and Chapter 3's 1 % reach margin rules out Chapter 4 locks that cost reach, so the cup and the
+  breath are taught without a lock, the crystal kind on a scout glass (Zach's choice), and crystal warmth and the
+  readout mode are the locks. The doc's Proving rule "without overflowing the well at noon or starving at night" is
+  kept as the Fourth Proving's fixed no-overflow requirement plus its noon, 03:00 and dusk steps.
+- **W76. Game rules added for Chapter 4.** The scout drake's 3.5 kg carry limit and Chapter 4's budget and thrift
+  cut-offs are invented, labelled in `economy.yaml` and the puzzle comments.
+

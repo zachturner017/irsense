@@ -59,11 +59,14 @@ def test_reference_path_only_reports_the_redeploy_pass(camp):
     assert r["step"] == "Steaming South noon" and r["dominant_stage"] == "transmission"
     assert r["mentors"][0]["id"] == "weather-scholar"
     assert r["attribution"]["new"] < r["attribution"]["old"]
-    assert all(not v for k, v in seen.items() if k not in ("ch1-proving", "ch3-p1-blur"))
+    assert all(not v for k, v in seen.items() if k not in ("ch1-proving", "ch3-p1-blur", "ch4-p2-frost"))
     # Night raids (W67) fires on 3.1 and reports a pass on both locked Provings
     rs = seen["ch3-p1-blur"]
     assert [(r["id"], r["proving"], r["passed"]) for r in rs] == [("cr-night-raids", "ch1-proving", True),
                                                                   ("cr-night-raids", "ch2-proving", True)]
+    # the long patrols (C4-5) fire on 4.2 and re-weigh the one economy Proving locked so far: the fuel fits
+    rs = seen["ch4-p2-frost"]
+    assert [(r["id"], r["proving"], r["passed"]) for r in rs] == [("cr-long-patrol", "ch3-proving", True)]
 
 
 def test_redeploy_with_the_wrong_glow_reopens_the_proving(camp, before_proving):

@@ -54,3 +54,31 @@ concepts:
     text: >
       A longer focal length makes each pixel look at a smaller patch of sky, so a drake's light stands out against less
       background. But the whole view gets narrower, so searching a wide sector takes more looks and more time.
+  # Chapter 4: the Alchemist's crystal (docs/PLAN.md, "Wyrmsight Chapter 4")
+  - id: well-capacity
+    name: The crystal cup
+    text: >
+      Each crystal grain turns heat-light into charge and holds it in a cup until the frame is read. The drinking time
+      is how long it collects. The background pours in too, and a cup that overflows gives a blank frame.
+  - id: photon-thermal
+    name: Two kinds of crystal
+    text: >
+      A heat-drinking crystal (photon detector) turns each bit of light into charge; it must be kept very cold. A warming
+      lattice (microbolometer) is warmed by the light and measures the change; it needs no frost engine but is much
+      less sensitive.
+  - id: dark-current
+    name: Dark charge
+    text: >
+      A crystal makes charge of its own even in the dark, and far more when it is warm. The dark charge fills the cup
+      and adds noise, so a cooled crystal sees only while it stays cold enough.
+  - id: readout
+    name: Reading the crystal out
+    text: >
+      Every frame the crystal's grains are read out one after another, which takes time. Reading while the next frame
+      drinks keeps the drinking time; drinking, then reading, gives up the reading time.
+  - id: gas-emission
+    name: The glow of hot gas
+    text: >
+      Hot gas glows only in narrow colours of its own: carbon dioxide near 4.3 µm and water near 2.7 µm. Cold air drinks
+      the very centre of those colours, but the hot breath glows wider, and its edges reach the glass.
+

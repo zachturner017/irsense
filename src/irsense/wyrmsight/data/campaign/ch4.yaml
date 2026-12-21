@@ -1,0 +1,466 @@
+# Chapter 4: The Alchemist's Crystal (detectors). Plan in docs/PLAN.md, "Wyrmsight Chapter 4" and task C4-5. The
+# economy applies (design rules, SWaP-C, the carry limit), and from 4.2's lock the long patrol's fuel weighs too
+# (cr-long-patrol). PLACEHOLDERs are set by solve/freeze.
+#
+# What the simulator showed when this chapter was written (C4-5, PLAN.md): the Middle Glow crystal's cup never fills
+# within a frame on the patrol, and Chapter 3's Third Proving has only about 1 % of reach to spare. So no Chapter 4
+# lock may cost the patrol reach: the cup (4.1) and the breath (4.5) are taught without a lock, the crystal kind on a
+# separate scout glass (4.2), and the locks that remain (crystal warmth, how it is read) are chosen so the earlier
+# Provings still hold.
+chapter:
+  id: ch4
+  number: 4
+  title: The Alchemist's Crystal
+  beat: The Alchemist grows the first crystal, and the Ember wyrm appears.
+  economy: true
+  plots:
+    irst: [budget, scan]
+
+lessons:
+  - id: ch4-l1-cup
+    before: ch4-p1-cup
+    title: The Crystal Cup
+    mentor: alchemist
+    story: >
+      Alchemist Mirelle Quane lifts a crystal from its bath of frost. It is no bigger than a fingernail, and she says each
+      of its grains is a tiny cup.
+    teaches: [well-capacity]
+    builds_on: [detection-range, band-preset]
+    sections:
+      - text: >
+          Each crystal grain turns the heat-light that falls on it into charge, and holds the charge in a small cup until
+          the frame is read. The drinking time is how long the grain collects before it is read.
+      - text: >
+          The drake's glow is only a trickle into the cup. The sky behind it, the glow of the glass and the crystal's own
+          dark charge pour in all the time, and far more of it.
+      - text: >
+          A longer drinking time collects more of the drake, so it stands out better against the noise. But if the cup
+          overflows, the grain reads full whatever is in front of it, and the frame is blank.
+      - {equation: fill-time}
+      - text: >
+          The Far Glow pours far more heat-light into the cup than the Middle Glow, because a warm sky glows most in the
+          Far Glow. Its cups fill much sooner.
+  - id: ch4-l2-kinds
+    before: ch4-p2-frost
+    title: Two Kinds of Crystal
+    mentor: alchemist
+    story: >
+      Mirelle keeps two trays on her bench: frosted crystals in a sealed flask, and thin warm lattices that need no
+      frost at all.
+    teaches: [photon-thermal]
+    builds_on: [well-capacity, swapc]
+    sections:
+      - text: >
+          A heat-drinking crystal turns each bit of light into charge. It is very sensitive, but only when it is kept
+          bitterly cold, so it sits in a flask behind a frost engine, with a cold hood around its view.
+      - text: >
+          A warming lattice works another way: the heat-light warms it a little, and the lattice measures how much. It
+          needs no frost engine and works in the Far Glow, but it is much less sensitive, and it likes fast glass.
+      - text: >
+          The frost engine weighs, draws power and costs silver. Where the reach is long, the cold crystal earns it.
+          Where the reach is short and the saddle is small, the warming lattice can be the better choice.
+  - id: ch4-l3-cold
+    before: ch4-p3-cold
+    title: Cold Enough
+    mentor: alchemist
+    story: >
+      Mirelle taps the frost engine's gauge. Every degree it holds costs the boiler, and she wants to know how warm the
+      crystal may run.
+    teaches: [dark-current]
+    builds_on: [well-capacity, photon-thermal]
+    sections:
+      - text: >
+          A heat-drinking crystal makes charge of its own even in the dark. Cold, there is almost none. As it warms, the
+          dark charge grows very fast, many times over for every few degrees.
+      - text: >
+          The dark charge pours into the cup like the sky does. Once it is large, the cup fills before the drake's glow
+          has had time to collect, so the drinking time must be cut short and the reach falls quickly.
+      - text: >
+          So there is a warmest temperature at which the crystal still sees as far as it must. Colder than that is safe;
+          warmer, and the reach falls away.
+  - id: ch4-l4-readout
+    before: ch4-p4-readout
+    title: Reading the Crystal
+    mentor: clockwright
+    story: >
+      Clockwright Tamsin Gear has opened the crystal's case and is counting the ticks of the little clock that reads it.
+    teaches: [readout]
+    builds_on: [well-capacity]
+    sections:
+      - text: >
+          After each drink the grains are read out one after another through a few outputs, ticked by a clock. Reading a
+          whole crystal takes time: the number of grains divided by how many can be read each tick.
+      - text: >
+          The crystal can drink, then be read, then drink again. Then every frame gives up the reading time, and less is
+          left for drinking.
+      - text: >
+          Or it can be read while the next frame is already drinking. Then the whole frame is left for drinking, as long
+          as the reading finishes within it.
+      - text: >
+          Reading fewer rows, a window, is faster, but it narrows the view, so the glass needs more steps to search the
+          sector.
+  - id: ch4-l5-breath
+    before: ch4-p5-ember
+    title: The Glow of Hot Gas
+    mentor: old-rider
+    story: >
+      Old Rider Hask has seen an Ember wyrm breathe. He says the heat-glass flared like a beacon, then the wyrm turned
+      away and was hard to find again.
+    teaches: [gas-emission]
+    builds_on: [absorption, band-preset, spectrum]
+    sections:
+      - text: >
+          A warm body glows in every colour, smoothly. Hot gas is different: it glows only in narrow colours of its own.
+          The Ember wyrm's breath is mostly carbon dioxide and water, which glow near 4.3 µm and 2.7 µm.
+      - text: >
+          Both colours lie inside or near the Middle Glow. The Far Glow holds almost none of them, so a Far Glow crystal
+          barely sees the breath at all.
+      - text: >
+          The cold air holds the same carbon dioxide, and it drinks the very centre of the colour within a few
+          kilometres. But the breath is hot, so its colour is wider than the air's thirst, and its edges reach the glass.
+
+puzzles:
+  - id: ch4-p1-cup
+    type: estimate
+    page: irst
+    title: The Crystal Cup
+    mentor: alchemist
+    story: >
+      Before she grows a second crystal, Mirelle wants to know how close the patrol glass's crystal comes to
+      overflowing on the hottest, brightest patrol: noon in the Steaming South.
+    teaches: [well-capacity]
+    needs: [fill-time]
+    support: {fill-time: [card, worked_example]}
+    method:
+      kind: spec_sheet
+      args:
+        title: The crystal's data sheet
+        # the patrol glass's crystal as Chapter 3 left it, and the charge the noon sky pours in (checked against the
+        # simulator by tests/wyrmsight/test_content.py, test_chapter_four_numbers_match_the_design)
+        rows:
+          - {label: Crystal cup (well capacity), key: detector.full_well_e, value: 10000000.0}
+          - {label: Longest drinking time, key: detector.max_integration_ms, value: 10.0}
+          - {label: "Charge from the noon sky, glass and crystal", output: background_e_per_ms, value: 396200.0}
+    hints:
+      nudge: The cup holds a fixed amount, and the sky pours in at a steady rate. How long until it is full?
+      equation: fill-time
+      worked_example: fill-time
+      first_step: Divide the cup, 10,000,000 electrons, by the charge that pours in each millisecond.
+    brief: >
+      Work out how many milliseconds of the Steaming South's noon sky fill the crystal's cup, and compare it with the
+      longest drinking time the crystal allows.
+    use: [breed:copper-drake, region:steaming-south, setting:darkglass-watch]
+    base:
+      site: {local_hour: 12.0}
+      atmosphere: {visibility_km: 5.0}        # authoring input: the coast haze of Chapter 2's Proving
+    predict:
+      kind: choice
+      prompt: Will the noon sky fill the cup within the longest drinking time, 10 ms?
+      choices: ["yes", "no"]
+      # decided by the exact fill time against the crystal's longest drinking time in this puzzle's config
+      resolve: {compare_answer: {answer: fill, than: detector.max_integration_ms, below: "yes", above: "no"}}
+      reasons:
+        - id: brightest-sky
+          text: Noon in the Steaming South is the brightest sky there is, so the cup must fill quickly.
+          note: >
+            It is the brightest sky the patrol meets, but the Middle Glow takes in only a small part of a warm sky's
+            glow. The cup takes about two and a half times the longest drinking time to fill.
+        - id: middle-glow-trickle
+          text: The Middle Glow takes in only a little of a warm sky's glow, so the cup fills slowly.
+          note: >
+            That is it. A warm sky glows mostly in the Far Glow; the Middle Glow's share fills the cup in about 25 ms,
+            well past the 10 ms the crystal ever drinks.
+        - id: big-cup
+          text: The cup holds ten million electrons, which is too many to fill.
+          note: >
+            Ten million is a lot, but the sky pours in hundreds of thousands every millisecond. It is the Middle Glow's
+            small share of the sky that keeps the cup from filling within 10 ms, not the size of the cup alone.
+    answer:
+      - id: fill
+        kind: number
+        metric: fill_time_ms
+        args: {full_well_e: 10000000.0, e_per_ms: 396200.0}
+        unit: ms
+        prompt: Time for the noon sky to fill the cup
+        tolerance: {rel: 0.1}      # game rule: a calculation from the card, within 10 %
+    debrief:
+      misconceptions:
+        # claim checked in tests/wyrmsight/test_ch4_claims.py: the Far Glow crystal's cup (20 million electrons) fills
+        # in under a millisecond at the same noon
+        - id: sky-fills-everything
+          when: "yes"
+          text: >
+            The noon sky is bright, but the Middle Glow sees only a small part of it: the cup takes about 25 ms to
+            fill, two and a half times longer than the crystal ever drinks. A Far Glow crystal is another matter: at the
+            same noon its bigger cup fills in under a millisecond, so it must drink in short sips.
+
+  - id: ch4-p2-frost
+    type: choose
+    page: irst
+    title: The Frost Engine
+    mentor: quartermaster
+    story: >
+      Old Rider Hask wants a small glass on his scout drake to watch the near sky around the Aerie. The scout is a
+      lighter breed than the copper drake, and the Quartermaster has its saddle on his scales.
+    teaches: [photon-thermal, swapc]
+    hints:
+      nudge: The cooled crystal sees further, but it brings the frost engine. Watch the reach and the weight together.
+      first_step: Test-fire the cooled crystal and look at the weight against the scout drake's carry limit, then try the other.
+    brief: >
+      Choose the crystal for the scout drake's glass. It must meet the reach in both skies and stay within the scout
+      drake's carry limit.
+    use: [breed:copper-drake, mount:scout-drake, setting:darkglass-watch]
+    base:
+      # authoring input: the scout's own light glass (50 mm wide, 100 mm focal length, F/2, so the cooled crystal's
+      # cold stop clips nothing); the patrol glass's optics are not changed
+      optics: {aperture_diameter_m: 0.05, focal_length_m: 0.1}
+      site: {local_hour: 12.0}
+      atmosphere: {visibility_km: 5.0}        # authoring input: the coast haze of Chapter 2's Proving
+    steps:
+      - {label: Frostmarch, use: [region:frostmarch]}
+      - {label: Steaming South, use: [region:steaming-south]}
+    unlocked:
+      - {preset: crystal, choices: [cooled, uncooled]}
+    predict:
+      kind: choice
+      prompt: Which crystal should go on the scout drake's glass?
+      choices: [cooled, uncooled]
+      resolve: {reference_choice: crystal}     # the choice that passes (solve's split rule, with the carry limit)
+      reasons:
+        - id: cooled-sees-further
+          text: The cooled crystal sees much further, so it is always the better choice.
+          note: >
+            It does see further, more than twice as far in the Steaming South. But with its frost engine the glass is
+            too heavy for the scout drake, and a glass that can't fly sees nothing.
+        - id: weight-decides
+          text: The scout drake is small, so the frost engine's weight decides it.
+          note: >
+            That is it. Without the frost engine the warming lattice's glass fits on the scout's saddle and still meets
+            the near watch's reach.
+        - id: far-glow-wins
+          text: The warming lattice works in the Far Glow, and the Far Glow always sees further.
+          note: >
+            The Far Glow is not what decides it: in the Steaming South the cooled Middle Glow crystal sees much further.
+            The warming lattice wins here only because it needs no frost engine.
+    requirement:
+      - {metric: range_pd90_km, op: ">=", value: 22.8}
+    # the split rule leaves out a choice over the carry limit: the requirement is what the warming lattice reaches
+    solve: {rule: split, frozen_with: "0.2.0.dev0"}
+    test:
+      reference_solution: {crystal: uncooled}
+      must_fail: [{crystal: cooled}]
+
+  - id: ch4-p3-cold
+    type: optimize
+    page: irst
+    title: Cold Enough
+    mentor: alchemist
+    story: >
+      Back on the patrol glass, Mirelle wants the frost engine to work no harder than it must. She asks how warm the
+      crystal can run before the patrol loses reach.
+    teaches: [dark-current, well-capacity]
+    hints:
+      nudge: Warming the crystal costs nothing at first, then the reach falls quickly. Find where it starts to fall.
+      first_step: Test-fire the coldest and the warmest crystal, then work inward from the warm end.
+    brief: >
+      Choose the warmest crystal temperature that still meets the reach over the Steaming South, at noon, in the small
+      hours and at dusk.
+    use: [breed:copper-drake, region:steaming-south, setting:darkglass-watch]
+    base:
+      atmosphere: {visibility_km: 5.0}        # authoring input: the coast haze of Chapter 2's Proving
+    steps:
+      - {label: Noon, overrides: {site: {local_hour: 12.0}}}
+      - {label: "03:00", overrides: {site: {local_hour: 3.0}}}
+      - {label: Dusk, overrides: {site: {local_hour: 19.3}}}     # the night raids' dusk (requests.yaml)
+    unlocked:
+      - {key: detector.temperature_k, min: 77.0, max: 125.0}
+    predict:
+      kind: direction
+      prompt: As the crystal warms from 77 K to 125 K, does the reach grow or shrink?
+      resolve: {trend: {control: detector.temperature_k, same_within: 0.05}}
+      reasons:
+        - id: dark-fills-cup
+          text: A warmer crystal makes more dark charge, which fills the cup and adds noise.
+          note: >
+            That is it. The dark charge grows so fast that past a certain warmth it fills the cup before the drake's
+            glow can collect, and the reach collapses.
+        - id: warm-is-sensitive
+          text: A warmer crystal is livelier, so it drinks more light.
+          note: >
+            A heat-drinking crystal catches light just as well when warmer, but it also makes its own dark charge, and
+            that grows very fast with warmth. The noise and the full cup win.
+        - id: frost-is-weight
+          text: The temperature only changes the frost engine's work, not what the glass sees.
+          note: >
+            Up to a point that is true: a little warmer changes almost nothing. But past it the dark charge takes over
+            and the reach falls quickly.
+    requirement:
+      - {metric: range_pd90_km, op: ">=", value: 64.6}
+    # authoring input: the reach is what an 85 K crystal gives (a few hundredths of a kilometre short of 77 K); the sweep
+    # finds the warmest crystal that matches it. 85 K, not warmer: the Second Proving flies the old F/12 glass, whose
+    # grains see so little sky that the dark charge counts sooner, and at 88 K its Steaming South step falls short
+    # (tests/wyrmsight/test_ch4_claims.py), so the locked crystal keeps every earlier Proving
+    # thrift stars: spend against Chapter 4's budget (economy.yaml), where weight binds; the long patrol's fuel puts the
+    # reference design at 5.42 kg (0.9 of 6 kg), so three stars at 0.91 or less, two at 0.95, one up to the carry limit
+    stars: {thrift: [1.0, 0.95, 0.91]}
+    solve: {rule: at, design: {detector.temperature_k: 85.0}, points: 9, objective: max, frozen_with: "0.2.0.dev0"}
+    locks: [detector.temperature_k]
+    test:
+      reference_solution: {detector.temperature_k: 85.0}
+      must_fail: [{detector.temperature_k: 89.0}]
+
+  - id: ch4-p4-readout
+    type: choose
+    page: irst
+    title: How Should It Be Read?
+    mentor: clockwright
+    story: >
+      The Clockwright has timed the crystal's reading: a whole frame takes most of a hundredth of a second to read, and
+      the patrol glass takes a hundred frames every second.
+    teaches: [readout, well-capacity]
+    hints:
+      nudge: The reading takes time out of every frame, or runs alongside the next one. Which leaves more drinking time?
+      first_step: Test-fire one way of reading and look at the reach, then the other.
+    brief: >
+      Choose how the crystal is read out at a hundred frames a second, so the patrol glass still meets the reach over
+      the Steaming South.
+    use: [breed:copper-drake, region:steaming-south, setting:darkglass-watch]
+    base:
+      site: {local_hour: 12.0}
+      atmosphere: {visibility_km: 5.0}        # authoring input: the coast haze of Chapter 2's Proving
+    steps:
+      - {label: Steaming South}
+    unlocked:
+      - {key: readout.mode, choices: [itr, iwr]}
+    predict:
+      kind: choice
+      prompt: At a hundred frames a second, which way of reading keeps the patrol's reach?
+      choices: [itr, iwr]
+      resolve: {reference_choice: readout.mode}     # the choice that passes (solve's split rule)
+      reasons:
+        - id: reading-is-free
+          text: Reading takes no drinking time either way, so both keep the reach.
+          note: >
+            Reading takes real time: about 8 ms of every 10 ms frame. Drinking, then reading, leaves under 2 ms to
+            drink, and the reach falls a long way.
+        - id: overlap
+          text: Reading while the next frame drinks leaves the whole frame for drinking.
+          note: >
+            That is it. The reading fits inside the frame, so reading while drinking keeps the full 10 ms of drinking
+            time and the reach.
+        - id: one-at-a-time
+          text: Doing one thing at a time is cleaner, so drinking then reading sees further.
+          note: >
+            It is simpler, but it gives up the reading time from every frame. With about 8 ms of reading in a 10 ms
+            frame, too little drinking time is left.
+    requirement:
+      - {metric: range_pd90_km, op: ">=", value: 58.4}
+    # thrift stars as 4.3: three at 0.91 of the budget or less, two at 0.95, one up to the carry limit
+    stars: {thrift: [1.0, 0.95, 0.91]}
+    solve: {rule: split, frozen_with: "0.2.0.dev0"}
+    locks: [readout.mode]
+    test:
+      reference_solution: {readout.mode: iwr}
+      must_fail: [{readout.mode: itr}]
+
+  - id: ch4-p5-ember
+    type: choose
+    page: irst
+    title: The Ember Wyrm
+    mentor: old-rider
+    story: >
+      An Ember wyrm has been seen over the Steaming South, breathing fire as it hunts. The riders want to know which
+      glow-colour will catch it while it breathes.
+    teaches: [gas-emission, band-preset]
+    hints:
+      nudge: The breath glows only in narrow colours of its own. Which glow-colour holds them?
+      first_step: Test-fire the Middle Glow against the breathing wyrm, then the Far Glow.
+    brief: >
+      Choose the glow-colour that sees the breathing Ember wyrm furthest over the Steaming South. The copper drake
+      carries the glass.
+    use: [breed:ember-wyrm, mount:copper-drake, region:steaming-south, setting:darkglass-watch]
+    base:
+      site: {local_hour: 12.0}
+      atmosphere: {visibility_km: 5.0}        # authoring input: the coast haze of Chapter 2's Proving
+    steps:
+      - {label: Steaming South}
+    unlocked:
+      - {preset: band, choices: [MWIR, LWIR]}
+    predict:
+      kind: choice
+      prompt: Which glow-colour sees the breathing Ember wyrm further?
+      choices: [MWIR, LWIR]
+      resolve: {reference_choice: band}     # the choice that passes (solve's split rule)
+      reasons:
+        - id: breath-colours
+          text: The breath glows near 4.3 µm and 2.7 µm, which the Middle Glow holds.
+          note: >
+            That is it. The Middle Glow catches the breath's carbon dioxide glow, and the hot breath's wide edges
+            survive the air.
+        - id: hot-is-short
+          text: The breath is hot, and hot things glow at shorter wavelengths.
+          note: >
+            Hot things do peak at shorter wavelengths, but the breath is gas, which glows only in its own narrow
+            colours. Those colours happen to lie in the Middle Glow.
+        - id: air-eats-it
+          text: The air drinks the breath's colour, so the Far Glow sees further.
+          note: >
+            The air does drink the very centre of the colour, but the breath is hot and glows wider than the air's
+            thirst. Its edges arrive, and the Far Glow holds none of the breath's colours at all.
+    requirement:
+      - {metric: range_pd90_km, op: ">=", value: 65.6}
+    solve: {rule: split, frozen_with: "0.2.0.dev0"}
+    test:
+      reference_solution: {band: MWIR}
+      must_fail: [{band: LWIR}]
+
+  - id: ch4-proving
+    type: proving
+    page: irst
+    title: "The Fourth Proving: The Crystal Flies"
+    mentor: wing-marshal
+    story: >
+      The Marshal flies the patrol glass with its new crystal in both skies, by day and by night, and over the Steaming
+      South where the Ember wyrm hunts. The long patrol's fuel rides on the saddle too.
+    teaches: [dark-current, readout]
+    brief: >
+      Your locked glass, crystal warmth and way of reading must meet the reach in the Frostmarch and the Steaming South
+      at noon, in the small hours and at dusk, and against the breathing Ember wyrm. No cup may overflow, and the
+      copper drake must carry it all.
+    use: [breed:copper-drake, setting:darkglass-watch]
+    base:
+      atmosphere: {visibility_km: 5.0}        # authoring input: the coast haze of Chapter 2's Proving
+    steps:
+      - {label: Frostmarch noon, use: [region:frostmarch], overrides: {site: {local_hour: 12.0}}}
+      - {label: Frostmarch 03:00, use: [region:frostmarch], overrides: {site: {local_hour: 3.0}}}
+      - {label: Steaming South noon, use: [region:steaming-south], overrides: {site: {local_hour: 12.0}}}
+      - {label: Steaming South 03:00, use: [region:steaming-south], overrides: {site: {local_hour: 3.0}}}
+      - {label: Steaming South dusk, use: [region:steaming-south], overrides: {site: {local_hour: 19.3}}}
+      - {label: Ember wyrm, use: [region:steaming-south, breed:ember-wyrm], overrides: {site: {local_hour: 12.0}}}
+    predict:
+      kind: choice
+      prompt: Will your patrol glass meet the reach everywhere, with no cup overflowing, and stay within the carry limit?
+      choices: ["yes", "no"]
+      resolve: {verdict: {pass: "yes", fail: "no"}}     # decided by your own design's test-fire
+      reasons:
+        - id: each-held
+          text: The crystal warmth and the way of reading each kept the reach when I locked them.
+          note: >
+            That is why it holds: both were chosen against the Steaming South, the hardest sky, so the reach of the
+            Third Proving survives.
+        - id: cup-safe
+          text: The Middle Glow cup never fills within a frame, so nothing overflows.
+          note: >
+            Right. As 4.1 showed, the noon sky takes far longer than a frame to fill the Middle Glow cup.
+        - id: fuel-too-heavy
+          text: The long patrol's fuel might put the glass over the carry limit.
+          note: >
+            It could for a heavier glass, but the Third Proving's lens and the cooled crystal draw little enough power
+            that the fuel still fits on the copper drake.
+    requirement:
+      - {metric: range_pd90_km, op: ">=", value: 64.0}
+      - {metric: background_fill_max, op: "<=", value: 1.0}   # a full cup is a blank frame (C4-1); a fixed rule, not solved
+    # thrift stars as 4.3: three at 0.91 of the budget or less, two at 0.95, one up to the carry limit
+    stars: {thrift: [1.0, 0.95, 0.91]}
+    solve: {rule: reference, frozen_with: "0.2.0.dev0"}
+    depends_on: [ch2-p1-thirsty, ch2-p3-climb, ch3-p2-aperture, ch3-p3-focal, ch4-p3-cold, ch4-p4-readout]

@@ -71,6 +71,10 @@ swapc:
 # How much instrument each drake can carry on the saddle (the carry limit the judge checks).
 carry_limit_kg:
   copper-drake: 6.0
+  # Chapter 4 (4.2): Old Rider Hask's scout drake, a lighter breed that carries a small near-watch glass. 3.5 kg is a
+  # game rule chosen so the scout can lift a light glass with an uncooled crystal (about 3 kg) but not one that needs
+  # the frost engine (about 4 kg); see PLAN.md, Chapter 4 task C4-5.
+  scout-drake: 3.5
 
 # Thrift stars (Zach, 2026-12-21: from Chapter 4, backfilled to Chapter 3). A design's spend is its largest share of the
 # chapter's budget across weight, power and silver; a puzzle's stars.thrift cut-offs turn the spend into stars. Chapter
@@ -78,3 +82,5 @@ carry_limit_kg:
 # is the copper drake's carry limit, and power and silver are set loose enough not to bind.
 budgets:
   3: {weight_kg: 6.0, power_w: 60.0, cost_silver: 1000.0}
+  # Chapter 4: the same budget; the long patrol's fuel (cr-long-patrol) now weighs on it too
+  4: {weight_kg: 6.0, power_w: 60.0, cost_silver: 1000.0}

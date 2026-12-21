@@ -79,12 +79,20 @@ def airy_diameter_um(wavelength_um: float, f_number: float) -> float:
     return airy_factor() * wavelength_um * f_number
 
 
+def fill_time_ms(full_well_e: float, e_per_ms: float) -> float:
+    """Milliseconds a steady charge of ``e_per_ms`` electrons a millisecond takes to fill a cup of ``full_well_e``."""
+    if not (full_well_e > 0 and e_per_ms > 0):
+        raise ValueError("the cup and the charge must be positive")
+    return full_well_e / e_per_ms
+
+
 # Formulas an equation card may name: id -> (function, argument names). Worked examples and the check that every
 # equation can be evaluated use this table.
 FORMULAS = {
     "peak_wavelength_um": (peak_wavelength_um, ("temperature_k",)),
     "band_emission_fraction": (band_emission_fraction, ("lambda_min_um", "lambda_max_um", "temperature_k")),
     "airy_diameter_um": (airy_diameter_um, ("wavelength_um", "f_number")),
+    "fill_time_ms": (fill_time_ms, ("full_well_e", "e_per_ms")),
 }
 
 

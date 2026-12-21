@@ -206,6 +206,7 @@ puzzles:
     stars: {thrift: [1.0, 0.9, 0.8]}
     solve: {rule: at, design: {optics.aperture_diameter_m: 0.07}, points: 10, objective: min, frozen_with: "0.2.0.dev0"}
     locks: [optics.aperture_diameter_m]
+    reopened_by: [cr-long-patrol]
     test:
       reference_solution: {optics.aperture_diameter_m: 0.07}
       must_fail: [{optics.aperture_diameter_m: 0.06}, {optics.aperture_diameter_m: 0.1}]
