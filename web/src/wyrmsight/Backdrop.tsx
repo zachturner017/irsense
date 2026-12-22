@@ -54,6 +54,12 @@ const INDOOR_SCENES = new Set(["workshop"]);
  * Lensgrinder at his bench holding up the first darkglass, opaque black with only a reflection (germanium, not glass). */
 const CHAPTER_TITLE_CARD: Record<number, string> = { 1: "title-heat-of-wyrms", 2: "title-thirsty-sky", 3: "title-darkglass" };
 
+/** Chapter-end paintings (art E2 on): one finished painting, rider and drake in it, over the chapter's last card. A chapter
+ * not listed ends on its painted scene (Chapter 1) or, with none, on the world-map strip. E2 is the Second Proving's
+ * flight: the Marshal on the copper drake with the instrument behind the saddle, high in clear air over the peaks. E3 is
+ * the Third Proving's: the drake flying past a mountain fortress city. */
+const CHAPTER_END_PAINTING: Record<number, string> = { 2: "both-skies-end", 3: "darkglass-end" };
+
 export type Subject = "perched" | "wings-raised" | "flying";
 
 const ART = "wyrmsight/art";
@@ -67,6 +73,22 @@ const DRAKE: Record<Subject, { file: string; widths: [number, number]; ratio: nu
 
 export function titleCardFor(chapter: number | null | undefined): string | null {
   return chapter === null || chapter === undefined ? null : CHAPTER_TITLE_CARD[chapter] ?? null;
+}
+
+export function endPaintingFor(chapter: number | null | undefined): string | null {
+  return chapter === null || chapter === undefined ? null : CHAPTER_END_PAINTING[chapter] ?? null;
+}
+
+/** A chapter's end painting, over its closing card; decoration, so an empty alt. */
+export function EndPainting({ painting }: { painting: string }) {
+  const [ref, loaded, onLoad] = useLoaded();
+  return (
+    <figure className="ws-endpainting" aria-hidden="true" data-testid="ws-end-painting" data-painting={painting}>
+      <img ref={ref} onLoad={onLoad} data-loaded={loaded} src={`${ART}/end/${painting}-1680.webp`}
+        srcSet={`${ART}/end/${painting}-840.webp 840w, ${ART}/end/${painting}-1680.webp 1680w`}
+        sizes="(max-width: 600px) 135vw, (max-width: 1100px) 100vw, 1060px" width={1680} height={720} alt="" decoding="async" />
+    </figure>
+  );
 }
 
 /** The title card painting alone (no title), for the chapter map; decoration, so an empty alt. */

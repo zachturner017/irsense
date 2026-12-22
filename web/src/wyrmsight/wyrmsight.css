@@ -717,7 +717,22 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
   .ws-intro-map-split .ws-intro-map-part:first-child .ws-intro-place-part { bottom: auto; top: 8px; }
 }
 
-/* A chapter's end with no painted scene yet (Chapter 2 on): the world map strip of where its Proving flew heads the card,
+/* A chapter's end painting (art E2, E3), as tall as a title card. Anchored to the top, so the crop only takes the foot of the
+   painting and the drake's wing tips, claws and rider all stay in. */
+.ws-endpainting { position: relative; margin: 0; overflow: hidden; border-radius: 8px; border: 1px solid var(--border);
+  aspect-ratio: 1060 / 400; background: #5d6a70; }
+.ws .ws-endpainting img { display: block; width: 100%; height: 100%; max-width: none; object-fit: cover; object-position: 50% 0%;
+  opacity: 0; transition: opacity var(--ws-slow) var(--ws-ease); }
+.ws .ws-endpainting img[data-loaded="true"] { opacity: 1; }
+/* phones: the painting's full height, cropped from the left only, since the drake fills the right two thirds */
+@media (max-width: 600px) {
+  .ws-endpainting { aspect-ratio: 16 / 9; }
+  .ws .ws-endpainting img { object-position: 100% 50%; }
+  /* E3's drake spans the painting from wing tip to wing tip, so phones show all of it, uncropped */
+  .ws-endpainting[data-painting="darkglass-end"] { aspect-ratio: 7 / 3; }
+}
+
+/* A chapter's end with no painting yet (Chapter 4): the world map strip of where its Proving flew heads the card,
    taller than a brief's, with no portrait rising over it, so every place chip sits at the strip's foot. */
 .ws-end-banner { position: relative; margin: -16px 0 14px; }
 .ws-end-banner .ws-intro-map { height: 180px; border-radius: 8px 8px 0 0; }
