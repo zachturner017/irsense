@@ -10,7 +10,8 @@ const CHAPTER_BACKDROP: Record<number, string> = { 0: "aerie-dusk", 1: "aerie-du
 /** Screens painted with their own place, ahead of their chapter's backdrop: Chapter 2 travels to the coast and the north
  * (art B2 the Steaming South, B3 the Frostmarch, B5 the high patrol over the Steaming South's haze), and Valley Fog and
  * its lesson show art B4, the valley under the Aerie with the fog layer over it. Chapter 3 is cut at the Lensgrinder's
- * bench (art B6, the workshop) and flown over the coast at patrol height (B5) and in both skies. A screen not listed
+ * bench (art B6, the workshop) and flown over the coast at patrol height (B5) and in both skies; Chapter 4's lessons are
+ * taught at the Alchemist's crystal-works (art B8). A screen not listed
  * shows its chapter's backdrop, or, with none, the world-map strip in its card head. Keys are lesson, puzzle and
  * change-request ids. */
 const SCREEN_BACKDROP: Record<string, string> = {
@@ -35,9 +36,14 @@ const SCREEN_BACKDROP: Record<string, string> = {
   "ch3-p2-aperture": "high-patrol",
   "ch3-p3-focal": "high-patrol",
   "ch3-proving": "both-skies",
-  // Chapter 4 (no Chapter 4 art is approved yet): the patrol puzzles and the Ember wyrm fly the Steaming South sector at
-  // patrol height (B5) and the Fourth Proving both skies; the crystal-works lessons, 4.1 and the scout glass show the
-  // map strip until their paintings exist
+  // Chapter 4: the lessons at the Alchemist's crystal-works (art B8); the patrol puzzles and the Ember wyrm fly the
+  // Steaming South sector at patrol height (B5) and the Fourth Proving both skies; 4.1 (the Steaming South's noon sky)
+  // and the scout glass (the Aerie's near sky) are set elsewhere, so they keep the map strip
+  "ch4-l1-cup": "crystal-works",
+  "ch4-l2-kinds": "crystal-works",
+  "ch4-l3-cold": "crystal-works",
+  "ch4-l4-readout": "crystal-works",
+  "ch4-l5-breath": "crystal-works",
   "ch4-p3-cold": "high-patrol",
   "ch4-p4-readout": "high-patrol",
   "ch4-p5-ember": "high-patrol",
@@ -45,9 +51,9 @@ const SCREEN_BACKDROP: Record<string, string> = {
 };
 /** Which drake stands in each chapter's scene: Chapter 1 is about the copper drake, so it perches on the ledge; in Chapters 2
  * and 3 the riders are out on patrol, so it flies across the sky of the place (art D2), always in clear air above any haze
- * or fog. Indoor scenes (the Lensgrinder's workshop) have no drake. */
+ * or fog. Indoor scenes (the Lensgrinder's workshop, the Alchemist's crystal-works) have no drake. */
 const CHAPTER_SUBJECT: Record<number, Subject> = { 1: "perched", 2: "flying", 3: "flying", 4: "flying" };
-const INDOOR_SCENES = new Set(["workshop"]);
+const INDOOR_SCENES = new Set(["workshop", "crystal-works"]);
 
 /** Chapter title cards (art C1-C3): a text-free painting that opens the chapter; the game sets the title over it. C2 shows
  * the Steaming South's wet air drinking the distance: the near drake sharp, the far ones fading into the haze. C3 is the
@@ -155,7 +161,8 @@ function BlendImg({ file }: { file: string }) {
 
 /** A painted scene strip: B1 the Aerie at dusk (with a violet sky wash, since its painted sky runs grey to tan), B2 the
  * Steaming South, B5 its high patrol or B3 the Frostmarch, or the two blended for a Proving that flies both, or B4 the
- * valley under the Aerie, whose fog layer thickens with the sky, or B6 the Lensgrinder's workshop; a drake on top. A place away from the Aerie names itself
+ * valley under the Aerie, whose fog layer thickens with the sky, or B6 the Lensgrinder's workshop,
+ * or B8 the Alchemist's crystal-works; a drake on top. A place away from the Aerie names itself
  * on a solid chip, never on the paint, as the map strip it stands in for did. */
 export function Backdrop(props: { scene: string; subject?: Subject | null; hero?: boolean; compact?: boolean; place?: string | null; sky?: Sky | null }) {
   const { scene, subject, hero, compact, place } = props;

@@ -2104,7 +2104,17 @@ test("Chapter 4: the crystal cup, the scout's warming lattice, the long patrols,
   await afterChapterThree(page);
 
   // 4.1: the cup's fill time from the crystal's data sheet; the numbers read in full, as the card writes them
+  // the lessons are taught at the Alchemist's crystal-works (art B8), indoors, so no drake; 4.1 itself is set on the coast
+  const scene = page.getByTestId("ws-backdrop");
+  await expect(scene).toHaveAttribute("data-scene", "crystal-works");
+  await expect(scene).toHaveAttribute("data-subject", "");
+  await expect(scene.locator("img").first()).toHaveAttribute("data-loaded", "true");
+  await expect(page.getByTestId("ws-backdrop-place")).toHaveText("The Alchemist's crystal-works");
+  await expect(page.getByTestId("ws-intro-map")).toHaveCount(0);
+  await axe(page);
   await readLesson(page, "The Crystal Cup");
+  await expect(scene).toHaveCount(0);
+  await expect(page.getByTestId("ws-intro-place")).toHaveText("The Steaming South");
   await page.getByTestId("ws-to-predict").click();
   await page.getByTestId("ws-predict-no").check();
   await page.getByTestId("ws-reason-middle-glow-trickle").check();

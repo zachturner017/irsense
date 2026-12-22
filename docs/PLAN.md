@@ -2384,3 +2384,10 @@ Zach said "Go" after reviewing C4-5.
   long-patrol pass, the fuel in the ledger, guild labels, thrift stars 9 of 9, the end map, axe on five screens).
   pytest 895 passed, 5 skipped; Playwright 77/77.
 
+### The Alchemist's crystal-works backdrop (art B8, 2026-12-22)
+
+Zach's chosen painting stands over the five Chapter 4 lessons in place of the Aerie's map strip, with the place chip "The
+Alchemist's crystal-works" and no drake, since it is indoors (WebP 1680/840 wide, 7:3, in
+`web/public/wyrmsight/art/backdrop/`). Desktop crops keep the crystals and the copper still; phones shift right so the
+still stays whole. 4.1 (the Steaming South) and the scout glass (the Aerie's near sky) are set elsewhere and keep the map
+strip. Still placeholders in Chapter 4: the title card, the Ember wyrm, the frost engine prop and the end painting.
