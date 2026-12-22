@@ -2384,6 +2384,18 @@ Zach said "Go" after reviewing C4-5.
   long-patrol pass, the fuel in the ledger, guild labels, thrift stars 9 of 9, the end map, axe on five screens).
   pytest 895 passed, 5 skipped; Playwright 77/77.
 
+### Chapter 2 end painting (art E2, 2026-12-22)
+
+Zach picked the second of two candidates. It heads the Chapter 2 end card in place of the map strip (`EndPainting` in
+`Backdrop.tsx`, WebP in `web/public/wyrmsight/art/end/`). Desktop crops only the foot of the painting, phones only its
+left, so the drake and rider stay whole. Chapters 3 and 4 keep the map strip until their paintings exist.
+
+### Chapter 3 end painting (art E3, 2026-12-22)
+
+Zach's painting, a rider and copper drake flying past a fortress city, heads the Chapter 3 end card the same way
+(`darkglass-end`). The drake spans the painting's full width, so phones show all of it at 7:3 instead of cropping to 16:9;
+desktop crops only the foot. Chapter 4 keeps the map strip.
+
 ### The Alchemist's crystal-works backdrop (art B8, 2026-12-22)
 
 Zach's chosen painting stands over the five Chapter 4 lessons in place of the Aerie's map strip, with the place chip "The
