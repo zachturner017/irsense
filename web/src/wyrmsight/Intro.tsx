@@ -31,7 +31,7 @@ const BOTH_SKIES: IntroPlace = { name: "Frostmarch · Steaming South", at: pin("
 /** the Lensgrinder's workshop is in the Aerie: the map strip (where no painting stands) still shows the fortress */
 const WORKSHOP: IntroPlace = { ...place("aerie"), name: "The Lensgrinder's workshop" };
 
-/** the Alchemist's crystal-works is in the Aerie too (Chapter 4; not painted yet) */
+/** the Alchemist's crystal-works is in the Aerie too (Chapter 4; its painting, art B8, stands in for the map strip) */
 const CRYSTAL_WORKS: IntroPlace = { ...place("aerie"), name: "The Alchemist's crystal-works" };
 
 /** Screens set somewhere other than their chapter's home: Chapters 2 and 3 travel to the coast and the north. A puzzle
@@ -55,7 +55,7 @@ export const SCREEN_PLACE: Record<string, IntroPlace> = {
   "ch3-p2-aperture": place("steaming-south"),
   "ch3-p3-focal": place("steaming-south"),
   "ch3-proving": BOTH_SKIES,
-  // Chapter 4: the lessons at the Alchemist's crystal-works in the Aerie (no painting yet: the map strip names it); 4.1
+  // Chapter 4: the lessons at the Alchemist's crystal-works in the Aerie (its painting, art B8, names it); 4.1
   // works out the Steaming South's noon sky; the scout glass watches the Aerie's near sky; the patrol puzzles and the
   // Ember wyrm fly the Steaming South sector; the Fourth Proving flies both skies
   "ch4-l1-cup": CRYSTAL_WORKS,

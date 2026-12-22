@@ -235,9 +235,15 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
    the crop keeps the lathe and the lens racks, the two things Chapter 3 is about. */
 .ws-backdrop-workshop { background: #3a2e22; }
 .ws-backdrop-workshop img.ws-backdrop-art { object-position: 50% 58%; }
+/* Art B8 the Alchemist's crystal-works (Chapter 4's lessons): the open arch on the left, the bench of crystals in the
+   middle, the copper still on the right. Dark and busy like the workshop, so no words on it but the place chip; the crop
+   keeps the crystals and the still. Only lessons show it, so it has no thin working strip. */
+.ws-backdrop-crystal-works { background: #2a1d14; }
+.ws-backdrop-crystal-works img.ws-backdrop-art { object-position: 50% 72%; }
 .ws-backdrop .ws-backdrop-place { top: auto; bottom: 10px; right: 10px; max-width: calc(100% - 20px); }
 @media (max-width: 600px) {
   .ws-backdrop-workshop img.ws-backdrop-art { object-position: 60% 60%; }
+  .ws-backdrop-crystal-works img.ws-backdrop-art { object-position: 80% 50%; }
   .ws-backdrop-steaming-south img.ws-backdrop-art { object-position: 100% 60%; }
   .ws-backdrop-frostmarch img.ws-backdrop-art { object-position: 6% 50%; }
   .ws-backdrop-high-patrol img.ws-backdrop-art { object-position: 72% 40%; }

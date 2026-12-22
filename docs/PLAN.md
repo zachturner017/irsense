@@ -2395,3 +2395,11 @@ left, so the drake and rider stay whole. Chapters 3 and 4 keep the map strip unt
 Zach's painting, a rider and copper drake flying past a fortress city, heads the Chapter 3 end card the same way
 (`darkglass-end`). The drake spans the painting's full width, so phones show all of it at 7:3 instead of cropping to 16:9;
 desktop crops only the foot. Chapter 4 keeps the map strip.
+
+### The Alchemist's crystal-works backdrop (art B8, 2026-12-22)
+
+Zach's chosen painting stands over the five Chapter 4 lessons in place of the Aerie's map strip, with the place chip "The
+Alchemist's crystal-works" and no drake, since it is indoors (WebP 1680/840 wide, 7:3, in
+`web/public/wyrmsight/art/backdrop/`). Desktop crops keep the crystals and the copper still; phones shift right so the
+still stays whole. 4.1 (the Steaming South) and the scout glass (the Aerie's near sky) are set elsewhere and keep the map
+strip. Still placeholders in Chapter 4: the title card, the Ember wyrm, the frost engine prop and the end painting.
