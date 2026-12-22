@@ -1305,8 +1305,10 @@ test("Chapter 3: the blur spot from a data sheet, a lens the drake can carry, a 
   await expect(page.getByTestId("ws-chapter-end")).toContainText("Chapter 3 complete", { timeout: 30_000 });
   await expect(page.getByTestId("ws-chapter-end")).toContainText("Wider Glass · 70 mm");
   await expect(page.getByTestId("ws-chapter-thrift")).toContainText("Thrift stars: 9 of 9");
-  await expect(page.getByTestId("ws-end-map")).toHaveAttribute("data-place", "Frostmarch · Steaming South");
-  await expect(page.getByTestId("ws-end-map").getByTestId("ws-intro-map")).toBeVisible();      // no end painting yet: the map strip
+  const painting = page.getByTestId("ws-end-painting");                          // its end painting (art E3), not the map strip
+  await expect(painting).toHaveAttribute("data-painting", "darkglass-end");
+  await expect(painting.locator("img")).toHaveAttribute("data-loaded", "true");
+  await expect(page.getByTestId("ws-end-map")).toHaveCount(0);
   await axe(page);
 });
 
@@ -2202,5 +2204,6 @@ test("Chapter 4: the crystal cup, the scout's warming lattice, the long patrols,
   await expect(page.getByTestId("ws-chapter-end")).toContainText("Read while drinking");
   await expect(page.getByTestId("ws-chapter-thrift")).toContainText("Thrift stars: 9 of 9");
   await expect(page.getByTestId("ws-end-map")).toHaveAttribute("data-place", "Frostmarch · Steaming South");
+  await expect(page.getByTestId("ws-end-map").getByTestId("ws-intro-map")).toBeVisible();      // no end painting yet: the map strip
   await axe(page);
 });

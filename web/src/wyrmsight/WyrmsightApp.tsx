@@ -414,7 +414,7 @@ export function WyrmsightApp() {
   // the chapter's opener (art C1): on the brief of a chapter's first puzzle, its title card stands in for the scene
   const titleCard = onPuzzle && !inPrologue && !lessonUp && loop.phase === "brief" && chapter.puzzles[0]?.id === puzzle?.id
     ? titleCardFor(chapter.number) : null;
-  // the chapter's end: its own painting where it has one (Chapter 2, art E2), else its painted scene (Chapter 1)
+  // the chapter's end: its own painting where it has one (Chapters 2 and 3, art E2 and E3), else its painted scene (Chapter 1)
   const atEnd = !confirming && !showMap && !codex && !inPrologue && !regrade && !requests && chapterEnd !== null;
   const endPainting = atEnd ? endPaintingFor(chapterEnd) : null;
   const endScene = atEnd && !endPainting && subjectFor(chapterEnd) ? backdropFor(chapterEnd) : null;

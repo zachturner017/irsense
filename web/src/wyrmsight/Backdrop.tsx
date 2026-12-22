@@ -56,8 +56,9 @@ const CHAPTER_TITLE_CARD: Record<number, string> = { 1: "title-heat-of-wyrms", 2
 
 /** Chapter-end paintings (art E2 on): one finished painting, rider and drake in it, over the chapter's last card. A chapter
  * not listed ends on its painted scene (Chapter 1) or, with none, on the world-map strip. E2 is the Second Proving's
- * flight: the Marshal on the copper drake with the instrument behind the saddle, high in clear air over the peaks. */
-const CHAPTER_END_PAINTING: Record<number, string> = { 2: "both-skies-end" };
+ * flight: the Marshal on the copper drake with the instrument behind the saddle, high in clear air over the peaks. E3 is
+ * the Third Proving's: the drake flying past a mountain fortress city. */
+const CHAPTER_END_PAINTING: Record<number, string> = { 2: "both-skies-end", 3: "darkglass-end" };
 
 export type Subject = "perched" | "wings-raised" | "flying";
 
