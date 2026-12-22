@@ -2384,3 +2384,8 @@ Zach said "Go" after reviewing C4-5.
   long-patrol pass, the fuel in the ledger, guild labels, thrift stars 9 of 9, the end map, axe on five screens).
   pytest 895 passed, 5 skipped; Playwright 77/77.
 
+### Chapter 2 end painting (art E2, 2026-12-22)
+
+Zach picked the second of two candidates. It heads the Chapter 2 end card in place of the map strip (`EndPainting` in
+`Backdrop.tsx`, WebP in `web/public/wyrmsight/art/end/`). Desktop crops only the foot of the painting, phones only its
+left, so the drake and rider stay whole. Chapters 3 and 4 keep the map strip until their paintings exist.

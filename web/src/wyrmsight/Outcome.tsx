@@ -390,7 +390,7 @@ function Outro({ outro, chapter, mentors }: { outro: ChapterOutro; chapter: numb
 /** The chapter's end: its closing scene where it has one, then every puzzle in it, with the choice made and the stars. */
 export function ChapterEnd({ campaign, save, chapter, lens, onContinue, codex = [], onCodex, onTradeStudy, studyNote, where }: {
   campaign: Campaign; save: SaveGame; chapter: number; lens: Lens; onContinue: () => void;
-  /** a chapter with no painted end scene (Chapter 2 on, until its art exists) heads the card with the world map strip of
+  /** a chapter with no end painting or painted end scene (Chapter 3 on, until its art exists) heads the card with the world map strip of
       the places its Proving flew, as the briefs do */
   where?: IntroPlace | null;
   /** codex pages this chapter opened (Chapter 1 UX item 5) */

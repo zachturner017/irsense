@@ -940,10 +940,12 @@ test("Chapter 2: lessons first, engine-decided predictions with reasons, the fog
   await expect(page.getByTestId("ws-outro")).toHaveCount(0);                     // only Chapter 1 has a closing scene so far
   await expect(page.getByTestId("ws-chapter-end")).toContainText("The Thirsty Sky · Middle Glow");
   await expect(page.getByTestId("ws-chapter-end")).toContainText("Climb Above It · 6000 m");      // with its unit
-  // no painted end scene yet: the map strip of both skies the Proving flew heads the card instead
+  // its end painting (art E2) stands over the card, in place of the map strip
+  const painting = page.getByTestId("ws-end-painting");
+  await expect(painting).toHaveAttribute("data-painting", "both-skies-end");
+  await expect(painting.locator("img")).toHaveAttribute("data-loaded", "true");
   await expect(page.getByTestId("ws-backdrop")).toHaveCount(0);
-  await expect(page.getByTestId("ws-end-map")).toHaveAttribute("data-place", "Frostmarch · Steaming South");
-  await expect(page.getByTestId("ws-end-map").getByTestId("ws-intro-map")).toBeVisible();
+  await expect(page.getByTestId("ws-end-map")).toHaveCount(0);
   await axe(page);
 });
 
@@ -1304,6 +1306,7 @@ test("Chapter 3: the blur spot from a data sheet, a lens the drake can carry, a 
   await expect(page.getByTestId("ws-chapter-end")).toContainText("Wider Glass · 70 mm");
   await expect(page.getByTestId("ws-chapter-thrift")).toContainText("Thrift stars: 9 of 9");
   await expect(page.getByTestId("ws-end-map")).toHaveAttribute("data-place", "Frostmarch · Steaming South");
+  await expect(page.getByTestId("ws-end-map").getByTestId("ws-intro-map")).toBeVisible();      // no end painting yet: the map strip
   await axe(page);
 });
 
