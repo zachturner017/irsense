@@ -44,3 +44,14 @@ settings:
       imager:
         optics: {aperture_diameter_m: 0.05}
         platform: {altitude_agl_m: 3000.0, ranges: {start_km: 3.5, stop_km: 60.0, num: 36, log: true}}
+  - id: fort-watch
+    name: The high fort's watch
+    note: >
+      The High Aeries side quest: Chapter 2's small patrol lens (25 mm aperture) on a fortress at 10 km, inside the band
+      model's fitted 0-12 km. The drake's height is left to the puzzle (500 m to 6 km). The sweep, 13-100 km, keeps every
+      sight line inside the validated envelope: from 10 km down to 6 km the line at 100 km still looks down at more than
+      2.5 degrees, and the steepest, to 500 m at 13 km, stays under the 68.8 degree ceiling (PLAN.md W22).
+    overrides:
+      irst:
+        optics: {aperture_diameter_m: 0.025, focal_length_m: 0.3}
+        geometry: {sensor_altitude_m: 10000.0, range_start_km: 13.0, range_stop_km: 100.0, range_num: 36}

@@ -28,12 +28,12 @@ def trade_study(campaign: M.Campaign, save: M.SaveGame) -> str:
     lines = [f"# {campaign.title}: trade study", "",
              f"Campaign {campaign.id} {campaign.version}; simulator {eng.get('model_version', 'unknown')}. "
              f"{len(led.active())} decisions locked, {sum(1 for e in save.ledger if e.supersedes is not None)} reopened.", ""]
-    for ch in campaign.chapters:
+    for ch in campaign.all_chapters():
         es = [e for e in save.ledger if e.seq in active and e.puzzle in campaign.puzzles
               and campaign.puzzles[e.puzzle].chapter == ch.number]
         if not es:
             continue
-        lines += [f"## Chapter {ch.number}: {ch.title}", ""]
+        lines += [f"## Side quest: {ch.title}" if ch.quest_after else f"## Chapter {ch.number}: {ch.title}", ""]
         for e in es:
             p = campaign.puzzles[e.puzzle]
             pred = e.prediction or {}

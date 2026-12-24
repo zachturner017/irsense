@@ -81,4 +81,14 @@ concepts:
     text: >
       Hot gas glows only in narrow colours of its own: carbon dioxide near 4.3 µm and water near 2.7 µm. Cold air drinks
       the very centre of those colours, but the hot breath glows wider, and its edges reach the glass.
-
+  # Side quest: The High Aeries (docs/PLAN.md, "Wyrmsight side quest: The High Aeries")
+  - id: thin-air
+    name: Thin, high air
+    text: >
+      High air is thin, cold and nearly dry, so it takes much less of the glow. When both the glass and the drake are
+      high, the whole sight line runs through it.
+  - id: band-limits
+    name: What holds a glow-colour back
+    text: >
+      A glow-colour can be held back by the air on the way or by the glass at the end. Clearing the air helps most the
+      glow-colour that was losing most to it.

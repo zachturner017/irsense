@@ -69,6 +69,13 @@ export const SCREEN_PLACE: Record<string, IntroPlace> = {
   "ch4-p4-readout": place("steaming-south"),
   "ch4-p5-ember": place("steaming-south"),
   "ch4-proving": BOTH_SKIES,
+  // the High Aeries side quest: every screen at the mountain fortresses (no painting yet, so the map strip stands in)
+  "sq-aeries-l1-thin-air": place("high-aeries"),
+  "sq-aeries-p1-thin-air": place("high-aeries"),
+  "sq-aeries-l2-colours": place("high-aeries"),
+  "sq-aeries-p2-colour": place("high-aeries"),
+  "sq-aeries-p3-floor": place("high-aeries"),
+  "sq-aeries-proving": place("high-aeries"),
   // the change request after the First Proving moves the Aerie south (its painting names the place)
   "cr-steaming-south": place("steaming-south"),
 };
@@ -77,6 +84,13 @@ export const SCREEN_PLACE: Record<string, IntroPlace> = {
 export function placeFor(id: string): IntroPlace {
   return SCREEN_PLACE[id] ?? place("aerie");
 }
+
+/** Where across the map (in %) the strip centres: on the point, moved in where the strip would run past the map's torn
+    edge (the outer 1 % of the painting). */
+const across = (x: number, zoom: number) => {
+  const half = 50 / zoom + 1;
+  return Math.min(100 - half, Math.max(half, (x / MAP_W) * 100));
+};
 
 /** The map banner: the world map scaled up and moved so the place's point sits in the middle of the strip (or of each
     half, for a screen set in two places). */
@@ -89,7 +103,7 @@ export function MapBanner({ where }: { where: IntroPlace }) {
           <img className="ws-intro-map-art" src="wyrmsight/art/map/world-map-1344.webp"
             srcSet="wyrmsight/art/map/world-map-720.webp 720w, wyrmsight/art/map/world-map-1344.webp 1344w"
             sizes="(max-width: 600px) 300vw, 1700px" width={MAP_W} height={MAP_H} alt="" decoding="async"
-            style={{ ["--z" as string]: zoom, transform: `translate(-${(x / MAP_W) * 100}%, -${(y / MAP_H) * 100}%)` }} />
+            style={{ ["--z" as string]: zoom, transform: `translate(-${across(x, zoom)}%, -${(y / MAP_H) * 100}%)` }} />
           {parts.length > 1 ? <span className="ws-intro-place ws-intro-place-part">{name}</span> : null}
         </div>
       ))}

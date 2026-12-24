@@ -8,7 +8,7 @@ Regrade rules:
    answers cannot be re-judged (PLAN.md W39); the report lists it as skipped.
 2. A pass never becomes a fail silently: when a past puzzle now fails, the save is flagged and that chapter's Proving
    is re-run; if it fails, the report carries a design-driven change request for it ("the guild's measurements have
-   improved") and the save keeps it pending.
+   improved") and the save keeps it pending. A side quest is only reported: nothing later rests on it.
 3. Stars may go up or down; the report shows both values.
 
 The regrade runs when the save's engine provenance (model version, schema version, data-file hashes) differs from the
@@ -29,8 +29,10 @@ def progress(campaign: M.Campaign, ledger: Ledger) -> dict:
     locked = [pid for pid in order if ledger.active_entry(pid) is not None]
     chapters = [dict(id=ch.id, number=ch.number, done=ledger.active_entry(ch.proving) is not None)
                 for ch in campaign.chapters if not ch.prologue]
+    quests = [dict(id=ch.id, number=ch.number, open=ledger.active_entry(ch.quest_after) is not None,
+                   done=ledger.active_entry(ch.proving) is not None) for ch in campaign.side_quests]
     nxt = next((pid for pid in order if ledger.active_entry(pid) is None), None)
-    return dict(locked=locked, total=len(order), chapters=chapters, next=nxt)
+    return dict(locked=locked, total=len(order), chapters=chapters, next=nxt, side_quests=quests)
 
 
 def regrade(campaign: M.Campaign, ledger: Ledger) -> dict:

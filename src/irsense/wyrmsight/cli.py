@@ -52,12 +52,14 @@ def main(argv=None) -> int:
         for i in errors + ([] if a.quiet else warnings):
             print(i, file=sys.stderr if i.level == "error" else sys.stdout)
         if campaign is not None:
-            ps = list(campaign.puzzles.values())
+            ps = [p for p in campaign.puzzles.values() if p.quest is None]      # side quests are counted on their own
+            main_lessons = sum(len(ch.lessons) for ch in campaign.chapters)
+            quests = "".join(f"; side quest {q.title}: {len(q.puzzles)} puzzles, {len(q.lessons)} lessons" for q in campaign.side_quests)
             n_p = sum(p.graded for p in ps)
             print(f"{campaign.title} {campaign.version}: {len(campaign.chapters)} chapters, {n_p} puzzles "
-                  f"({sum(p.is_proving for p in ps)} Provings), {len(ps) - n_p} guided steps, {len(campaign.lessons)} lessons, "
+                  f"({sum(p.is_proving for p in ps)} Provings), {len(ps) - n_p} guided steps, {main_lessons} lessons, "
                   f"{len(campaign.concepts)} concepts, {len(campaign.equations)} equations, {len(campaign.requests)} change requests, "
-                  f"{len(campaign.lexicon)} lexicon terms; content {campaign.content_hash[:12]}")
+                  f"{len(campaign.lexicon)} lexicon terms{quests}; content {campaign.content_hash[:12]}")
         print(f"{len(errors)} error(s), {len(warnings)} placeholder warning(s)")
         return 1 if errors or campaign is None else 0
     return 2

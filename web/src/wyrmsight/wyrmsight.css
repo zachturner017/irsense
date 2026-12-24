@@ -173,6 +173,10 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 .ws-map-chapters h3 { margin: 0 0 4px; }
 .ws-map-locked h3 { color: var(--text-secondary); }
 .ws-map-here { font-weight: 600; }
+ul.ws-map-chapters { list-style: none; padding-left: 0; }
+.ws-map-chapters h4 { margin: 0 0 4px; font-size: 1em; }
+.ws-map-chapters button { min-height: 44px; }
+.ws-quest-offer { border-left: 3px solid var(--accent); padding-left: 10px; }
 .ws-map-unlock { border-left: 3px solid var(--axis); padding-left: 8px; }
 /* white on --error is 4.3:1, under WCAG AA; this darker red is 5.7:1 */
 .ws button.danger { background: #bf2f30; color: #fff; border-color: #bf2f30; }

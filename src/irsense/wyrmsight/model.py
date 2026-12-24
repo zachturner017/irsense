@@ -324,6 +324,7 @@ class Puzzle:
     graded: bool = True                      # False: a guided step (Prologue); checked, no stars, no ledger lock
     solve: dict | None = None                # {rule, ...params, frozen_with}: how freeze sets the requirement
     handoff: Handoff | None = None           # the Prologue's last step only: the Artificer's charge before Chapter 1
+    quest: str | None = None                 # the side quest (its chapter id) this belongs to; None: the main campaign
 
     @property
     def is_proving(self) -> bool:
@@ -385,6 +386,7 @@ class Chapter:
     sequence: tuple[tuple[str, str], ...] = ()   # ("lesson" | "puzzle", id) in play order
     economy: bool = False        # design rules, SWaP-C and the carry limit apply (economy.py; Chapter 3 on)
     outro: Outro | None = None   # the closing scene at the chapter's end (not in the Prologue)
+    quest_after: str | None = None   # a side quest: the main-campaign Proving whose lock opens it (None: a main chapter)
 
 
 @dataclass(frozen=True)
@@ -468,9 +470,23 @@ class Campaign:
     equations: dict = field(default_factory=dict)    # id -> Equation
     lessons: dict = field(default_factory=dict)      # id -> Lesson
     settings: dict = field(default_factory=dict)     # id -> Setting
+    side_quests: tuple[Chapter, ...] = ()            # optional, off the main order, each with its own instrument
+
+    def all_chapters(self) -> tuple[Chapter, ...]:
+        """The main campaign's chapters, then the side quests (whose numbers start at SIDE_QUEST_FIRST)."""
+        return self.chapters + self.side_quests
+
+    def chapter_numbered(self, number: int) -> Chapter | None:
+        return next((c for c in self.all_chapters() if c.number == number), None)
+
+    def order_for(self, puzzle: Puzzle) -> list[str]:
+        """Graded puzzles, in play order, of the run ``puzzle`` belongs to: the main campaign, or its side quest alone."""
+        if puzzle.quest is None:
+            return self.puzzle_order()
+        return [pid for ch in self.side_quests if ch.id == puzzle.quest for pid in ch.puzzles]
 
     def puzzle_order(self) -> list[str]:
-        """Graded puzzles in play order: the decisions the ledger records."""
+        """Graded puzzles of the main campaign in play order (side quests are optional, so they are not in it)."""
         return [pid for ch in self.chapters for pid in ch.puzzles if self.puzzles[pid].graded]
 
     def sequence(self) -> list[tuple[str, str]]:
@@ -482,6 +498,7 @@ class Campaign:
 
 
 # ----------------------------------------------------------------------------- the player's design (ledger.py)
+SIDE_QUEST_FIRST = 101          # side quests are numbered from here, clear of any main chapter number
 SAVE_STATES = ("brief", "predict", "design", "testfire", "debrief", "lock", "change_request")
 
 
@@ -503,6 +520,7 @@ class LedgerEntry:
     supersedes: int | None = None       # seq of the entry this one replaces
     reopened_by: str | None = None      # change request that reopened the decision
     answers: dict | None = None         # the slate answers that passed (estimate puzzles), so a regrade can re-judge them
+    quest: str | None = None            # the side quest it belongs to: its design never mixes with the main instrument's
 
 
 @dataclass(frozen=True)

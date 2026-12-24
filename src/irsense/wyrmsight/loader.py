@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -1147,12 +1147,13 @@ def _read_handoff(ctx, raw, path) -> M.Handoff | None:
 
 
 # ----------------------------------------------------------------------------- chapters and requests
-def _read_chapter(ctx, lib, rel, mentors) -> tuple[M.Chapter | None, list[M.Puzzle], list[M.Lesson]]:
+def _read_chapter(ctx, lib, rel, mentors, quest: bool = False) -> tuple[M.Chapter | None, list[M.Puzzle], list[M.Lesson]]:
     data = ctx.read(rel)
     if data is None or _mapping(ctx, data, (), {"chapter", "puzzles"}, {"lessons", "outro"}) is None:
         return None, [], []
     ch = data["chapter"]
-    if _mapping(ctx, ch, ("chapter",), {"id", "number", "title", "beat"}, {"plots", "prologue", "learning", "economy"}) is None:
+    if _mapping(ctx, ch, ("chapter",), {"id", "number", "title", "beat"} | ({"after"} if quest else set()),
+                {"plots", "prologue", "learning", "economy"}) is None:
         return None, [], []
     prologue = ch.get("prologue", False)
     if not isinstance(prologue, bool):
@@ -1170,6 +1171,9 @@ def _read_chapter(ctx, lib, rel, mentors) -> tuple[M.Chapter | None, list[M.Puzz
     if not isinstance(number, int) or isinstance(number, bool) or number < 0 or (number == 0) != prologue:
         ctx.error(("chapter", "number"), "expected a positive integer (0 for the Prologue, and only for it)")
         number = -1
+    elif quest != (number >= M.SIDE_QUEST_FIRST):
+        ctx.error(("chapter", "number"), f"side quests, and only they, are numbered from {M.SIDE_QUEST_FIRST}")
+    after = _str(ctx, ch, "after", ("chapter",)) if quest else None
     plots = ch.get("plots") or {}
     if not isinstance(plots, dict) or not set(plots) <= set(M.PAGES):
         ctx.error(("chapter", "plots"), f"expected plot ids per page ({', '.join(M.PAGES)})")
@@ -1185,7 +1189,7 @@ def _read_chapter(ctx, lib, rel, mentors) -> tuple[M.Chapter | None, list[M.Puzz
         for i, raw in enumerate(data["puzzles"]):
             p = _read_puzzle(ctx, lib, raw, ("puzzles", i), number, mentors)
             if p is not None:
-                puzzles.append(p)
+                puzzles.append(replace(p, quest=ch.get("id")) if quest else p)
     provings = [p for p in puzzles if p.type == "proving"]
     if prologue:
         if provings:
@@ -1222,7 +1226,8 @@ def _read_chapter(ctx, lib, rel, mentors) -> tuple[M.Chapter | None, list[M.Puzz
                         beat=_text(ctx, ch.get("beat"), ("chapter", "beat")), puzzles=tuple(p.id for p in puzzles),
                         proving=provings[0].id if provings else "", plots={k: tuple(v or ()) for k, v in plots.items()},
                         source=rel, prologue=prologue, learning=learning, lessons=tuple(ls.id for ls in lessons), sequence=tuple(sequence),
-                        economy=economy, outro=_read_outro(ctx, data.get("outro"), mentors, prologue))
+                        economy=economy, outro=_read_outro(ctx, data.get("outro"), mentors, prologue),
+                        quest_after=after)
     if economy:
         _check_carry(ctx, puzzles)
     else:
@@ -1301,7 +1306,8 @@ def _check_teaching(ctx_issues: list, campaign_parts: dict) -> None:
         file, line = (src.rsplit(":", 1) + [None])[:2]
         ctx_issues.append(Issue("error", file, int(line) if line and line.isdigit() else None, path, msg))
 
-    introduced: set[str] = set()
+    # a side quest builds on the main campaign up to the Proving that opens it, and on nothing later
+    introduced: set[str] = {c for lid in campaign_parts.get("already", ()) for c in lessons[lid].teaches}
     for kind, xid in sequence:
         if kind == "lesson":
             ls = lessons[xid]
@@ -1360,6 +1366,8 @@ def _read_requests(ctx, lib, rel, puzzles: dict, mentors, chapters=()) -> dict:
         on_lock = r.get("on_lock")
         if on_lock not in puzzles:
             ctx.error(path + ("on_lock",), f"unknown puzzle '{on_lock}'")
+        elif puzzles[on_lock].quest:
+            ctx.error(path + ("on_lock",), f"'{on_lock}' is in a side quest, which fires no change request")
         adds = []
         for j, a in enumerate(r.get("add_steps") or []):
             ap = path + ("add_steps", j)
@@ -1385,6 +1393,8 @@ def _read_requests(ctx, lib, rel, puzzles: dict, mentors, chapters=()) -> dict:
             if p is None:
                 ctx.error(path + ("reopens", j), f"unknown puzzle '{pid}'")
                 continue
+            if p.quest:
+                ctx.error(path + ("reopens", j), f"'{pid}' is in a side quest, whose decisions are never reopened")
             if not p.locks:
                 ctx.error(path + ("reopens", j), f"'{pid}' locks no decision, so it cannot be reopened")
             if on_lock in puzzles and order.index(pid) > order.index(on_lock):
@@ -1427,7 +1437,7 @@ def check(data_dir: str | Path | None = None) -> tuple[M.Campaign | None, list[I
     ctx = _Ctx(data_dir)
     top = ctx.read(CAMPAIGN_FILE)
     if top is None or _mapping(ctx, top, (), {"id", "version", "title", "chapters", "requests", "lexicon", "breeds",
-                                               "regions", "mentors", "concepts", "equations"}, {"settings"}) is None:
+                                               "regions", "mentors", "concepts", "equations"}, {"settings", "side_quests"}) is None:
         return None, ctx.issues
     mentors = {}
     for i, m in enumerate(top.get("mentors") or []):
@@ -1435,7 +1445,7 @@ def check(data_dir: str | Path | None = None) -> tuple[M.Campaign | None, list[I
             if m["id"] in mentors:
                 ctx.error(("mentors", i, "id"), f"duplicate mentor '{m['id']}'")
             mentors[m["id"]] = M.Mentor(id=m["id"], name=m["name"], role=m["role"])
-    chapter_files = top.get("chapters") or []
+    chapter_files = [(rel, False) for rel in top.get("chapters") or []] + [(rel, True) for rel in top.get("side_quests") or []]
     ident = dict(id=_str(ctx, top, "id", ()), version=str(top.get("version")), title=_str(ctx, top, "title", ()))
     libs = {k: top.get(k) for k in ("requests", "lexicon", "breeds", "regions", "concepts", "equations", "settings")}
 
@@ -1445,12 +1455,12 @@ def check(data_dir: str | Path | None = None) -> tuple[M.Campaign | None, list[I
     lexicon = _read_lexicon(ctx, libs["lexicon"])
     concepts = _read_concepts(ctx, libs["concepts"])
     equations = _read_equations(ctx, libs["equations"], concepts)
-    chapters, puzzles, lessons = [], {}, {}
-    for rel in chapter_files:
-        ch, ps, ls = _read_chapter(ctx, lib, rel, mentors)
+    chapters, quests, puzzles, lessons = [], [], {}, {}
+    for rel, is_quest in chapter_files:
+        ch, ps, ls = _read_chapter(ctx, lib, rel, mentors, is_quest)
         if ch is None:
             continue
-        chapters.append(ch)
+        (quests if is_quest else chapters).append(ch)
         for p in ps:
             if p.id in puzzles or p.id in lessons:
                 ctx.issues.append(Issue("error", rel, None, p.id, "duplicate puzzle id (ids are shared with lessons)"))
@@ -1464,8 +1474,17 @@ def check(data_dir: str | Path | None = None) -> tuple[M.Campaign | None, list[I
     if nums != list(range(first, first + len(nums))):
         ctx.issues.append(Issue("error", CAMPAIGN_FILE, None, "chapters",
                                 f"chapters must be numbered 1, 2, ... in order, after an optional Prologue 0 (got {nums})"))
-    _check_teaching(ctx.issues, dict(concepts=concepts, equations=equations, lessons=lessons, puzzles=puzzles,
-                                     sequence=[it for ch in chapters for it in ch.sequence]))
+    parts = dict(concepts=concepts, equations=equations, lessons=lessons, puzzles=puzzles)
+    _check_teaching(ctx.issues, dict(parts, sequence=[it for ch in chapters for it in ch.sequence]))
+    if len({q.number for q in quests}) != len(quests):
+        ctx.issues.append(Issue("error", CAMPAIGN_FILE, None, "side_quests", "two side quests share a number"))
+    for q in quests:
+        opener = next((ch for ch in chapters if ch.proving and ch.proving == q.quest_after), None)
+        if opener is None:
+            ctx.issues.append(Issue("error", q.source, None, "chapter.after", f"'{q.quest_after}' is not a main chapter's Proving"))
+            continue
+        _check_teaching(ctx.issues, dict(parts, sequence=q.sequence,
+                                         already=[lid for ch in chapters if ch.number <= opener.number for lid in ch.lessons]))
     requests = _read_requests(ctx, lib, libs["requests"], puzzles, mentors, chapters)
 
     # cross references that need every puzzle
@@ -1475,6 +1494,9 @@ def check(data_dir: str | Path | None = None) -> tuple[M.Campaign | None, list[I
         for d in p.depends_on:
             if d not in puzzles:
                 ctx.issues.append(Issue("error", file, int(line) if line else None, f"{p.id}.depends_on", f"unknown puzzle '{d}'"))
+            elif puzzles[d].quest != p.quest:
+                ctx.issues.append(Issue("error", file, int(line) if line else None, f"{p.id}.depends_on",
+                                        f"'{d}' is not in the same run as '{p.id}' (a side quest's instrument is its own)"))
             elif order.index(d) >= order.index(p.id):
                 ctx.issues.append(Issue("error", file, int(line) if line else None, f"{p.id}.depends_on", f"'{d}' is not played before '{p.id}'"))
         for r in p.reopened_by:
@@ -1485,7 +1507,7 @@ def check(data_dir: str | Path | None = None) -> tuple[M.Campaign | None, list[I
 
     campaign = M.Campaign(**ident, chapters=tuple(chapters), puzzles=puzzles, requests=requests, mentors=mentors,
                           breeds=lib["breed"], regions=lib["region"], lexicon=lexicon, content_hash=content_hash(data_dir),
-                          concepts=concepts, equations=equations, lessons=lessons, settings=lib["setting"])
+                          concepts=concepts, equations=equations, lessons=lessons, settings=lib["setting"], side_quests=tuple(quests))
     return campaign, ctx.issues
 
 

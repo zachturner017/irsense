@@ -9,6 +9,8 @@ chapters:
   - campaign/ch2.yaml
   - campaign/ch3.yaml
   - campaign/ch4.yaml
+side_quests:     # optional, each opened by the Proving it names (chapter.after), each with its own instrument
+  - campaign/sq-high-aeries.yaml
 requests: campaign/requests.yaml
 lexicon: lexicon.yaml
 breeds: breeds.yaml

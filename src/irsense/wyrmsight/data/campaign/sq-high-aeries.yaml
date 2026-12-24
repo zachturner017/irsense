@@ -1,0 +1,265 @@
+# Side quest: The High Aeries (game design doc, "Side quests": high-altitude, long thin paths). Plan and results in
+# docs/PLAN.md, "Wyrmsight side quest: The High Aeries". Optional: it opens on the map once the Second Proving is locked
+# and builds on Chapters 1 and 2 only. The fort's glass is an instrument of its own (PLAN.md SQ1), so nothing locked here
+# touches the main campaign's design, and nothing locked there touches this one. Requirements are set by solve/freeze.
+chapter:
+  id: sq-aeries
+  number: 101            # side quests are numbered from 101 (model.SIDE_QUEST_FIRST); the player never sees the number
+  title: The High Aeries
+  beat: The mountain fortresses ask the guild how far a glass can see through thin, high air.
+  after: ch2-proving
+  plots:
+    irst: [budget]
+
+lessons:
+  - id: sq-aeries-l1-thin-air
+    before: sq-aeries-p1-thin-air
+    title: Thin Air
+    mentor: weather-scholar
+    story: >
+      The Weather-Scholar climbs to the highest of the mountain fortresses, ten kilometres up, and has to stop for
+      breath on every stair. That, she says, is the lesson.
+    teaches: [thin-air]
+    builds_on: [absorption, scattering, path-length]
+    sections:
+      - text: >
+          High air is thin: there is less of every gas in it to drink the glow. It is also very cold, and cold air holds
+          hardly any water vapour, the thirstiest drinker of all. Dust and haze mostly stay low too.
+      - text: >
+          In Chapter 2 the patrol climbed, but the drake stayed low, so the far end of every sight line was still in the
+          thick air. Here the drakes cross between the peaks. When both ends of the line are high, all of it runs
+          through thin air.
+      - text: >
+          Thin air is not empty. Some of the glow is still lost on a long line, and the glow still spreads out and fades
+          with distance, so there is still a reach to work out.
+  - id: sq-aeries-l2-colours
+    before: sq-aeries-p2-colour
+    title: What Each Glow-Colour Loses
+    mentor: weather-scholar
+    story: >
+      A courier brings the Chapter 2 reports up the mountain. In the Frostmarch's dry air the Far Glow saw further, and
+      the fort's riders have already asked for a Far Glow glass. The Weather-Scholar asks them to wait.
+    teaches: [band-limits]
+    builds_on: [thin-air, band-preset]
+    sections:
+      - text: >
+          Two things hold a glow-colour back: how much of it the air takes, and how much of what arrives the glass can
+          turn into a clear sighting.
+      - text: >
+          In cold, dry air most of the Far Glow gets through already, even low down. The gases in low air still take a
+          large share of the Middle Glow, whatever the weather.
+      - text: >
+          The Far Glow has a trouble of its own at the glass. The land behind the drake glows brightly in it, and a
+          small lens spreads its long waves over more of the crystal, so each grain gets less of the drake.
+      - text: >
+          So when you change the air, ask which glow-colour was losing the most to it. That one has the most to gain.
+
+puzzles:
+  - id: sq-aeries-p1-thin-air
+    type: estimate
+    page: irst
+    title: High Pass, Low Valley
+    mentor: old-rider
+    story: >
+      Old Rider Hask has brought a patrol glass up to the fort, the same small lens the riders carried in Chapter 2,
+      with a Middle Glow crystal. Drakes cross the high passes, and others hug the valley floor far below. He wants to
+      know how much reach the fort loses when it looks down into the valley.
+    teaches: [thin-air]
+    method: {kind: page_plot, args: {plot: pd}}
+    hints:
+      nudge: Each path's reach is where its line drops below the grey 0.9 line, at the dot. Read both off the range axis.
+      first_step: Follow each dot straight down and read the km, then divide the valley reach by the high-pass reach.
+    brief: >
+      The fort's glass stands at 10,000 m. Read its reach to a drake crossing a high pass at 5,000 m and to one in the
+      valley at 500 m off the plot, then give the valley reach as a share of the high-pass reach.
+    use: [breed:copper-drake, region:high-aeries, setting:fort-watch]
+    base:
+      site: {local_hour: 12.0}
+      # the glass Hask brings: the Middle Glow preset's band, written out because no glow-colour is locked yet here (its
+      # detector is the page's default; tests/wyrmsight/test_side_quest.py checks the config is exactly the preset's)
+      band: {name: MWIR, lambda_min_um: 3.4, lambda_max_um: 5.0, edge_width_um: 0.05}
+    steps:
+      - {label: high pass, overrides: {geometry: {source_altitude_m: 5000.0}}}
+      - {label: valley, overrides: {geometry: {source_altitude_m: 500.0}}}
+    predict: none          # reading the plot and dividing is a pure calculation, as in 2.2
+    answer:
+      - id: valley-share
+        kind: number
+        metric: range_pd90_ratio
+        args: {num: valley, den: high pass}
+        prompt: Reach into the valley ÷ reach across the high pass
+        tolerance: {rel: 0.1}       # game rule: tighter than 2.2's 25 %, so "no difference" (1.0) does not pass
+
+  - id: sq-aeries-p2-colour
+    type: choose
+    page: irst
+    title: A Glow-Colour for the Heights
+    mentor: weather-scholar
+    story: >
+      The fort will have one glass of its own, and one crystal in it. The riders want the Far Glow, because it won in
+      the Frostmarch's dry air, and the air up here is drier still.
+    teaches: [band-limits, thin-air]
+    hints:
+      nudge: The high air gives reach back to both glow-colours. Which one was losing more of its glow to the air?
+      first_step: Test-fire one glow-colour and note its reach at noon and at 03:00, then try the other.
+    brief: >
+      Choose the glow-colour that meets the fort's reach to drakes crossing the high passes at 5,000 m, by day and by
+      night.
+    use: [breed:copper-drake, region:high-aeries, setting:fort-watch]
+    base:
+      geometry: {source_altitude_m: 5000.0}
+    steps:
+      - {label: Noon, overrides: {site: {local_hour: 12.0}}}
+      - {label: "03:00", overrides: {site: {local_hour: 3.0}}}
+    unlocked:
+      - {preset: band, choices: [MWIR, LWIR]}
+    predict:
+      kind: choice
+      prompt: Which glow-colour will reach further across the high passes?
+      choices: [MWIR, LWIR]
+      resolve: {best_at_step: {control: band, step: Noon}}
+      reasons:
+        - id: most-to-gain
+          text: The Middle Glow was losing more to the air, so thin air gives it more back.
+          note: >
+            That is what the working shows. Down to the valley the two reach equally far, about 63 km.
+            Across the high pass at noon the Middle Glow gains far more: it reaches 86.3 km against the Far
+            Glow's 75.7 km.
+        - id: dry-means-far
+          text: The Far Glow won in the dry Frostmarch, and this air is drier still.
+          note: >
+            The Far Glow did win over the Frostmarch, where the air near the ground still took much of the
+            Middle Glow. Up here that handicap is mostly gone: at noon the Middle Glow reaches 86.3 km and
+            the Far Glow 75.7 km.
+        - id: air-was-all
+          text: With so little air in the way, both glow-colours reach about as far.
+          note: >
+            Not quite. They do reach equally far down to the valley, about 63 km. But thin air gives more
+            back to the Middle Glow, so across the high pass at noon it reaches 86.3 km against 75.7 km.
+    requirement:
+      - {metric: range_pd90_km, op: ">=", value: 80.8}
+    solve: {rule: split, frozen_with: "0.2.0.dev0"}
+    locks: [band]
+    test:
+      reference_solution: {band: MWIR}
+      must_fail: [{band: LWIR}]
+
+  - id: sq-aeries-p3-floor
+    type: optimize
+    page: irst
+    title: The Watch Floor
+    mentor: old-rider
+    story: >
+      No glass can guard every height at once. The fort's captain asks Hask to draw a line on the mountainside: above
+      it the fort keeps watch, and below it the valley riders must patrol for themselves. The lower the line, the
+      fewer riders go out in the cold.
+    teaches: [thin-air, path-length]
+    hints:
+      nudge: The lower the drake flies, the more thick air lies at the far end of the line. Watch the hazy step too.
+      first_step: Test-fire the watch floor at its lowest and its highest, then work down from the top.
+    brief: >
+      Find the lowest drake height at which the fort still meets its reach, both in clear air and when haze fills the
+      valleys.
+    use: [breed:copper-drake, region:high-aeries, setting:fort-watch]
+    base:
+      site: {local_hour: 12.0}
+    steps:
+      - {label: clear air}
+      - {label: valley haze, overrides: {atmosphere: {visibility_km: 5.0}}}     # authoring input: Chapter 2's coast haze
+    unlocked:
+      # 6 km is the highest drake whose longest sight line still looks down steeply enough for the validated envelope
+      # (setting fort-watch)
+      - {key: geometry.source_altitude_m, min: 500.0, max: 6000.0}
+    predict:
+      kind: direction
+      prompt: As the drakes fly higher, does the fort's reach to them grow or shrink?
+      resolve: {trend: {control: geometry.source_altitude_m, same_within: 0.05}}
+      reasons:
+        - id: leaves-thick-air
+          text: A higher drake is out of the thick low air, so more of its glow arrives.
+          note: >
+            That is what the working shows. In clear air the reach grows from 62.8 km for a drake at 500 m
+            to 91.6 km for one at 6,000 m, because less of the glow has to climb out through the thick low
+            air.
+        - id: flatter-longer
+          text: A higher drake means a flatter sight line, which runs through more air.
+          note: >
+            The line is flatter, but what counts is what it runs through. A higher drake takes the far end
+            out of the thick low air, and the reach grows from 62.8 km at 500 m to 91.6 km at 6,000 m.
+        - id: fort-height-decides
+          text: The fort is already high, so the drake's height makes little difference.
+          note: >
+            The fort's end of the line is always in thin air, but the drake's end is not. In clear air the
+            reach grows from 62.8 km for a drake at 500 m to 91.6 km for one at 6,000 m.
+    requirement:
+      - {metric: range_pd90_km, op: ">=", value: 79.2}
+    # authoring input: the reach is what the glass gives to a drake at 3,500 m, just above where the haze stops
+    # mattering; the sweep finds the lowest drake that matches it
+    solve: {rule: at, design: {geometry.source_altitude_m: 3500.0}, points: 12, objective: min, frozen_with: "0.2.0.dev0"}
+    locks: [geometry.source_altitude_m]
+    test:
+      reference_solution: {geometry.source_altitude_m: 3500.0}
+      must_fail: [{geometry.source_altitude_m: 3000.0}]
+
+  - id: sq-aeries-proving
+    type: proving
+    page: irst
+    title: "The Aeries' Proving: Above the Weather"
+    mentor: wing-marshal
+    story: >
+      The Marshal rides up to the fort herself. She will send a drake along your watch floor at noon, in the small
+      hours, and on a morning when haze and fog have filled every valley below.
+    teaches: [thin-air, band-limits]
+    brief: >
+      Your glow-colour and watch floor must meet the fort's reach by day, by night and over the valley weather.
+    use: [breed:copper-drake, region:high-aeries, setting:fort-watch]
+    steps:
+      - {label: Noon, overrides: {site: {local_hour: 12.0}}}
+      - {label: "03:00", overrides: {site: {local_hour: 3.0}}}
+      # Chapter 2's coast haze and Valley Fog's 200 m layer together, all of it below the watch floor
+      - label: Haze and fog below
+        overrides: {site: {local_hour: 12.0}, atmosphere: {visibility_km: 5.0, fog_visibility_km: 0.3, fog_depth_m: 200.0}}
+    predict:
+      kind: choice
+      prompt: Will the fort's glass meet its reach at noon, at night and over the haze and fog?
+      choices: ["yes", "no"]
+      resolve: {verdict: {pass: "yes", fail: "no"}}     # decided by your own design's test-fire
+      reasons:
+        - id: weather-is-below
+          text: The haze and fog lie below the watch floor, so the sight line hardly meets them.
+          note: >
+            That is why it holds. At 3,500 m and above, haze and fog in the valleys change the fort's reach
+            by less than one km.
+        - id: fog-blinds
+          text: Fog blinded the glass in Valley Fog, so it will here too.
+          note: >
+            In Valley Fog the drake flew inside the fog layer, so its glow had to cross it. Here the drake
+            flies far above the fog, and its glow never enters it.
+        - id: night-is-harder
+          text: The drake is harder to see at night.
+          note: >
+            Not for heat-sight. The drake glows just as warmly at night, and the land behind it is colder,
+            so the fort reaches a little further at 03:00 than at noon.
+    requirement:
+      - {metric: range_pd90_km, op: ">=", value: 79.0}
+    solve: {rule: reference, frozen_with: "0.2.0.dev0"}
+    depends_on: [sq-aeries-p2-colour, sq-aeries-p3-floor]
+
+outro:
+  title: Above the Weather
+  mentor: old-rider
+  story: >
+    The fort's first night watch is a quiet one. Cloud fills the valleys to the brim, and the peaks stand out of it like
+    islands. The captain lights no beacon. She sits by the brass eyepiece with a blanket round her shoulders, and long
+    before any lookout could have called it, a warm speck crosses the far pass.
+
+
+    Down in the villages the riders sleep. They know which heights are theirs to patrol, and which the mountain now
+    watches for them.
+  voices:
+    - mentor: weather-scholar
+      text: >
+        You did not ask which glow-colour is best. You asked what each one was losing, and to what. Keep asking that.
+    - mentor: wing-marshal
+      text: >
+        An honest line on a mountainside is worth more to me than a grand promise. I know now where to send my riders.
