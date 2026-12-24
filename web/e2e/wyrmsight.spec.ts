@@ -2217,3 +2217,156 @@ test("Chapter 4: the crystal cup, the scout's warming lattice, the long patrols,
   await expect(page.getByTestId("ws-end-map").getByTestId("ws-intro-map")).toBeVisible();      // no end painting yet: the map strip
   await axe(page);
 });
+
+/** No sideways scroll at the current width. */
+async function noOverflow(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+}
+
+test("Side quest, The High Aeries: locked before the Second Proving, then its own glass from lesson to Proving, and home again", async ({ page }) => {
+  test.setTimeout(240_000);
+  // before the Second Proving the map lists it, says what opens it, and offers no way in
+  await fresh(page);
+  await page.getByTestId("ws-position").click();
+  await expect(page.getByTestId("ws-map-quests")).toContainText("nothing you lock there changes your main design");
+  await expect(page.getByTestId("ws-map-unlock-sq-aeries")).toContainText("The Second Proving");
+  await expect(page.getByTestId("ws-map-go-sq-aeries")).toHaveCount(0);
+  await axe(page);
+
+  // after it: leave 3.1 mid-way for the quest
+  await afterChapterTwo(page);
+  await readLesson(page, "The Blur of Light");
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByTestId("ws-predict-bigger").check();
+  await giveReason(page);
+  await page.getByTestId("ws-commit").click();
+  await page.getByTestId("ws-answer-spot").fill("111");
+  await page.getByTestId("ws-position").click();
+  await expect(page.getByTestId("ws-map-unlock-sq-aeries")).toHaveCount(0);
+  await expect(page.getByTestId("ws-map")).not.toContainText("101");
+  await page.getByTestId("ws-map-go-sq-aeries").click();
+
+  // the thin-air lesson and the valley look
+  await expect(page.getByTestId("ws-intro-kicker")).toHaveText("Side quest · Lesson");
+  await expect(page.getByTestId("ws-intro-place")).toHaveText("The High Aeries");
+  // the strip never runs past the map's edge
+  const strip = (await page.getByTestId("ws-intro-map").boundingBox())!;
+  const art = (await page.getByTestId("ws-intro-map").locator("img").boundingBox())!;
+  expect(art.x + art.width).toBeGreaterThanOrEqual(strip.x + strip.width);
+  await axe(page);
+  await readLesson(page, "Thin Air");
+  await expect(page.getByTestId("ws-position")).toContainText("Side quest: The High Aeries · Puzzle 1 of 3 · High Pass, Low Valley");
+  await page.getByTestId("ws-to-predict").click();
+  await expect(page.getByTestId("ws-pd-plot")).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId("ws-answer-valley-share").fill("1");
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).not.toContainText("The estimate holds", { timeout: 30_000 });
+  await page.getByTestId("ws-revise").click();
+  await page.getByTestId("ws-answer-valley-share").fill("0.73");
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The estimate holds", { timeout: 30_000 });
+  await axe(page);
+  await lockWith(page);
+
+  // the glow-colour: the Far Glow falls short, the Middle Glow holds
+  await readLesson(page, "What Each Glow-Colour Loses");
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByTestId("ws-predict-MWIR").check();
+  await page.getByTestId("ws-reason-most-to-gain").check();
+  await page.getByTestId("ws-commit").click();
+  await page.getByTestId("ws-u-band-LWIR").check();
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("ws-debrief")).not.toContainText("The design holds");
+  await page.getByTestId("ws-revise").click();
+  await page.getByTestId("ws-u-band-MWIR").check();
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The design holds", { timeout: 30_000 });
+  await expect(page.getByTestId("ws-prediction-result")).toContainText("(right)");
+  await axe(page);
+  await lockWith(page);
+
+  // the watch floor
+  await expect(page.locator("#ws-title")).toHaveText("The Watch Floor");
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByTestId("ws-predict-up").check();
+  await page.getByTestId("ws-reason-leaves-thick-air").check();
+  await page.getByTestId("ws-commit").click();
+  await page.getByTestId("ws-u-geometry.source_altitude_m").fill("3500");
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The design holds", { timeout: 30_000 });
+  await axe(page);
+  await lockWith(page);
+
+  // the Proving flies the quest's own two choices
+  await expect(page.getByTestId("ws-position")).toContainText("Above the Weather");
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByTestId("ws-predict-yes").check();
+  await page.getByTestId("ws-reason-weather-is-below").check();
+  await page.getByTestId("ws-commit").click();
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The design holds", { timeout: 60_000 });
+  await lockWith(page);
+
+  // no change request; its own ending; then home to 3.1, as it was left
+  const end = page.getByTestId("ws-chapter-end");
+  await expect(end).toContainText("Side quest complete: The High Aeries", { timeout: 30_000 });
+  await expect(end.getByTestId("ws-outro")).toContainText("Above the Weather");
+  await axe(page);
+  await page.getByTestId("ws-chapter-continue").click();
+  await expect(page.getByTestId("ws-position")).toContainText("Chapter 3");
+  await expect(page.getByTestId("ws-answer-spot")).toHaveValue("111");
+  await page.getByTestId("ws-position").click();
+  await expect(page.getByTestId("ws-map-sq-aeries").getByRole("img", { name: "Proving passed" })).toBeVisible();
+  await expect(page.getByTestId("ws-map-go-sq-aeries")).toHaveCount(0);
+  await axe(page);
+});
+
+test("Side quest on a phone: offered at Chapter 2's end, fits the screen, and leaving it keeps both puzzles", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await afterChapterTwo(page);
+  // take the Second Proving again in the browser, for the chapter's end
+  await page.evaluate(() => {
+    const save = JSON.parse(localStorage.getItem("wyrmsight.save.v1")!);
+    save.ledger = save.ledger.filter((e: { puzzle: string }) => e.puzzle !== "ch2-proving");
+    save.position = { chapter: 2, puzzle: "ch2-proving", state: "brief" };
+    localStorage.setItem("wyrmsight.save.v1", JSON.stringify(save));
+  });
+  await page.reload();
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByTestId("ws-predict-yes").check();
+  await giveReason(page);
+  await page.getByTestId("ws-commit").click();
+  await page.getByTestId("ws-fire").click();
+  await expect(page.getByTestId("ws-debrief")).toContainText("The design holds", { timeout: 60_000 });
+  await lockWith(page);
+  await expect(page.getByTestId("ws-quest-offer-sq-aeries")).toContainText("A side quest has opened: The High Aeries.", { timeout: 60_000 });
+  await noOverflow(page);
+  await axe(page);
+  await page.getByTestId("ws-quest-go-sq-aeries").click();
+  await readLesson(page, "Thin Air");
+  await expect(page.getByTestId("ws-position").locator(".ws-pos-short")).toHaveText("Quest · 1/3 · High Pass, Low Valley");
+  await noOverflow(page);
+  await page.getByTestId("ws-to-predict").click();
+  await page.getByTestId("ws-answer-valley-share").fill("0.7");
+  await noOverflow(page);
+
+  // the map rings the fort, and leads back to the main campaign; the quest waits as it was left
+  await page.getByTestId("ws-position").click();
+  await expect(page.getByTestId("ws-world-here-high-aeries")).toHaveCount(1);
+  // every name chip sits whole inside the phone's crop of the map
+  const frame = (await page.locator(".ws-world-frame").boundingBox())!;
+  for (const chip of await page.locator(".ws-world-label").all()) {
+    const b = (await chip.boundingBox())!;
+    expect(b.x).toBeGreaterThanOrEqual(frame.x);
+    expect(b.x + b.width).toBeLessThanOrEqual(frame.x + frame.width);
+  }
+  await noOverflow(page);
+  await axe(page);
+  await page.getByTestId("ws-map-leave-quest").click();
+  await expect(page.getByTestId("ws-position")).toContainText("Chapter 3");
+  await page.getByTestId("ws-position").click();
+  await page.getByTestId("ws-map-go-sq-aeries").click();
+  await expect(page.getByTestId("ws-answer-valley-share")).toHaveValue("0.7");
+});

@@ -144,19 +144,24 @@ def make_router(json_body: Callable[[Request], Awaitable[dict]], compute: Callab
         except J.JudgeError as e:
             raise api_error(str(e)) from None
 
+    def chapter_public(c: M.Campaign, ch: M.Chapter) -> dict:
+        return dict(id=ch.id, number=ch.number, title=ch.title, beat=_text(ch.beat), proving=ch.proving,
+                    prologue=ch.prologue, puzzles=[puzzle_summary(c.puzzles[pid]) for pid in ch.puzzles],
+                    # a side quest opens on the lock of this Proving; None for a main chapter
+                    quest_after=ch.quest_after,
+                    sequence=[dict(kind=k, id=x, title=(c.lessons[x] if k == "lesson" else c.puzzles[x]).title,
+                                   mentor=(c.lessons[x] if k == "lesson" else c.puzzles[x]).mentor)
+                              for k, x in ch.sequence],
+                    outro=None if ch.outro is None else dict(
+                        title=ch.outro.title, mentor=ch.outro.mentor, story=ch.outro.story.text,
+                        voices=[dict(mentor=v.mentor, text=v.text.text) for v in ch.outro.voices]))
+
     @r.get("/campaign")
     def get_campaign():
         c = campaign()
         return dict(id=c.id, version=c.version, title=c.title, content_hash=c.content_hash,
-                    chapters=[dict(id=ch.id, number=ch.number, title=ch.title, beat=_text(ch.beat), proving=ch.proving,
-                                   prologue=ch.prologue, puzzles=[puzzle_summary(c.puzzles[pid]) for pid in ch.puzzles],
-                                   sequence=[dict(kind=k, id=x, title=(c.lessons[x] if k == "lesson" else c.puzzles[x]).title,
-                                                  mentor=(c.lessons[x] if k == "lesson" else c.puzzles[x]).mentor)
-                                             for k, x in ch.sequence],
-                                   outro=None if ch.outro is None else dict(
-                                       title=ch.outro.title, mentor=ch.outro.mentor, story=ch.outro.story.text,
-                                       voices=[dict(mentor=v.mentor, text=v.text.text) for v in ch.outro.voices]))
-                              for ch in c.chapters],
+                    chapters=[chapter_public(c, ch) for ch in c.chapters],
+                    side_quests=[chapter_public(c, ch) for ch in c.side_quests],
                     mentors={m.id: dict(name=m.name, role=m.role) for m in c.mentors.values()},
                     lexicon=[dict(term=e.term, real=e.real, key=e.key, preset=e.preset, output=e.output, page=e.page)
                              for e in c.lexicon],
@@ -253,7 +258,8 @@ def make_router(json_body: Callable[[Request], Awaitable[dict]], compute: Callab
             first = (pend[0]["reopens"] or list(pend[0]["offer_reference"]["designs"]))[0]
             position = dict(chapter=c.puzzles[first].chapter, puzzle=first, state="change_request")
         else:
-            nxt = next((q for q in c.puzzle_order() if led.active_entry(q) is None), None)
+            # the next puzzle of this run; a finished side quest hands back to the main campaign
+            nxt = next((q for q in c.order_for(c.puzzles[pid]) + c.puzzle_order() if led.active_entry(q) is None), None)
             position = dict(chapter=c.puzzles[nxt].chapter if nxt else c.puzzles[pid].chapter, puzzle=nxt,
                             state="brief" if nxt else "lock")
         new = M.SaveGame(campaign=save.campaign, engine=save.engine, ledger=led.entries, player=save.player,
@@ -290,7 +296,7 @@ def make_router(json_body: Callable[[Request], Awaitable[dict]], compute: Callab
     async def post_warm(request: Request):
         body = await json_body(request)
         ch = body.get("chapter")
-        if isinstance(ch, bool) or not isinstance(ch, int) or ch not in {x.number for x in campaign().chapters}:
+        if isinstance(ch, bool) or not isinstance(ch, int) or ch not in {x.number for x in campaign().all_chapters()}:
             raise api_error("chapter must be a chapter number")
         task = warming.get(ch)
         if task is None:

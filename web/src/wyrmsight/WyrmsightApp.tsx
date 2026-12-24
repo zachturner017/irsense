@@ -17,6 +17,7 @@ import { Coin } from "./Economy";
 import { ProvingMedal } from "./Props";
 import { RestartChapter } from "./RestartChapter";
 import { resetChapter } from "./chapterReset";
+import { carryParked, chapterName, chapterShort, chapterWord, mainChapters, nextPuzzle, questOpen, sideQuests, travel } from "./sideQuest";
 import { ChapterEnd, Debrief, LastTry, LockedChoices, reasonText, RegradePanel, RequestPanel, StepWhy } from "./Outcome";
 import { choiceLabel, type Lens } from "./lens";
 import { liveEntry, Recap } from "./Recap";
@@ -201,7 +202,7 @@ export function WyrmsightApp() {
     if (inPrologue && pro) return storeContinue({ where: `Prologue: ${pro.title}` });
     const ch = campaign.chapters.find((c) => c.puzzles.some((p) => p.id === position));
     const p = ch?.puzzles.find((x) => x.id === position);
-    storeContinue({ where: ch && p ? `Chapter ${ch.number}, ${p.title}` : "the guild's latest work" });
+    storeContinue({ where: ch && p ? `${chapterName(ch)}, ${p.title}` : "the guild's latest work" });
   }, [campaign, save, inPrologue, position]);
 
   const designReady = !!puzzle && puzzle.unlocked.every((u) => loop.candidate[u.id] !== undefined);
@@ -273,7 +274,7 @@ export function WyrmsightApp() {
       // no reason is asked at lock (Zach, 2026-12-13); the save keeps the prediction's reason for the trade study
       const why = hasReason(loop.reason) ? reasonText(puzzle, loop.reason).replace(/[“”]/g, "") : "";
       const out = await lock(save, j, why, pendingFor(save, puzzle.id)?.id ?? null);
-      const next = { ...out.save, pending_requests: out.save.pending_requests ?? [] };
+      const next = carryParked(loadStoredSave() ?? save, { ...out.save, pending_requests: out.save.pending_requests ?? [] });
       storeSave(next);
       dispatch({ type: "locked" });
       if (out.requests.length) setRequests(out.requests);
@@ -330,7 +331,23 @@ export function WyrmsightApp() {
       setLastMiss(null);
       dispatch({ type: "start", puzzle: puzzle.id, candidate: startDesign(puzzle, now) });
     }
-    setSaveNote(`Chapter ${ch.number} restarted.`);
+    setSaveNote(`${chapterName(ch)} restarted.`);
+  };
+
+  /** Go to a side quest, or with null back to the main campaign; the puzzle left mid-way is parked in the save. */
+  const goTo = (quest: number | null) => {
+    if (!campaign || !save) return;
+    const next = travel(campaign, loadStoredSave() ?? save, campaign.chapters.find((c) => c.number === quest) ?? null);
+    storeSave(next);
+    setVerdict(null);
+    setLastMiss(null);
+    setChapterEnd(null);
+    setEndedChapter(null);
+    setRereading(false);
+    setShowMap(false);
+    setRecap(null);
+    setInPrologue(false);
+    setSave(next);
   };
 
   const upload = async (f: File | undefined) => {
@@ -375,7 +392,7 @@ export function WyrmsightApp() {
   if (!campaign || !save) return <div className="ws"><p role="status" className="ws-loading">Loading your game…</p></div>;
 
   const chapter = campaign.chapters.find((c) => c.puzzles.some((p) => p.id === position))
-    ?? campaign.chapters[campaign.chapters.length - 1];
+    ?? mainChapters(campaign).slice(-1)[0];
   const prologue = campaign.chapters.find((c) => c.prologue);
   // the chapter Restart this chapter resets: the one the header names (through a Proving's request and the chapter's end,
   // the chapter just finished)
@@ -426,14 +443,14 @@ export function WyrmsightApp() {
     if (inPrologue && prologue) return { long: `Prologue: ${prologue.title}`, short: "Prologue" };
     const ended = (requests || chapterEnd !== null) ? (chapterEnd ?? endedChapter) : null;
     const endCh = ended !== null ? campaign.chapters.find((c) => c.number === ended) : undefined;
-    if (endCh) return { long: `Chapter ${endCh.number}: ${endCh.title} · complete`, short: `Ch ${endCh.number} · complete` };
+    if (endCh) return { long: `${chapterWord(endCh)}: ${endCh.title} · complete`, short: `${chapterShort(endCh)} · complete` };
     const i = chapter.puzzles.findIndex((p) => p.id === position);
-    const name = chapter.title === summary?.title ? `Chapter ${chapter.number}` : `Chapter ${chapter.number}: ${chapter.title}`;
-    if (i < 0 || !summary) return { long: name, short: `Ch ${chapter.number}` };
+    const name = chapter.title === summary?.title ? chapterWord(chapter) : `${chapterWord(chapter)}: ${chapter.title}`;
+    if (i < 0 || !summary) return { long: name, short: chapterShort(chapter) };
     // counted as the brief's kicker counts: the Proving is not one of the puzzles, so 2.2 is "2/3" in both places
     const c = puzzleCount(chapter, position);
-    if (!c) return { long: `${name} · ${summary.title}`, short: `Ch ${chapter.number} · ${summary.title}` };
-    return { long: `${name} · Puzzle ${c.n} of ${c.of} · ${summary.title}`, short: `Ch ${chapter.number} · ${c.n}/${c.of} · ${summary.title}` };
+    if (!c) return { long: `${name} · ${summary.title}`, short: `${chapterShort(chapter)} · ${summary.title}` };
+    return { long: `${name} · Puzzle ${c.n} of ${c.of} · ${summary.title}`, short: `${chapterShort(chapter)} · ${c.n}/${c.of} · ${summary.title}` };
   })();
 
   // which screen is up: a change of screen fades the new one in, puts the page back at its top and the focus on its heading
@@ -475,7 +492,7 @@ export function WyrmsightApp() {
               </label>
               {restartable && !restartable.prologue ? (
                 <button type="button" onClick={() => { close(); setShowMap(false); setConfirmRestart(false); setConfirmChapter(restartable.number); }}
-                  data-testid="ws-restart-chapter">Restart Chapter {restartable.number}</button>
+                  data-testid="ws-restart-chapter">Restart {chapterName(restartable)}</button>
               ) : null}
               <button type="button" onClick={() => { close(); setShowMap(false); setConfirmChapter(null); setConfirmRestart(true); }} data-testid="ws-restart">Start over</button>
               <nav className="ws-expert" aria-label="Expert tools">
@@ -512,7 +529,7 @@ export function WyrmsightApp() {
         ) : showMap ? (
           <ChapterMap campaign={campaign} save={save} position={inPrologue ? null : position} inPrologue={inPrologue}
             onPrologue={() => { setInPrologue(true); setShowMap(false); }} onClose={() => setShowMap(false)} onRecap={setRecap}
-            codex={openCodex(campaign, save)} onCodex={setCodex} />
+            codex={openCodex(campaign, save)} onCodex={setCodex} onTravel={goTo} />
         ) : inPrologue ? (
           <Prologue campaign={campaign} onDone={() => setInPrologue(false)} />
         ) : regrade ? (
@@ -526,12 +543,13 @@ export function WyrmsightApp() {
           <ChapterEnd campaign={campaign} save={save} chapter={chapterEnd} lens={lens} onContinue={() => { setChapterEnd(null); setEndedChapter(null); }}
             codex={codexFor(campaign, chapterEnd)} onCodex={setCodex}
             where={endScene || endPainting ? null : endPlace(campaign, chapterEnd)}
+            onQuest={save.pending_requests.length ? undefined : goTo}
             onTradeStudy={() => void downloadStudy()} studyNote={studyNote} />
         ) : !puzzle ? (
           <NotYet campaign={campaign} position={position} />
         ) : lessonFor && (!lessonsRead.has(lessonFor.id) || rereading) ? (
           <article className="ws-card" aria-labelledby="ws-lesson-h" data-testid="ws-chapter-lesson">
-            <Intro kicker={`Chapter ${chapter.number} · Lesson`} title={lessonFor.title} titleId="ws-lesson-h"
+            <Intro kicker={`${chapterWord(chapter)} · Lesson`} title={lessonFor.title} titleId="ws-lesson-h"
               mentorId={lessonFor.mentor} mentors={campaign.mentors} where={placeFor(lessonFor.id)} banner={!scene} />
             <LessonView key={lessonFor.id} id={lessonFor.id} />
             <div className="ws-nav">
@@ -810,15 +828,21 @@ function Workbench(props: {
 }
 
 /** The chapter map (UX item 7): every chapter and its puzzles, where you are, and what unlocks a locked chapter. */
-function ChapterMap({ campaign, save, position, inPrologue, onPrologue, onClose, onRecap, codex, onCodex }: {
+function ChapterMap({ campaign, save, position, inPrologue, onPrologue, onClose, onRecap, codex, onCodex, onTravel }: {
   campaign: Campaign; save: SaveGame; position: string | null; inPrologue: boolean; onPrologue: () => void; onClose: () => void;
   onRecap: (pid: string) => void; codex: { id: string; name: string }[]; onCodex: (id: string) => void;
+  /** go to a side quest by its number, or with null back to the main campaign */
+  onTravel: (quest: number | null) => void;
 }) {
   const done = new Set(save.ledger.map((e) => e.puzzle));
   const ref = useRef<HTMLHeadingElement>(null);
   useEffect(() => { ref.current?.focus(); }, []);
-  const chapters = [...campaign.chapters].sort((a, b) => a.number - b.number);
+  const chapters = mainChapters(campaign).sort((a, b) => a.number - b.number);
+  const quests = sideQuests(campaign);
+  const listed = [...chapters, ...quests];
   const isOpen = (n: number) => {
+    const quest = quests.find((q) => q.number === n);
+    if (quest) return questOpen(quest, save);
     const i = chapters.findIndex((c) => c.number === n);
     const c = chapters[i];
     const prev = chapters[i - 1];
@@ -826,7 +850,7 @@ function ChapterMap({ campaign, save, position, inPrologue, onPrologue, onClose,
   };
   // the painted map (art M1): picking a place marks its chapters in the list and brings the first into view
   const [place, setPlace] = useState<PlaceId | null>(null);
-  const listRef = useRef<HTMLOListElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const inPlace = new Set(PLACES.find((p) => p.id === place)?.chapters ?? []);
   const pick = (id: PlaceId) => {
     setPlace(id);
@@ -835,12 +859,37 @@ function ChapterMap({ campaign, save, position, inPrologue, onPrologue, onClose,
     const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     li?.scrollIntoView?.({ block: "nearest", behavior: still ? "auto" : "smooth" });
   };
-  const here = inPrologue ? 0 : chapters.find((c) => c.puzzles.some((p) => p.id === position))?.number ?? null;
+  const here = inPrologue ? 0 : listed.find((c) => c.puzzles.some((p) => p.id === position))?.number ?? null;
+  const puzzleList = (c: Campaign["chapters"][number], open: boolean) => (
+    <ol className="ws-map-puzzles">
+      {c.puzzles.map((p) => {
+        const state = done.has(p.id) ? "locked in" : p.id === position ? "you are here" : open ? "ahead" : "";
+        const entry = done.has(p.id) ? liveEntry(save, p.id) : null;
+        const stars = entry?.result?.stars?.insight ?? 0;
+        return (
+          <li key={p.id} className={p.id === position ? "ws-map-here" : undefined} aria-current={p.id === position ? "step" : undefined}
+            data-testid={`ws-map-${p.id}`}>
+            {p.title}{state ? <span className="ws-note"> · {state}</span> : null}
+            {entry ? (
+              <>
+                {" "}<span className="ws-map-stars" data-testid={`ws-map-stars-${p.id}`}>
+                  <span aria-hidden="true">{"★".repeat(stars)}{"☆".repeat(3 - stars)}</span>
+                  <span className="ws-sr">{stars} of 3 stars</span></span>
+                {" "}<button type="button" className="ws-linkish ws-map-recap" onClick={() => onRecap(p.id)}
+                  data-testid={`ws-map-recap-${p.id}`}>Look back<span className="ws-sr"> at {p.title}</span></button>
+              </>
+            ) : null}
+          </li>
+        );
+      })}
+    </ol>
+  );
   return (
     <article className="ws-card ws-map" aria-labelledby="ws-map-h" data-testid="ws-map">
       <h2 id="ws-map-h" tabIndex={-1} ref={ref}>Chapter map</h2>
       <WorldMap open={isOpen} here={here} selected={place} onSelect={pick} />
-      <ol className="ws-map-chapters" ref={listRef}>
+      <div ref={listRef}>
+      <ol className="ws-map-chapters">
         {chapters.map((c, i) => {
           const prev = chapters[i - 1];
           const open = isOpen(c.number);
@@ -859,34 +908,48 @@ function ChapterMap({ campaign, save, position, inPrologue, onPrologue, onClose,
               ) : null}
               {c.prologue ? (
                 <button type="button" onClick={onPrologue} data-testid="ws-map-prologue">{inPrologue ? "Back to the Prologue" : "Open the Prologue"}</button>
-              ) : (
-                <ol className="ws-map-puzzles">
-                  {c.puzzles.map((p) => {
-                    const state = done.has(p.id) ? "locked in" : p.id === position ? "you are here" : open ? "ahead" : "";
-                    const entry = done.has(p.id) ? liveEntry(save, p.id) : null;
-                    const stars = entry?.result?.stars?.insight ?? 0;
-                    return (
-                      <li key={p.id} className={p.id === position ? "ws-map-here" : undefined} aria-current={p.id === position ? "step" : undefined}
-                        data-testid={`ws-map-${p.id}`}>
-                        {p.title}{state ? <span className="ws-note"> · {state}</span> : null}
-                        {entry ? (
-                          <>
-                            {" "}<span className="ws-map-stars" data-testid={`ws-map-stars-${p.id}`}>
-                              <span aria-hidden="true">{"★".repeat(stars)}{"☆".repeat(3 - stars)}</span>
-                              <span className="ws-sr">{stars} of 3 stars</span></span>
-                            {" "}<button type="button" className="ws-linkish ws-map-recap" onClick={() => onRecap(p.id)}
-                              data-testid={`ws-map-recap-${p.id}`}>Look back<span className="ws-sr"> at {p.title}</span></button>
-                          </>
-                        ) : null}
-                      </li>
-                    );
-                  })}
-                </ol>
-              )}
+              ) : puzzleList(c, open)}
             </li>
           );
         })}
       </ol>
+      {quests.length ? (
+        <section className="ws-map-quests" aria-labelledby="ws-map-quests-h" data-testid="ws-map-quests">
+          <h3 id="ws-map-quests-h">Side quests</h3>
+          <p className="ws-note">Optional work for the guild. Each has a glass of its own, so nothing you lock there changes your main design.</p>
+          <ul className="ws-map-chapters">{quests.map((q) => {
+            const open = isOpen(q.number);
+            const opener = chapters.find((c) => c.proving === q.quest_after);
+            const inIt = here === q.number;
+            const left = nextPuzzle(campaign, save, q);
+            return (
+              <li key={q.id} className={`${open ? "ws-map-open" : "ws-map-locked"}${inPlace.has(q.number) ? " ws-map-sel" : ""}`}
+                data-chapter={q.number} data-testid={`ws-map-${q.id}`}>
+                <h4>{q.title}{open ? null : <span className="ws-note"> (locked)</span>}
+                  {done.has(q.proving) ? <> <ProvingMedal size="mark" label="Proving passed" /></> : null}</h4>
+                <p className="ws-note">{q.beat}</p>
+                {!open && opener ? (
+                  <p className="ws-map-unlock" data-testid={`ws-map-unlock-${q.id}`}>
+                    Unlocks when you lock <strong>{opener.puzzles.find((p) => p.id === opener.proving)?.title}</strong>, the Proving at the end of Chapter {opener.number}.</p>
+                ) : null}
+                {puzzleList(q, open)}
+                {open && left && !inIt ? (
+                  <button type="button" disabled={!!save.pending_requests.length} aria-describedby={save.pending_requests.length ? `ws-why-${q.id}` : undefined}
+                    onClick={() => onTravel(q.number)} data-testid={`ws-map-go-${q.id}`}>
+                    {q.puzzles.some((p) => done.has(p.id)) ? "Continue the side quest" : "Start the side quest"}</button>
+                ) : null}
+                {open && left && !inIt && save.pending_requests.length ? (
+                  <span id={`ws-why-${q.id}`} className="ws-note"> Answer the open change request first.</span>
+                ) : null}
+              </li>
+            );
+          })}</ul>
+          {quests.some((q) => q.number === here) ? (
+            <button type="button" onClick={() => onTravel(null)} data-testid="ws-map-leave-quest">Back to the main campaign</button>
+          ) : null}
+        </section>
+      ) : null}
+      </div>
       {codex.length ? (
         <section className="ws-map-codex" aria-labelledby="ws-map-codex-h" data-testid="ws-map-codex">
           <h3 id="ws-map-codex-h">The codex</h3>
@@ -909,9 +972,9 @@ function endPlace(campaign: Campaign, number: number) {
 
 /** The line over a puzzle's title: its chapter and its place in it ("Chapter 2 · Puzzle 1 of 3", or the Proving). */
 function puzzleKicker(chapter: Campaign["chapters"][number], pid: string): string {
-  if (pid === chapter.proving) return `Chapter ${chapter.number} · The Proving`;
+  if (pid === chapter.proving) return `${chapterWord(chapter)} · The Proving`;
   const c = puzzleCount(chapter, pid);
-  return c ? `Chapter ${chapter.number} · Puzzle ${c.n} of ${c.of}` : `Chapter ${chapter.number}`;
+  return c ? `${chapterWord(chapter)} · Puzzle ${c.n} of ${c.of}` : chapterWord(chapter);
 }
 
 /** A puzzle's number among its chapter's puzzles, the Proving left out (null for the Proving or an unknown id). The

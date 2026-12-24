@@ -36,7 +36,7 @@ def test_campaign_shape(campaign):
     PLAN.md C4-5); the Prologue's two guided steps are ungraded (PLAN.md W26)."""
     assert [ch.number for ch in campaign.chapters] == [0, 1, 2, 3, 4]
     assert campaign.chapters[0].prologue and not campaign.chapters[0].proving
-    ps = [p for p in campaign.puzzles.values() if p.graded]
+    ps = [p for p in campaign.puzzles.values() if p.graded and p.quest is None]      # side quests: test_side_quest.py
     assert [p.id for p in campaign.puzzles.values() if not p.graded] == ["ch0-p2-peak", "ch0-p3-slices"]
     assert sum(not p.is_proving for p in ps if p.chapter <= 2) == 6
     assert sum(not p.is_proving for p in ps if p.chapter == 3) == 3

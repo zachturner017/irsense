@@ -69,4 +69,17 @@ t("restarting an earlier chapter also removes what came after it, and says so", 
   assert.equal(r.save.position.puzzle, "a1");
 });
 
+t("restarting a side quest removes only its own decisions, and renumbers the rest", () => {
+  const quest: Chapter = { ...chapter(101, ["q1", "q-proving"], ["q-l1"]), quest_after: "a-proving" };
+  const req = { id: "req-b", proving: "b-proving", reopens: ["a1"], offer_reference: null };
+  const s = save([entry(0, "a1"), entry(1, "a-proving"), entry(2, "q1"), entry(3, "b1"), entry(4, "q-proving"), entry(5, "b-proving"),
+    entry(6, "b1", { supersedes: 3, reopened_by: "req-b" })], [req]);
+  const r = resetChapter(s, quest);
+  assert.deepEqual(r.save.ledger.map((e) => [e.seq, e.puzzle, e.supersedes ?? null]),
+    [[0, "a1", null], [1, "a-proving", null], [2, "b1", null], [3, "b-proving", null], [4, "b1", 2]]);
+  assert.deepEqual([r.removed, r.later, r.requests, r.save.pending_requests.length], [2, 0, 0, 1]);
+  assert.equal(r.save.position.puzzle, "q1");
+  assert.deepEqual(r.lessons, ["q-l1"]);
+});
+
 console.log(`${n} passed`);

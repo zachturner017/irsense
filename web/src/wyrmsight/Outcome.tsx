@@ -8,6 +8,7 @@ import { choiceLabel, clock, designText, keyLabel, reachText, stageLabel, type L
 import { Tex } from "./Tex";
 import { HeatGlass, type Pane } from "./HeatGlass";
 import { scrollBehavior } from "./motion";
+import { chapterWord, isQuest, mainChapters, nextPuzzle, sideQuests } from "./sideQuest";
 import { Portrait, shortRole } from "./Portrait";
 import { Intro, MapBanner, placeFor, type IntroPlace } from "./Intro";
 import { Paragraphs } from "./Teaching";
@@ -360,10 +361,10 @@ function ThriftLine({ verdict, lens }: { verdict: Verdict; lens: Lens }) {
 
 /** The chapter's closing scene: the story of what the player's work did, told by one mentor, then a line from each
     mentor whose puzzle it pays off. The painted scene above the card shows the place, so the head has no map strip. */
-function Outro({ outro, chapter, mentors }: { outro: ChapterOutro; chapter: number; mentors: Campaign["mentors"] }) {
+function Outro({ outro, chapter, mentors }: { outro: ChapterOutro; chapter: Campaign["chapters"][number]; mentors: Campaign["mentors"] }) {
   return (
     <section className="ws-outro" aria-labelledby="ws-outro-h" data-testid="ws-outro">
-      <Intro kicker={`Chapter ${chapter} · Epilogue`} title={outro.title} titleId="ws-outro-h" mentorId={outro.mentor}
+      <Intro kicker={`${chapterWord(chapter)} · Epilogue`} title={outro.title} titleId="ws-outro-h" mentorId={outro.mentor}
         mentors={mentors} where={placeFor("")} banner={false} />
       <Paragraphs text={outro.story} testId="ws-outro-story" />
       {outro.voices.length ? (
@@ -388,8 +389,10 @@ function Outro({ outro, chapter, mentors }: { outro: ChapterOutro; chapter: numb
 }
 
 /** The chapter's end: its closing scene where it has one, then every puzzle in it, with the choice made and the stars. */
-export function ChapterEnd({ campaign, save, chapter, lens, onContinue, codex = [], onCodex, onTradeStudy, studyNote, where }: {
+export function ChapterEnd({ campaign, save, chapter, lens, onContinue, codex = [], onCodex, onTradeStudy, studyNote, where, onQuest }: {
   campaign: Campaign; save: SaveGame; chapter: number; lens: Lens; onContinue: () => void;
+  /** go to a side quest this chapter's Proving opened (left out while a change request is open) */
+  onQuest?: (number: number) => void;
   /** a chapter with no end painting or painted end scene (Chapter 4, until its art exists) heads the card with the world map strip of
       the places its Proving flew, as the briefs do */
   where?: IntroPlace | null;
@@ -405,7 +408,10 @@ export function ChapterEnd({ campaign, save, chapter, lens, onContinue, codex = 
   const titles = Object.fromEntries(ch.puzzles.map((p) => [p.id, p.title]));
   const stars = entries.reduce((n, e) => n + (e.result?.stars?.insight ?? 0), 0);
   const thrifty = entries.filter((e) => e.result?.stars?.thrift !== undefined);
-  const next = campaign.chapters.find((c) => c.number === chapter + 1);
+  // a finished side quest hands back to the main campaign, where the save already stands
+  const next = isQuest(ch) ? mainChapters(campaign).find((c) => c.puzzles.some((p) => p.id === save.position.puzzle))
+    : mainChapters(campaign).find((c) => c.number === chapter + 1);
+  const opened = sideQuests(campaign).filter((q) => q.quest_after === ch.proving && nextPuzzle(campaign, save, q));
   return (
     <article className="ws-card" aria-labelledby={ch.outro ? "ws-outro-h" : "ws-end-h"} data-testid="ws-chapter-end">
       {where ? (
@@ -414,12 +420,12 @@ export function ChapterEnd({ campaign, save, chapter, lens, onContinue, codex = 
           <p className={where.parts ? "ws-visually-hidden" : "ws-intro-place"}>{where.name}</p>
         </div>
       ) : null}
-      {ch.outro ? <Outro outro={ch.outro} chapter={ch.number} mentors={campaign.mentors} /> : null}
+      {ch.outro ? <Outro outro={ch.outro} chapter={ch} mentors={campaign.mentors} /> : null}
       <div className={`ws-end-head${ch.outro ? " ws-end-after-outro" : ""}`}>
         {ids.has(ch.proving) && entries.some((e) => e.puzzle === ch.proving) ? <ProvingMedal size="end" /> : null}
         <div>
-          <h2 id="ws-end-h">Chapter {ch.number} complete: {ch.title}</h2>
-          <p>The Wing Marshal signs for the guild's work. Your work this chapter:</p>
+          <h2 id="ws-end-h">{chapterWord(ch)} complete: {ch.title}</h2>
+          <p>The Wing Marshal signs for the guild's work. Your work this {isQuest(ch) ? "quest" : "chapter"}:</p>
         </div>
       </div>
       <ol>
@@ -444,9 +450,15 @@ export function ChapterEnd({ campaign, save, chapter, lens, onContinue, codex = 
           {studyNote ? <span className="ws-note" role="status" data-testid="ws-trade-study-note"> {studyNote}</span> : null}
         </p>
       ) : null}
+      {onQuest ? opened.map((q) => (
+        <p key={q.id} className="ws-quest-offer" data-testid={`ws-quest-offer-${q.id}`}>
+          <strong>A side quest has opened: {q.title}.</strong> {q.beat} It is optional, and it waits on the chapter map.{" "}
+          <button type="button" onClick={() => onQuest(q.number)} data-testid={`ws-quest-go-${q.id}`}>Go there now</button>
+        </p>
+      )) : null}
       <div className="ws-nav">
         <button type="button" className="primary" onClick={onContinue} data-testid="ws-chapter-continue">
-          {next ? `On to Chapter ${next.number}: ${next.title}` : "Back to the guild"}
+          {next ? `${isQuest(ch) ? "Back" : "On"} to Chapter ${next.number}: ${next.title}` : "Back to the guild"}
         </button>
       </div>
     </article>

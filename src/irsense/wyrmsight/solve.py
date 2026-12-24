@@ -49,9 +49,10 @@ def sig_round(x: float, sig: int, mode: str = "nearest") -> float:
 
 
 def reference_ledger(campaign: M.Campaign, upto: str) -> Ledger:
-    """Every graded puzzle before ``upto`` locked at its reference solution (no design for answer-only puzzles)."""
+    """Every graded puzzle before ``upto`` in its run (main campaign or side quest) locked at its reference solution (no design for answer-only puzzles)."""
     led = Ledger()
-    for pid in campaign.puzzle_order():
+    # a side quest's puzzle starts from an empty ledger: its instrument is the quest's own
+    for pid in campaign.order_for(campaign.puzzles[upto]) if upto in campaign.puzzles else []:
         if pid == upto:
             return led
         p = campaign.puzzles[pid]

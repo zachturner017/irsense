@@ -2403,3 +2403,52 @@ Alchemist's crystal-works" and no drake, since it is indoors (WebP 1680/840 wide
 `web/public/wyrmsight/art/backdrop/`). Desktop crops keep the crystals and the copper still; phones shift right so the
 still stays whole. 4.1 (the Steaming South) and the scout glass (the Aerie's near sky) are set elsewhere and keep the map
 strip. Still placeholders in Chapter 4: the title card, the Ember wyrm, the frost engine prop and the end painting.
+
+## Wyrmsight side quest: The High Aeries (2026-12-24, Zach: "build the first side quest that makes sense")
+
+**Why this one.** Of the design doc's four, the High Aeries (high fort, long thin paths) builds on Chapter 2 alone and
+needs no engine change. The Glass Sea needs a sea background and glint, the Wyrmling flock comes after Chapter 5's search
+ideas, and the Near Glow must stay ungraded.
+
+**The unlock (the doc says only "unlocked by chapter").** It opens on the chapter map once the Second Proving is locked,
+and Chapter 2's end offers it. It is optional: the main order skips it. A puzzle left mid-way on either side is kept.
+
+**What it teaches.** Thin air gives reach back, and it gives most to the glow-colour that was losing most.
+
+| Puzzle | Task | Set by the simulator |
+|---|---|---|
+| 1 High Pass, Low Valley | read valley ÷ high-pass reach off the plot | 0.727 (62.8 km ÷ 86.3 km), within 10 % |
+| 2 A Glow-Colour for the Heights | choose the glow-colour | ≥ 80.8 km at noon and 03:00: Middle Glow 86.3 and 89.0, Far Glow 75.7 and 79.6 |
+| 3 The Watch Floor | lowest drake height that keeps the reach | ≥ 79.2 km in clear air and valley haze: 3,500 m holds, 3,000 m fails |
+| Proving: Above the Weather | both choices at noon, 03:00, over haze and fog | ≥ 79 km: 79.2, 81.1, 79.5 |
+
+The fort's glass stands at 10 km in midlatitude-winter air. Down to a valley drake (500 m) both glow-colours reach about
+63 km. Raising the drake to 5 km helps the Middle Glow far more, almost all of it through transmission; the Far Glow
+already got most of its glow through, and is held back by its bright background and wider blur.
+
+**How it is built.**
+- `data/campaign/sq-high-aeries.yaml`, listed under `side_quests:` in `campaign.yaml`. A side quest is a chapter file
+  with `after:` (the Proving that opens it) and a number from 101, which the player never sees. The loader refuses a
+  quest that uses ideas not taught by its opener's chapter, or depends on a puzzle outside itself.
+- Map section "Side quests", a fourth place on the world map, and `web/src/wyrmsight/sideQuest.ts` for travel between
+  the two. Restarting the quest removes only its own decisions.
+
+**Deviations.**
+- **SQ1. A side quest flies its own instrument.** The doc's "every locked choice carries forward" holds within the quest
+  and within the main campaign, never across. Otherwise the fort's Middle Glow or a skipped quest would change later
+  Provings. Ledger entries gain an optional `quest` field; the save format number is unchanged and older saves load.
+- **SQ2. No change request, coins or carry limit.** The glass is bolted to a fort and flies on no drake, so Chapter 3's
+  economy rules do not apply, and a quest lock re-runs no main Proving.
+- **SQ3. The fort looks down.** Level and upward paths lie outside the validated envelope (depression 2.5° to 68.8°), so
+  they can't be graded. The drakes fly at 0.5 to 6 km below a 10 km fort.
+- **SQ4. Game rules, not physics:** the 10 km fort, the 3,500 m design point behind puzzle 3's reach, and the 10 %
+  tolerance in puzzle 1.
+
+**Placeholders (art needed).** The world-map strip stands in for a title card, a high-fort backdrop and an end painting.
+
+**Engine changes:** none.
+
+**Tests.** `tests/wyrmsight/test_side_quest.py` (separation from the main design, saves, unlock, loader rules, every stated
+number against the simulator, every passing watch floor holds the Proving), `sideQuest.test.ts`, a quest case in
+`chapterReset.test.ts`, and two e2e tests (desktop play-through, phone).
+pytest 918 passed, 5 skipped; Playwright 79/79.
