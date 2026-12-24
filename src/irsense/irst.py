@@ -2,14 +2,16 @@
 
 Chain (every step is a formula a reader can check by hand; docs/THEORY.md "IRST point-source chain"):
 
-1. Intensity  I(nu) = eps A B(nu, T)                                  [W sr^-1 (cm^-1)^-1]
-2. Aperture irradiance  E(nu) = I(nu) tau(nu, R) / R^2                (inverse-square law, Beer-Lambert)
-3. Electrons per frame  S = F t A_ap tau_opt Int S_det(nu) E(nu) / (h c nu) dnu,
+1. Intensity  I(nu) = eps A B(nu, T) + (1 - eps) A (E_sky + E_sun) / pi    [W sr^-1 (cm^-1)^-1]
+2. Excess irradiance  E(nu) = [I(nu) - A L_beyond(nu)] tau(nu, R) / R^2   (inverse-square law, Beer-Lambert), with L_beyond the
+   radiance arriving at the source from beyond it: an opaque source hides that light
+3. Electrons per frame  S = F t A_ap tau_opt Int S_det(nu) E(nu) / (h c nu) dnu   (negative: darker than the background),
    with A_ap = pi D^2 (1 - eps_obs^2) / 4 and F the fraction of the point-source energy the brightest pixel
    collects (PSF x pixel x phase; Fried-parameter turbulence blur included).
 4. Noise  sigma^2 = sigma_noise^2 + sigma_clutter^2: the imager's photon noise budget (shot, dark, read, quantisation,
    fixed pattern) for the background pixel, plus structured clutter that frame averaging cannot reduce.
-5. Single-look  Pd1 = Q(k - SNR),  k = Q^-1(Pfa);  SNR = S / sigma.
+5. Single-look  Pd1 = Q(k - |SNR|),  k = Q^-1(Pfa / 2);  SNR = S / sigma.  A source darker than its background is found
+   as well as a brighter one (both signs are tested, so each gets half of the false alarms), as on the imager page.
 6. M-of-N confirmation  P = sum_{j=M..N} C(N,j) p^j (1-p)^(N-j)  applied to Pd1 (for Pd) and Pfa (for false alarms).
 7. False-alarm rate  = Npix x (frame_rate / frames_per_look) x P_MN(Pfa); the per-look Pfa is solved from the allowed rate.
 
@@ -120,15 +122,15 @@ def solve_looks_pfa(target_mofn_pfa: float, m: int, n: int) -> float:
 
 
 def threshold_sigma(far_per_hour: float, npix: int, looks_per_s: float, m: int, n: int) -> tuple[float, float]:
-    """(per-look Pfa, threshold in sigma) that give ``far_per_hour`` false alarms per hour over ``npix`` pixels."""
+    """(per-look Pfa, two-sided threshold in sigma) that give ``far_per_hour`` false alarms per hour over ``npix`` pixels."""
     target = (far_per_hour / 3600.0) / (npix * looks_per_s)
     pfa = solve_looks_pfa(target, m, n)
-    return pfa, float(norm.isf(pfa))
+    return pfa, float(norm.isf(pfa / 2.0))
 
 
 def pd_confirmed(snr, k: float, m: int, n: int):
-    """Confirmed probability of detection for single-look SNR ``snr`` and threshold ``k`` (sigma)."""
-    return mofn(norm.sf(k - np.asarray(snr, float)), m, n)
+    """Confirmed probability of detection for single-look SNR ``snr`` (either sign) and threshold ``k`` (sigma)."""
+    return mofn(norm.sf(k - np.abs(np.asarray(snr, float))), m, n)
 
 
 def false_alarm_rate_per_hour(pfa_look: float, npix: int, looks_per_s: float, m: int, n: int) -> float:
@@ -136,7 +138,9 @@ def false_alarm_rate_per_hour(pfa_look: float, npix: int, looks_per_s: float, m:
 
 
 def pd_fluctuating(snr, k: float, m: int, n: int, sigma_ln: float, order: int = 48):
-    """Confirmed Pd when the source intensity is multiplied by a log-normal factor x with E[x] = 1 and sd(ln x) = ``sigma_ln``.
+    """Confirmed Pd when the signal is multiplied by a log-normal factor x with E[x] = 1 and sd(ln x) = ``sigma_ln``.
+
+    The factor scales the light the source adds and the light it hides together, as a changing projected area would.
 
     One draw of x per dwell (all n looks of a window share it), so the average is over the whole M-of-N probability:
     Pd = E_x[ P_MN(Q(k - x SNR)) ], evaluated by Gauss-Hermite quadrature.  ``sigma_ln = 0`` is the steady source.
@@ -270,25 +274,64 @@ def source_intensity_nu(grid_nu: np.ndarray, src) -> np.ndarray:
     return I
 
 
+def reflected_intensity_nu(area_m2: float, emissivity: float, ill) -> np.ndarray:
+    """Sky and sun light a grey body reflects diffusely, (1 - eps) A (E_sky + E_sun) / pi [W sr^-1 (cm^-1)^-1].
+
+    The same ground-level illumination the imager page puts on its target (``scene.surface_leaving_radiance``)."""
+    return (1.0 - emissivity) * area_m2 * (ill.E_sky + ill.E_sun_horiz) / np.pi
+
+
+def hidden_area_nu(grid_nu: np.ndarray, src) -> np.ndarray:
+    """Area of background the source hides at each wavenumber [m^2]: the opaque body, plus the plume times its absorptivity
+    (equal to its emissivity by Kirchhoff's law, so the plume is transparent outside its bands)."""
+    A = np.full(np.shape(grid_nu), float(src.area_m2))
+    if src.plume:
+        from . import plume
+        A = A + src.plume_area_m2 * plume.emissivity(grid_nu, src.plume_temperature_k, src.plume_co2_depth, src.plume_h2o_depth)
+    return A
+
+
+TAU_OPAQUE = 1e-6      # below this path transmittance nothing beyond the source reaches the aperture (or matters)
+
+
+def radiance_beyond(La_b: np.ndarray, paths, nu: np.ndarray, T_air_k: float) -> np.ndarray:
+    """Radiance arriving at the source from beyond it, one row per path: L with La_b = L_path + tau L, i.e. the apparent
+    background less the path radiance of the air in front of the source, traced back through that air.
+
+    Where the path is opaque the quotient is only rounding error, so the air's own Planck radiance stands in; it is
+    multiplied by that same vanishing transmittance."""
+    tau = np.stack([p.tau for p in paths])
+    beyond = np.maximum(La_b - np.stack([p.L_path for p in paths]), 0.0) / np.maximum(tau, TAU_OPAQUE)
+    return np.where(tau > TAU_OPAQUE, beyond, planck_nu(nu, T_air_k)[None, :])
+
+
+def excess_nu(I_nu: np.ndarray, tau: np.ndarray, A_hid: np.ndarray, L_beyond: np.ndarray) -> np.ndarray:
+    """What the source adds to the scene, as apparent intensity at the aperture [W sr^-1 (cm^-1)^-1]: (I - A L_beyond) tau.
+
+    Point-target contrast, A (L_target - L_background) seen through the path; negative when the source is darker."""
+    return (I_nu[None, :] - A_hid[None, :] * L_beyond) * tau
+
+
 def aperture_area_m2(D_m: float, obscuration: float) -> float:
     return float(np.pi * D_m ** 2 / 4.0 * (1.0 - obscuration ** 2))
 
 
-def signal_rate_e_s(grid, S_det: np.ndarray, I_nu: np.ndarray, tau: np.ndarray, R_km, A_ap: float, tau_opt: float):
-    """Photoelectron rate [e-/s] at the aperture for a point source before the PSF fraction.
+def signal_rate_e_s(grid, S_det: np.ndarray, dI_nu: np.ndarray, R_km, A_ap: float, tau_opt: float):
+    """Photoelectron rate [e-/s] a point source adds at the aperture, before the PSF fraction.
 
-    E = I tau / R^2 is the aperture irradiance (inverse-square law); photons are E/(h c nu); the detector response
-    S_det includes the filter and the QE.  ``tau`` has shape (n_range, n_nu); ``R_km`` is (n_range,).
+    ``dI_nu`` is the excess intensity of :func:`excess_nu`, shape (n_range, n_nu).  E = dI / R^2 is the excess aperture
+    irradiance (inverse-square law); photons are E/(h c nu); the detector response S_det includes the filter and the QE.
     """
     R_m = np.asarray(R_km, float) * 1e3
-    E = I_nu[None, :] * tau / R_m[:, None] ** 2
+    E = dI_nu / R_m[:, None] ** 2
     return A_ap * tau_opt * grid.integrate(to_photons(E, grid.nu) * S_det[None, :])
 
 
-def band_power_w(grid, S_det: np.ndarray, I_nu: np.ndarray, tau: np.ndarray, R_km, A_ap: float):
-    """Filter-weighted power [W] a point source puts on the aperture, before the optics' transmission (thermal crystals)."""
+def band_power_w(grid, S_det: np.ndarray, dI_nu: np.ndarray, R_km, A_ap: float):
+    """Filter-weighted power [W] a point source adds on the aperture (``dI_nu`` as in :func:`signal_rate_e_s`), before the
+    optics' transmission (thermal crystals)."""
     R_m = np.asarray(R_km, float) * 1e3
-    return A_ap * grid.integrate(I_nu[None, :] * tau / R_m[:, None] ** 2 * S_det[None, :])
+    return A_ap * grid.integrate(dI_nu / R_m[:, None] ** 2 * S_det[None, :])
 
 
 def thermal_point_snr(det: Detector, F, P_ap, La_b, bg_base, edge_dL, clutter_rms: float, gfrac, edge_density: float,
@@ -400,7 +443,7 @@ def evaluate(icfg: IrstConfig, ranges_km=None, *, detail_range_km: float | None 
             "well_fill", "well_fill_bg")
     out = {k: np.full(n, np.nan) for k in keys}
     idx = np.array([i for i, p in enumerate(paths) if p.valid], int)
-    I_nu = source_intensity_nu(g.nu, src)
+    I_nu = source_intensity_nu(g.nu, src) + reflected_intensity_nu(src.area_m2, src.emissivity, atmos.illumination(0.0))
     fom = engine.sensor_figures_of_merit(cfg, det, opt)
     A_ap = aperture_area_m2(cfg.optics.aperture_diameter_m, cfg.optics.obscuration_ratio)
     spectra, bg_labels, t_capped = None, set(), False
@@ -441,11 +484,12 @@ def evaluate(icfg: IrstConfig, ranges_km=None, *, detail_range_km: float | None 
                     bg_labels.add("cloud")
             else:
                 bg_labels.add("sky")
+        dI = excess_nu(I_nu, tau, hidden_area_nu(g.nu, src), radiance_beyond(La_b, [paths[i] for i in idx], g.nu, atmos.T_air))
         scan_rate_rad = np.radians(scn.scan_rate_deg_s) if scn.mode == "panoramic" else 0.0
         if is_thermal:      # a bolometer does not integrate to a well; its time constant sets the smear (E4)
             t = np.full(idx.size, cfg.detector.thermal_time_constant_ms * 1e-3)
         else:
-            rate_pt = signal_rate_e_s(g, det.S, I_nu, tau, R, A_ap, cfg.optics.transmission)
+            rate_pt = signal_rate_e_s(g, det.S, dI, R, A_ap, cfg.optics.transmission)
             rb = det.rate_from_radiance(La_b)
             t_auto = det.integration_time_s(rb)
             t = np.minimum(t_auto, ro_info["t_int_cap_s"])      # no longer than the frame period (less the readout when integrate-then-read)
@@ -473,7 +517,7 @@ def evaluate(icfg: IrstConfig, ranges_km=None, *, detail_range_km: float | None 
         out["irradiance_w_m2"][idx] = g.integrate(I_nu[None, :] * tau, axis=-1) / (R * 1e3) ** 2
         out["frac"][idx] = F
         if is_thermal:      # signal, noise and clutter in scene radiance (W m⁻² sr⁻¹ in band), not electrons (E4)
-            th = thermal_point_snr(det, F, band_power_w(g, det.S, I_nu, tau, R, A_ap), La_b, bg_base, edge_dL,
+            th = thermal_point_snr(det, F, band_power_w(g, det.S, dI, R, A_ap), La_b, bg_base, edge_dL,
                                    cl.clutter_rms_fraction, gfrac, bcfg.cloud_edge_density, edge_on, nfr)
             out["signal_e"][idx], out["bg_e"][idx], out["sigma_noise"][idx] = th["signal"], th["bg"], th["nedl"]
             out["sigma_clutter"][idx], out["sigma_edge"][idx], out["snr"][idx] = th["sigma_clutter"], th["sigma_edge"], th["snr"]
@@ -509,7 +553,7 @@ def evaluate(icfg: IrstConfig, ranges_km=None, *, detail_range_km: float | None 
     n_thr = max(n_eff, m)
     def curves(far):
         pfa, k = threshold_sigma(far, npix, looks_s, m, n_thr)
-        pdv = pd_fluctuating(np.nan_to_num(snr, nan=-50.0), k, m, n_thr, sigma_fl) if looks_ok else np.zeros(n)
+        pdv = pd_fluctuating(np.nan_to_num(snr, nan=0.0), k, m, n_thr, sigma_fl) if looks_ok else np.zeros(n)
         return pfa, k, np.where(np.isfinite(snr), pdv, np.nan)
     pfa0, k0, pd0 = curves(far0)
     pd_far = []
@@ -540,7 +584,7 @@ def evaluate(icfg: IrstConfig, ranges_km=None, *, detail_range_km: float | None 
                 pfa_look=pfa0, threshold_sigma=k0, looks_per_s=looks_s, n_pixels=npix,
                 far_check_per_hour=false_alarm_rate_per_hour(pfa0, npix, looks_s, m, n_thr),
                 far_per_scan=far0 / 3600.0 * timing["revisit_s"],
-                snr_max=float(np.nanmax(snr)) if np.isfinite(snr).any() else None,
+                snr_max=float(np.nanmax(np.abs(snr))) if np.isfinite(snr).any() else None,
                 ifov_urad=fom["ifov_urad"], fov_deg=list(fov_deg), sun_el_deg=atmos.sun_el, background=sorted(bg_labels))
     from . import validity
     notices = _irst_notices(validity.check(cfg))
@@ -551,6 +595,9 @@ def evaluate(icfg: IrstConfig, ranges_km=None, *, detail_range_km: float | None 
     amber(["detection.false_alarms_per_hour"], "irst.py (Gaussian tail)",
           "The false-alarm threshold assumes Gaussian noise; real focal planes have heavier tails, so Pd is optimistic.")
     amber(["source.temperature_k"], "irst.py (point source)", "The source is a generic grey body of assumed temperature, area and emissivity, not measured data.")
+    amber(["source.emissivity"], "irst.py (hidden background)",
+          "The source hides the background behind it and reflects sky and sun as measured on level ground, whatever its height and shape. When it is "
+          "about as bright as its background, small errors in either change the range a lot.", "contrast with the background")
     if src.plume:
         amber(["source.plume", "source.plume_temperature_k", "source.plume_co2_depth"], "plume.py (hot-gas bands)",
               "The breath plume's CO₂ and H₂O bands are illustrative shapes on a 5 cm⁻¹ grid, not line-by-line or measured: the loss of the "
@@ -656,7 +703,7 @@ def render_sky_image(icfg: IrstConfig, range_km: float, seed: int = 1, size: int
     Pixel electrons = background level + structured clutter (the clutter model's power-law field through the system MTF; a
     cloud/clear mask for the cloud background) + Gaussian noise of the model's total noise + the point source's image (PSF sampled at a
     random sub-pixel phase, times a log-normal factor when fluctuation is on).  The detection statistic is the local-mean-subtracted
-    frame over the model's total noise sigma, compared with the threshold k.  Not a rendering of real sky or measured data.
+    frame over the model's total noise sigma; its size is compared with the threshold k.  Not a rendering of real sky or measured data.
     """
     if icfg.detector.kind == "thermal":
         raise ValueError("the synthetic look is drawn in electrons, so it is not offered for an uncooled (thermal) crystal")
@@ -707,9 +754,7 @@ def render_sky_image(icfg: IrstConfig, range_km: float, seed: int = 1, size: int
     if with_source:
         box = point_energy_box(opt.ifov, radial, active_width=active, smear_rad=(cfg.optics.los_rate_urad_s * 1e-6 + scan_rate) * t)
         a, b = (int(v) for v in rng.integers(-(PSF_OS // 2), PSF_OS // 2 + 1, size=2))      # sub-pixel phase of the source
-        I_nu = source_intensity_nu(g.nu, src)
-        A_ap = aperture_area_m2(cfg.optics.aperture_diameter_m, cfg.optics.obscuration_ratio)
-        total_e = float(signal_rate_e_s(g, det.S, I_nu, path.tau[None, :], np.array([range_km]), A_ap, cfg.optics.transmission)[0]) * t * amp
+        total_e = r["signal_e"][0] / r["frac"][0] * amp       # all the electrons the source adds (or hides, when negative)
         for j in range(-4, 5):
             for i in range(-4, 5):
                 img[c0 + j, c0 + i] += total_e * box[(b + PSF_OS * j) % PSF_N, (a + PSF_OS * i) % PSF_N]
@@ -720,10 +765,10 @@ def render_sky_image(icfg: IrstConfig, range_km: float, seed: int = 1, size: int
     crop, zc = img[h0:h1, h0:h1], z[h0:h1, h0:h1]
     k = r["headline"]["threshold_sigma"]
     cx = size // 2
-    over = np.argwhere(zc > k)
+    over = np.argwhere(np.abs(zc) > k)
     far = [(int(j), int(i)) for j, i in over if max(abs(j - cx), abs(i - cx)) > 1]
     near = zc[cx - 1:cx + 2, cx - 1:cx + 2]
-    notices = [n for n in r["notices"] if n["module"].startswith(("clutter.py", "irst.py (Gaussian", "irst.py (fluct", "irst.py (cloud", "irst.py (sea", "irst.py (point"))]
+    notices = [n for n in r["notices"] if n["module"].startswith(("clutter.py", "irst.py (Gaussian", "irst.py (fluct", "irst.py (cloud", "irst.py (sea", "irst.py (point", "irst.py (hidden"))]
     notices.append(dict(level="amber", label="synthetic image", keys=["clutter.clutter_rms_fraction", "detection.false_alarms_per_hour"],
                         module="irst.py (synthetic image)",
                         reason="One random draw of the statistics the Pd calculation assumes (Gaussian noise, a Matern-type clutter field, a two-level cloud mask, "
@@ -731,7 +776,7 @@ def render_sky_image(icfg: IrstConfig, range_km: float, seed: int = 1, size: int
                                "heavy noise tails or structure real sensors have; the statistics were not compared with measurements."))
     return engine._jsonable(dict(
         range_km=range_km, seed=seed, size=size, ifov_urad=opt.ifov * 1e6, frame_e=crop, z=zc, threshold_sigma=k,
-        peak_z=float(near.max()), model_snr=r["snr"][0], source_peak_e=peak_e, fluctuation_factor=amp, sigma_total_e=sigma_total,
+        peak_z=float(near.flat[np.argmax(np.abs(near))]), model_snr=r["snr"][0], source_peak_e=peak_e, fluctuation_factor=amp, sigma_total_e=sigma_total,
         bg_e=r["bg_e"][0], cloud_fraction=edge_pixels, false_pixels=far,
         expected_false_pixels=size * size * r["headline"]["pfa_look"], notices=notices, source_pixel=[cx, cx],
         n_looks_note=f"one look of {dc.frames_integrated} averaged frame(s); {dc.confirm_m}-of-{r['confirm']['n']} confirmation is not drawn"))

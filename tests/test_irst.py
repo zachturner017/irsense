@@ -13,7 +13,7 @@ def test_inverse_square_law():
     I = irst.intensity_nu(g.nu, 400.0, 1.0, 0.9)
     tau = np.ones((2, g.nu.size))
     S = np.ones(g.nu.size)
-    r = irst.signal_rate_e_s(g, S, I, tau, np.array([10.0, 20.0]), 0.01, 0.8)
+    r = irst.signal_rate_e_s(g, S, I[None, :] * tau, np.array([10.0, 20.0]), 0.01, 0.8)
     assert r[0] / r[1] == pytest.approx(4.0, rel=1e-12)
 
 
@@ -38,7 +38,7 @@ def test_solved_pfa_reproduces_the_false_alarm_rate():
     for m, n in [(1, 1), (2, 3), (3, 5)]:
         pfa, k = irst.threshold_sigma(2.0, 327680, 100.0, m, n)
         assert irst.false_alarm_rate_per_hour(pfa, 327680, 100.0, m, n) == pytest.approx(2.0, rel=1e-6)
-        assert k == pytest.approx(norm.isf(pfa))
+        assert k == pytest.approx(norm.isf(pfa / 2.0))         # both signs tested, half of the false alarms each
 
 
 def test_one_look_threshold_by_hand():
@@ -55,6 +55,64 @@ def test_confirmation_lowers_the_threshold():
 
 def test_pd_at_threshold_is_half():
     assert irst.pd_confirmed(4.0, 4.0, 1, 1) == pytest.approx(0.5)
+
+
+def test_pd_counts_a_darker_source_like_a_brighter_one():
+    assert irst.pd_confirmed(-6.0, 4.0, 2, 3) == irst.pd_confirmed(6.0, 4.0, 2, 3)
+
+
+def test_excess_is_the_contrast_through_the_path():
+    """A (L_target - L_background) tau for a surface right behind the source, and no signal when the two are the same."""
+    tau = np.array([[0.5, 0.2], [0.1, 0.9]])
+    L_t, L_b, A = np.array([3.0, 5.0]), np.array([2.0, 7.0]), 4.0
+    hid = np.full(2, A)
+    np.testing.assert_allclose(irst.excess_nu(A * L_t, tau, hid, np.stack([L_b, L_b])), A * (L_t - L_b) * tau, rtol=1e-12)
+    assert np.all(irst.excess_nu(A * L_t, tau, hid, np.stack([L_t, L_t])) == 0.0)
+
+
+def test_radiance_beyond_leaves_the_air_in_front_alone():
+    """Apparent background = L_path + tau L_b, so L_b arrives from beyond the source; an opaque path shows the air's own glow."""
+    from types import SimpleNamespace as NS
+    nu = np.array([1000.0, 1100.0, 1200.0])
+    L_path, tau, L_b = np.array([1.0, 2.0, 3.0]), np.array([0.6, 0.3, 1e-12]), np.array([4.0, 5.0, 6.0])
+    got = irst.radiance_beyond((L_path + tau * L_b)[None, :], [NS(L_path=L_path, tau=tau)], nu, 300.0)
+    np.testing.assert_allclose(got[0], [4.0, 5.0, planck_nu(nu, 300.0)[2]], rtol=1e-12)
+
+
+def _over_ground(**source):
+    return IrstConfig.from_dict({"geometry": {"sensor_altitude_m": 3000.0, "source_altitude_m": 0.0, "range_start_km": 4.0, "range_stop_km": 30.0,
+                                              "range_num": 6}, "site": {"local_hour": 3.0}, "source": source})
+
+
+def test_a_source_like_the_ground_vanishes_and_a_colder_one_is_darker():
+    """On the ground at the ground's own temperature and emissivity there is no contrast; colder is a negative signal, still detected."""
+    from irsense import engine
+    from irsense import scene as sc
+    icfg = _over_ground()
+    cfg = irst.to_imager_config(icfg)
+    atmos, _ = engine.atmos_stage(cfg)
+    thermal, _ = engine.thermal_stage(cfg)
+    T_bg, _ = thermal.temperatures(cfg, atmos.hour)
+    g = atmos.grid
+    paths, _ = engine.path_stage(cfg, atmos, [5.0])
+    Lb = sc.surface_leaving_radiance(g, thermal.bg, T_bg, atmos.illumination(paths[0].depression_deg), paths[0].depression_deg)
+    La_b, _base, _s = engine.background_apparent(paths, Lb[None, :])
+    beyond = irst.radiance_beyond(La_b, paths, g.nu, atmos.T_air)
+    same = irst.excess_nu(2.0 * Lb, paths[0].tau[None, :], np.full(g.nu.size, 2.0), beyond)
+    assert np.max(np.abs(same)) < 1e-6 * np.max(2.0 * Lb)          # opaque wavenumbers: the air's glow stands in
+    hot = irst.evaluate(_over_ground(temperature_k=float(T_bg) + 60.0))
+    cold = irst.evaluate(_over_ground(temperature_k=float(T_bg) - 60.0))
+    assert all(v > 0 for v in hot["signal_e"]) and all(v < 0 for v in cold["signal_e"])
+    assert cold["snr"][0] < -cold["headline"]["threshold_sigma"] and cold["pd"][0] > 0.9
+
+
+def test_a_grey_source_reflects_the_sky_it_does_not_emit():
+    """In an enclosure at one temperature a grey body looks like a black one: emitted plus reflected is A B(T)."""
+    from types import SimpleNamespace as NS
+    nu = np.linspace(900.0, 1100.0, 5)
+    ill = NS(E_sky=np.pi * planck_nu(nu, 300.0), E_sun_horiz=np.zeros(nu.size))
+    total = irst.intensity_nu(nu, 300.0, 2.0, 0.3) + irst.reflected_intensity_nu(2.0, 0.3, ill)
+    np.testing.assert_allclose(total, 2.0 * planck_nu(nu, 300.0), rtol=1e-12)
 
 
 def test_point_fraction_tends_to_one_for_a_tiny_blur():
@@ -461,10 +519,12 @@ def test_thermal_signal_is_the_point_power_spread_over_a_pixel():
     g = atmos.grid
     opt = Optics(cfg.optics, cfg.detector.pitch_um)
     det = Detector(g, cfg.band, cfg.detector, cfg.optics, opt)
-    I = irst.intensity_nu(g.nu, icfg.source.temperature_k, icfg.source.area_m2, icfg.source.emissivity)
+    s = icfg.source
+    I = irst.source_intensity_nu(g.nu, s) + irst.reflected_intensity_nu(s.area_m2, s.emissivity, atmos.illumination(0.0))
     A_ap = irst.aperture_area_m2(cfg.optics.aperture_diameter_m, cfg.optics.obscuration_ratio)
     tau = np.stack([p.tau for p in paths])
-    P = A_ap * g.integrate(I[None, :] * tau * det.S[None, :]) / (R * 1e3)[:, None].ravel() ** 2
+    hidden = np.stack([p.bg_L_path - p.L_path for p in paths])       # the sky beyond the source
+    P = A_ap * g.integrate((I[None, :] * tau - s.area_m2 * hidden) * det.S[None, :]) / (R * 1e3)[:, None].ravel() ** 2
     expect = np.array(r["frac"]) * P / (det.A_pix * opt.omega_eff)
     assert np.allclose(np.array(r["signal_e"]), expect, rtol=1e-9)
     fom = det.figures_of_merit()

@@ -52,27 +52,31 @@ def test_the_far_glow_cup_fills_in_under_a_millisecond(camp):
 
 def test_the_scout_carries_only_the_warming_lattice(camp):
     """4.2: the cooled glass is over the scout drake's limit, the uncooled one fits; the cooled one sees more than
-    twice as far in the Steaming South (the reasons' claim)."""
+    three times as far in the Steaming South (the reasons' claim)."""
     p = camp.puzzles["ch4-p2-frost"]
     led = reference_ledger(camp, p.id)
     v = {c: J.judge(camp, led, p.id, candidate={"crystal": c}, prediction=c) for c in ("cooled", "uncooled")}
     assert v["cooled"]["carry"]["drake"] == "scout-drake" and not v["cooled"]["carry"]["passed"]
     assert v["uncooled"]["carry"]["passed"] and v["uncooled"]["passed"] and not v["cooled"]["passed"]
     ss = {c: v[c]["steps"]["Steaming South"]["range_pd90_km"]["value_km"] for c in v}
-    assert ss["cooled"] > 2 * ss["uncooled"]
+    assert ss["cooled"] > 3 * ss["uncooled"]
     assert "cooler" in v["cooled"]["swapc"]["parts"] and "cooler" not in v["uncooled"]["swapc"]["parts"]
 
 
 def test_the_crystal_warmth_keeps_every_earlier_proving(camp):
-    """4.3's comment: 85 K (the reference) keeps every earlier Proving; 88 K breaks the Second Proving's Steaming
-    South step, which is why the requirement is taken at 85 K."""
+    """4.3's comment: a crystal that meets 4.3's reach keeps every earlier Proving: the reference, and the warmest
+    half kelvin that still passes."""
+    from irsense.wyrmsight.solve import evaluate
     p = camp.puzzles["ch4-p3-cold"]
     led = reference_ledger(camp, p.id)
-    for T, ok in ((85.0, True), (88.0, False)):
+    need = p.requirement[0].value
+    warmest = max(T for T in (89.0, 89.5, 90.0, 90.5, 91.0, 91.5, 92.0) if evaluate(camp, led, p, {"detector.temperature_k": T})["worst"] >= need)
+    assert 89.0 <= warmest < 92.0
+    for T in (85.0, 89.0, warmest):
         lk = led.lock(p, {"detector.temperature_k": T}, rationale="test", campaign=camp)
-        assert R.check(camp, lk, "ch2-proving").passed is ok, T
+        assert R.check(camp, lk, "ch2-proving").passed, T
         assert R.check(camp, lk, "ch3-proving").passed
-    assert p.test.reference_solution == {"detector.temperature_k": 85.0}
+    assert p.test.reference_solution == {"detector.temperature_k": 89.0}
 
 
 def test_reading_takes_most_of_the_frame(camp):

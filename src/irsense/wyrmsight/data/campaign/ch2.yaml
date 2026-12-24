@@ -23,6 +23,10 @@ lessons:
           Air is not empty. Water vapour and other gases absorb heat-light at some wavelengths and let it through at
           others. The longer and wetter the path, the more is drunk on the way.
       - text: >
+          The glass sees a drake by how much it differs from the land behind it. A drake on the wing works hard: its
+          scales warm from about 305 K at rest to about 320 K, so it stands out even over the warm South's ground, though
+          by less than over the cold Frostmarch.
+      - text: >
           Warm air holds far more water vapour than cold air, so the same distance in the Steaming South costs more
           heat-light than in the Frostmarch.
   - id: ch2-l2-fog
@@ -95,22 +99,25 @@ puzzles:
         - id: wet-air-drinks-far-glow
           text: Wet air drinks more of the Far Glow, so the Middle Glow keeps more of its reach.
           note: >
-            That is what the working shows. In the Steaming South the Middle Glow reaches 26.8 km and the Far Glow 19.2 km.
-            In the dry Frostmarch the Far Glow gets its reach back (beyond 55 km against 51.7 km), and most of that gain
-            is sky-drink.
-        - id: frost-winner-everywhere
-          text: The glow-colour that reaches further in the dry Frostmarch reaches further everywhere.
+            That is what the working shows. In the Steaming South the Middle Glow reaches 24.6 km and the Far Glow 12.4 km.
+            In the dry Frostmarch the Far Glow gets much of its reach back (47.8 km), and most of that gain is sky-drink.
+        # PLAN.md W81: was frost-winner-everywhere ("The glow-colour that reaches further in the dry Frostmarch reaches
+        # further everywhere"); with the hidden background counted the Middle Glow leads in both regions, so that is no
+        # longer a mistake. A new id, so older saved drafts drop the old pick
+        - id: same-share-of-both
+          text: The air takes the same share from both glow-colours, so what wins in the dry Frostmarch wins here.
           note: >
-            Not here. In the dry Frostmarch the Far Glow does reach further (beyond 55 km against 51.7 km), but in the
-            Steaming South the Middle Glow wins (26.8 km against 19.2 km). Which glow-colour wins depends on the air.
+            The air does not treat them alike. From the dry Frostmarch to the Steaming South the Far Glow falls from
+            47.8 km to 12.4 km, about a quarter of its reach. The Middle Glow falls too, from beyond 55 km to 24.6 km,
+            but it keeps a larger share.
         - id: warm-place-far-glow
           text: In a warm place everything glows at long wavelengths, so the Far Glow sees better.
           note: >
-            The drake is the same warm drake in both places, so its own glow does not change. What changes most is the
-            air: the wet southern air drinks more of the Far Glow (19.2 km here against beyond 55 km in the dry
-            Frostmarch, and most of that difference is sky-drink).
+            The drake is the same warm drake in both places, but the land behind it is warmer too, so it stands out
+            less, not more. And the wet southern air drinks more of the Far Glow: it reaches 12.4 km here against
+            47.8 km in the dry Frostmarch, and most of that difference is sky-drink.
     requirement:
-      - {metric: range_pd90_km, op: ">=", value: 22.7, steps: [Steaming South]}
+      - {metric: range_pd90_km, op: ">=", value: 17.5, steps: [Steaming South]}
     solve: {rule: split, frozen_with: "0.2.0.dev0"}
     locks: [band]
     reopened_by: [cr-night-raids]
@@ -188,7 +195,7 @@ puzzles:
         - id: less-in-the-wet
           text: From higher up, less of the sight line runs through the thick, wet air near the ground.
           note: >
-            That is what the working shows. The reach grows from 24.1 km at 3 km up to 40.6 km at 12 km, and most of
+            That is what the working shows. The reach grows from 23.2 km at 3 km up to 35.4 km at 12 km, and most of
             the gain is sky-drink: the drake is still in the thick air near the ground, but from higher up the sight
             line drops through it steeply, so less of the line is in it.
         - id: longer-path
@@ -196,14 +203,14 @@ puzzles:
           note: >
             The path does get longer, but the extra length is high up, in thin, dry air. What counts is how much of the
             line runs through the thick, wet air near the ground, and a steeper line crosses less of it: the reach
-            grows from 24.1 km at 3 km up to 40.6 km at 12 km.
+            grows from 23.2 km at 3 km up to 35.4 km at 12 km.
         - id: same-drake
           text: The drake is the same size at any height, so the reach stays about the same.
           note: >
             The drake is the same, but the air between it and the glass is not: from higher up less of the line runs
-            through the thick, wet air near the ground, and the reach grows from 24.1 km at 3 km up to 40.6 km at 12 km.
+            through the thick, wet air near the ground, and the reach grows from 23.2 km at 3 km up to 35.4 km at 12 km.
     requirement:
-      - {metric: range_pd90_km, op: ">=", value: 31.3}
+      - {metric: range_pd90_km, op: ">=", value: 28.8}
     # authoring input: the reach is what the glass gives at 6 km; the sweep finds the lowest patrol that matches it
     solve: {rule: at, design: {geometry.sensor_altitude_m: 6000.0}, points: 10, objective: min, frozen_with: "0.2.0.dev0"}
     locks: [geometry.sensor_altitude_m]
@@ -251,6 +258,7 @@ puzzles:
             Each sky is its own test, but they are not equally hard. The Steaming South's wet air is the one that
             limits the reach.
     requirement:
-      - {metric: range_pd90_km, op: ">=", value: 31.0}
-    solve: {rule: reference, frozen_with: "0.2.0.dev0"}
+      - {metric: range_pd90_km, op: ">=", value: 27.0}
+    # authoring input: a little room, so a crystal as warm as Chapter 4 allows still holds this Proving (PLAN.md W83)
+    solve: {rule: reference, slack: 0.05, frozen_with: "0.2.0.dev0"}
     depends_on: [ch2-p1-thirsty, ch2-p3-climb]      # PLAN.md W35: the glow-colour is the patrol glass, locked in 2.1

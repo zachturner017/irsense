@@ -77,7 +77,8 @@ def main():
           "comparison above. `docs/IRST_EXAMPLE.md` recomputes one case by a separate hand-written calculation that "
           "shares no code with `irst.py`, and `tests/test_irst_example.py` enforces agreement; that checks the "
           "arithmetic of the chain, not the physics assumptions.", "",
-          "**Checked only against closed forms (`tests/test_irst.py`):** inverse-square signal, the M-of-N binomial "
+          "**Checked only against closed forms (`tests/test_irst.py`):** inverse-square signal, the contrast with the "
+          "background the source hides (none for a source like its surroundings), the M-of-N binomial "
           "tail, the Gaussian detection probability, the smear limit, the scan timing, Cox-Munk slope variance and "
           "the Fresnel reflectance, the zero-optical-depth cloud limit, and the synthetic image's clutter variance "
           "and detection-statistic spread against their analytic values.", "",

@@ -79,11 +79,11 @@ def test_single_stage_change_is_attributed_in_full(base, ov, stage, sign):
     assert a["interaction"] == pytest.approx(0.0, abs=1e-9)
 
 
-def test_humid_air_costs_transmission_and_background(base):
+def test_humid_air_costs_mostly_transmission(base):
     new = base.with_overrides({"atmosphere": {"model": "tropical", "air_temp_c": 30.0, "rh_pct": 85.0}})
     a = ia.attribute(base, new)
     eff = {s["stage"]: s for s in a["stages"]}
-    assert {s for s in eff if eff[s]["changed"]} == {"transmission", "background"}
+    assert {s for s in eff if eff[s]["changed"]} == {"source", "transmission", "background"}      # the source reflects the new sky
     assert eff["transmission"]["effect"] < 0 and a["total"] < 0
 
 
@@ -106,13 +106,13 @@ def test_swapping_every_stage_gives_the_new_design(base):
 
 
 def test_signal_is_linear_in_source_intensity(base):
-    """Doubling the intensity doubles the brightest-pixel signal; with no clutter, at long range where the signal's
+    """Doubling the area, light sent and light hidden alike, doubles the brightest-pixel signal; with no clutter, at long range where the signal's
     own shot noise is small against the background's, the SNR doubles to within that shot-noise term (0.2 % here)."""
     c = base.with_overrides({"clutter": {"clutter_rms_fraction": 0.0}, "geometry": {"range_start_km": 150.0}})
     R = irst.evaluate(c)["ranges_km"]
     p = ia.parts(c, R)
     from dataclasses import replace
-    q = replace(p, I_nu=2.0 * p.I_nu)
+    q = replace(p, I_nu=2.0 * p.I_nu, A_hid=2.0 * p.A_hid)
     r = ia.snr(q) / ia.snr(p)
     assert np.all(r < 2.0) and np.all(r > 1.995)            # the signal's shot noise only ever lowers it
 
@@ -163,3 +163,14 @@ def test_cooled_to_uncooled_is_all_sensor():
     assert a["separable"]
     eff = {x["stage"]: x["effect"] for x in a["stages"]}
     assert eff["sensor"] < 0 and all(v == 0.0 for k, v in eff.items() if k not in ("sensor", "blur"))
+
+
+def test_foggy_air_dims_the_hidden_background_with_the_source():
+    """The source and the background it hides are seen through the same air, so swapping in thick air alone never turns
+    a brighter source into a darker one."""
+    c = cfg(CASES["ground behind"]).with_overrides({"source": {"temperature_k": 330.0}})
+    foggy = c.with_overrides({"atmosphere": {"visibility_km": 2.0}})
+    R = irst.evaluate(c)["ranges_km"]
+    a, b = ia.parts(c, R), ia.parts(foggy, R)
+    both = np.asarray(ia.snr(ia.swap(a, b, "transmission")))
+    assert np.all(ia.snr(a) > 0) and np.all(both > 0) and np.all(both < ia.snr(a))

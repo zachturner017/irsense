@@ -13,7 +13,7 @@ import { alpha, series, theme } from "../format";
 import { axis, Chart, vline } from "../plots/Chart";
 import { fetchSpectrum, type Spectrum } from "./api";
 
-const NAMES: Record<number, string> = { 305: "copper drake", 1500: "forge", 250: "cold stone" };
+const NAMES: Record<number, string> = { 305: "copper drake", 320: "drake on the wing", 1500: "forge", 250: "cold stone" };
 const nameOf = (t: number) => NAMES[t] ?? "your body";
 
 export function useDark(): string {

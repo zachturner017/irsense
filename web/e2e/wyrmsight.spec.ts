@@ -874,19 +874,19 @@ test("Chapter 2: lessons first, engine-decided predictions with reasons, the fog
   await page.getByTestId("ws-lesson-continue").click();
 
   // 2.1: which colour reaches further in the Steaming South, the sky the bench judges? The Middle Glow; this player
-  // guesses the Far Glow because it wins in the Frostmarch, and the debrief says why that does not carry over
+  // thinks the air costs both colours alike and guesses the Far Glow, and the debrief says why that is wrong
   await page.getByTestId("ws-to-predict").click();
   await expect(page.getByTestId("ws-predict-MWIR")).toBeVisible();
   await expect(page.locator("body")).toContainText("Which glow-colour will reach further in the warm, wet Steaming South?");
   await page.getByTestId("ws-predict-LWIR").check();
-  await page.getByTestId("ws-reason-frost-winner-everywhere").check();
+  await page.getByTestId("ws-reason-same-share-of-both").check();
   await page.getByTestId("ws-commit").click();
   await page.getByTestId("ws-u-band-MWIR").check();
   await expect(page.getByTestId("ws-reach-Frostmarch")).toContainText("km", { timeout: 30_000 });
   await page.getByTestId("ws-fire").click();
   await expect(page.getByTestId("ws-debrief")).toContainText("The design holds", { timeout: 30_000 });
   await expect(page.getByTestId("ws-prediction-result")).toContainText("Middle Glow");
-  await expect(page.getByTestId("ws-debrief")).toContainText("Which glow-colour wins depends on the air");
+  await expect(page.getByTestId("ws-debrief")).toContainText("The air does not treat them alike");
   await expect(page.getByTestId("ws-stars")).toContainText("★★☆");
   await expect(page.getByTestId("ws-stars")).toContainText("✓ finished · ✗ prediction not right · ✓ no hints");   // says which star is missing
   await expect(page.getByTestId("ws-sightlines")).toHaveCount(0);               // the sight-lines picture is 2.3's alone
@@ -900,7 +900,7 @@ test("Chapter 2: lessons first, engine-decided predictions with reasons, the fog
   await page.getByTestId("ws-answer-surviving-share").fill("0.19");
   await page.getByTestId("ws-fire").click();
   await expect(page.getByTestId("ws-debrief")).toContainText("The estimate holds", { timeout: 30_000 });
-  await expect(page.getByTestId("ws-working-surviving-share")).toContainText("27.9 km");
+  await expect(page.getByTestId("ws-working-surviving-share")).toContainText("28.0 km");
   await axe(page);
   await lockWith(page);
 
@@ -916,7 +916,7 @@ test("Chapter 2: lessons first, engine-decided predictions with reasons, the fog
   await page.getByTestId("ws-fire").click();
   await expect(page.getByTestId("ws-debrief")).toContainText("The design holds", { timeout: 30_000 });
   await expect(page.getByTestId("ws-prediction-result")).toContainText("(right)");
-  await expect(page.getByTestId("ws-debrief")).toContainText("24.1 km at 3 km up to 40.6 km");
+  await expect(page.getByTestId("ws-debrief")).toContainText("23.2 km at 3 km up to 35.4 km");
   // after grading: the sight-lines pictogram, with its alt text, follows the prediction
   const lines = page.getByTestId("ws-debrief").getByTestId("ws-sightlines");
   await expect(lines).toBeVisible();
@@ -1936,7 +1936,7 @@ test("wording sweep (Prologue, Chapters 1 and 2): no answer before the estimate 
 
   // 2.1: the needed line names the step; the breakdown calls the drake a drake
   await lockedThrough(page, 4);
-  await expect(page.getByTestId("ws-needed")).toContainText("at least 22.7 km at the Steaming South step");
+  await expect(page.getByTestId("ws-needed")).toContainText("at least 17.5 km at the Steaming South step");
   await predictAndDesign(page, "MWIR");
   await page.getByTestId("ws-u-band-MWIR").check();
   await page.getByTestId("ws-fire").click();
@@ -1951,11 +1951,11 @@ test("wording sweep (Prologue, Chapters 1 and 2): no answer before the estimate 
   await page.getByTestId("ws-fire").click();
   await expect(page.getByTestId("ws-debrief")).toContainText("Not yet", { timeout: 30_000 });
   await expect(page.getByTestId("ws-why")).toHaveCount(0);
-  await expect(page.locator("body")).not.toContainText("27.9");
+  await expect(page.locator("body")).not.toContainText("28.0");
   await page.getByTestId("ws-revise").click();
   await page.getByTestId("ws-answer-surviving-share").fill("0.19");
   await page.getByTestId("ws-fire").click();
-  await expect(page.getByTestId("ws-why")).toContainText("27.9", { timeout: 30_000 });
+  await expect(page.getByTestId("ws-why")).toContainText("28.0", { timeout: 30_000 });
 
   // the Second Proving: nothing to set, so the bench names the locked choices that go up
   await lockedThrough(page, 7);

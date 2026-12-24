@@ -214,6 +214,9 @@ puzzles:
       # authoring input: the scout's own light glass (50 mm wide, 100 mm focal length, F/2, so the cooled crystal's
       # cold stop clips nothing); the patrol glass's optics are not changed
       optics: {aperture_diameter_m: 0.05, focal_length_m: 0.1}
+      # authoring input: the near watch flies at 3 km with the Aerie patrol's sweep (setting aerie-patrol), so the
+      # short reach of the warming lattice falls inside it (PLAN.md W80)
+      geometry: {sensor_altitude_m: 3000.0, range_start_km: 3.0, range_stop_km: 55.0, range_num: 36}
       site: {local_hour: 12.0}
       atmosphere: {visibility_km: 5.0}        # authoring input: the coast haze of Chapter 2's Proving
     steps:
@@ -230,7 +233,7 @@ puzzles:
         - id: cooled-sees-further
           text: The cooled crystal sees much further, so it is always the better choice.
           note: >
-            It does see further, more than twice as far in the Steaming South. But with its frost engine the glass is
+            It does see further, more than three times as far in the Steaming South. But with its frost engine the glass is
             too heavy for the scout drake, and a glass that can't fly sees nothing.
         - id: weight-decides
           text: The scout drake is small, so the frost engine's weight decides it.
@@ -243,7 +246,7 @@ puzzles:
             The Far Glow is not what decides it: in the Steaming South the cooled Middle Glow crystal sees much further.
             The warming lattice wins here only because it needs no frost engine.
     requirement:
-      - {metric: range_pd90_km, op: ">=", value: 22.8}
+      - {metric: range_pd90_km, op: ">=", value: 10.6}
     # the split rule leaves out a choice over the carry limit: the requirement is what the warming lattice reaches
     solve: {rule: split, frozen_with: "0.2.0.dev0"}
     test:
@@ -295,19 +298,18 @@ puzzles:
             Up to a point that is true: a little warmer changes almost nothing. But past it the dark charge takes over
             and the reach falls quickly.
     requirement:
-      - {metric: range_pd90_km, op: ">=", value: 64.6}
-    # authoring input: the reach is what an 85 K crystal gives (a few hundredths of a kilometre short of 77 K); the sweep
-    # finds the warmest crystal that matches it. 85 K, not warmer: the Second Proving flies the old F/12 glass, whose
-    # grains see so little sky that the dark charge counts sooner, and at 88 K its Steaming South step falls short
-    # (tests/wyrmsight/test_ch4_claims.py), so the locked crystal keeps every earlier Proving
+      - {metric: range_pd90_km, op: ">=", value: 63.9}
+    # authoring input: the reach is what an 89 K crystal gives (about 0.05 km short of 77 K); the sweep finds the warmest
+    # crystal that matches it. Any crystal that meets it keeps every earlier Proving, the Second Proving's old F/12 glass
+    # included, though its grains see so little sky that the dark charge counts sooner (test_ch4_claims.py, PLAN.md W83)
     # thrift stars: spend against Chapter 4's budget (economy.yaml), where weight binds; the long patrol's fuel puts the
     # reference design at 5.42 kg (0.9 of 6 kg), so three stars at 0.91 or less, two at 0.95, one up to the carry limit
     stars: {thrift: [1.0, 0.95, 0.91]}
-    solve: {rule: at, design: {detector.temperature_k: 85.0}, points: 9, objective: max, frozen_with: "0.2.0.dev0"}
+    solve: {rule: at, design: {detector.temperature_k: 89.0}, points: 9, objective: max, frozen_with: "0.2.0.dev0"}
     locks: [detector.temperature_k]
     test:
-      reference_solution: {detector.temperature_k: 85.0}
-      must_fail: [{detector.temperature_k: 89.0}]
+      reference_solution: {detector.temperature_k: 89.0}
+      must_fail: [{detector.temperature_k: 95.0}]
 
   - id: ch4-p4-readout
     type: choose
@@ -354,7 +356,7 @@ puzzles:
             It is simpler, but it gives up the reading time from every frame. With about 8 ms of reading in a 10 ms
             frame, too little drinking time is left.
     requirement:
-      - {metric: range_pd90_km, op: ">=", value: 58.4}
+      - {metric: range_pd90_km, op: ">=", value: 58.2}
     # thrift stars as 4.3: three at 0.91 of the budget or less, two at 0.95, one up to the carry limit
     stars: {thrift: [1.0, 0.95, 0.91]}
     solve: {rule: split, frozen_with: "0.2.0.dev0"}
@@ -408,7 +410,7 @@ puzzles:
             The air does drink the very centre of the colour, but the breath is hot and glows wider than the air's
             thirst. Its edges arrive, and the Far Glow holds none of the breath's colours at all.
     requirement:
-      - {metric: range_pd90_km, op: ">=", value: 65.6}
+      - {metric: range_pd90_km, op: ">=", value: 55.3}
     solve: {rule: split, frozen_with: "0.2.0.dev0"}
     test:
       reference_solution: {band: MWIR}
@@ -458,7 +460,7 @@ puzzles:
             It could for a heavier glass, but the Third Proving's lens and the cooled crystal draw little enough power
             that the fuel still fits on the copper drake.
     requirement:
-      - {metric: range_pd90_km, op: ">=", value: 64.0}
+      - {metric: range_pd90_km, op: ">=", value: 63.0}
       - {metric: background_fill_max, op: "<=", value: 1.0}   # a full cup is a blank frame (C4-1); a fixed rule, not solved
     # thrift stars as 4.3: three at 0.91 of the budget or less, two at 0.95, one up to the carry limit
     stars: {thrift: [1.0, 0.95, 0.91]}

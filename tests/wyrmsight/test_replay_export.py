@@ -47,7 +47,7 @@ def test_preview_gives_curves_and_no_grade(camp):
     led = L.Ledger(played(camp, upto="ch2-p3-climb").ledger)
     p = J.preview(camp, led, "ch2-p3-climb", candidate={ALT: 6000.0})
     st = p["steps"]["humid haze"]
-    assert st["range_pd90_km"]["value_km"] == pytest.approx(31.38, abs=0.05)      # the frozen reference value
+    assert st["range_pd90_km"]["value_km"] == pytest.approx(28.79, abs=0.05)      # the frozen reference value
     assert len(st["ranges_km"]) == len(st["snr"]) and st["envelope_notices"] == []
     text = json.dumps(p)
     assert "passed" not in text and "stars" not in text and "required" not in text
@@ -153,7 +153,7 @@ def test_codex_breed_page(camp):
     c = T.codex(camp, "copper-drake")
     f = c["figures"]
     assert c["name"] == "Copper drake" and "game assumptions" in c["assumption"]
-    assert f["temperature_k"] == 305.0 and f["peak_um"] == pytest.approx(2897.77 / 305, rel=0.01)
+    assert f["temperature_k"] == 320.0 and f["peak_um"] == pytest.approx(2897.77 / 320, rel=0.01)
     shares = {b["name"]: b["share"] for b in f["bands"]}
     assert shares["LWIR"] > shares["MWIR"] and f["richest_band"] == "LWIR"
     assert f["body"][100] == pytest.approx(0.9 * f["blackbody"][100])

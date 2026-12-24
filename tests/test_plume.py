@@ -88,4 +88,4 @@ def test_the_ember_wyrm_breathes_on_the_irst_page():
     from irsense.wyrmsight.loader import load_campaign
     b = load_campaign().breeds["ember-wyrm"]
     src = b.overrides["irst"]["source"]
-    assert src["plume"] is True and src["temperature_k"] == 305.0 and src["plume_temperature_k"] == 1000.0
+    assert src["plume"] is True and src["temperature_k"] == 320.0 and src["plume_temperature_k"] == 1000.0
