@@ -56,7 +56,7 @@ class IrstSourceCfg:
                          step=0.1, typical=(0.1, 50.0), help="Projected area of the source toward the sensor.",
                          valid="Illustrative assumption, not measured data.")
     emissivity: float = ctl(0.8, group="source", label="Emissivity", min=0.0, exclusive_min=True, max=1.0, step=0.01,
-                            typical=(0.3, 1.0), help="Grey emissivity; intensity I = ε A B(T) per unit wavenumber.")
+                            typical=(0.3, 1.0), help="Grey emissivity; emitted intensity I = ε A B(T) per unit wavenumber. The rest, 1 − ε, reflects sky and sun.")
     plume: bool = ctl(False, group="source", label="Hot-gas plume",
                       help="Add a breath plume of hot gas (CO₂ near 4.3 µm, H₂O near 2.7 µm) beside the grey body.",
                       valid="Illustrative band shapes (plume.py), not fitted to line-by-line data or measurements.")

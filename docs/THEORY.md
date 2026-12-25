@@ -311,8 +311,14 @@ A second page for searching for a small source at a stated false-alarm rate. It 
 inputs and results do not depend on it. The source is generic: a grey body with a temperature, an area and an emissivity.
 Each step below is a formula that `tests/test_irst.py` checks by hand.
 
-1. Intensity, `I(ν) = ε A B(ν, T)` [W sr⁻¹ (cm⁻¹)⁻¹], with `B` Planck's spectral radiance per wavenumber.
-2. Aperture irradiance, `E(ν) = I(ν) τ(ν, R) / R²`: the inverse-square law with the band-model path transmittance.
+1. Intensity, `I(ν) = ε A B(ν, T) + (1 − ε) A (E_sky + E_sun) / π` [W sr⁻¹ (cm⁻¹)⁻¹], with `B` Planck's spectral radiance
+   per wavenumber. The second term is the sky and sun light a grey, diffuse body reflects, with the illumination of level
+   ground (as the imager page uses for its target), whatever the source's height and shape.
+2. Excess irradiance at the aperture, `E(ν) = [I(ν) − A L_beyond(ν)] τ(ν, R) / R²`: the inverse-square law with the band-model
+   path transmittance, less the light the source hides. `L_beyond = (L_b − L_path) / τ` is the radiance arriving at the
+   source from beyond it: the apparent background less the path radiance of the air in front of the source, traced back
+   through that air. For a surface right behind the source this is the contrast `A (L_target − L_background) τ / R²`. A plume hides `ε_gas(ν)` of its area (Kirchhoff).
+   `E` and the signal are negative when the source is darker than its background; a source like its surroundings gives none.
 3. Electrons per frame, `S = F t A_ap τ_opt ∫ S_det(ν) E(ν) / (h c ν) dν`, with `A_ap = π D² (1 − ε_obs²) / 4`. `S_det`
    is the filter times the quantum efficiency. `F` is the fraction of the point image the brightest pixel's active area
    collects: the inverse transform of the system MTF (optics, wavefront error, jitter, Fried-parameter turbulence), sampled
@@ -325,7 +331,8 @@ Each step below is a formula that `tests/test_irst.py` checks by hand.
    The background is the sky path radiance, or the ground through its own path when the sensor looks down past the source.
    Clutter is removed by a local-mean subtraction and the system MTF, not by a matched filter, so it is called "clutter
    after local-mean subtraction" here. `σ² = σ_noise² + σ_clutter²`.
-5. Single look, `Pd₁ = Q(k − SNR)`, `SNR = S/σ`, `k = Q⁻¹(Pfa)` (Gaussian noise).
+5. Single look, `Pd₁ = Q(k − |SNR|)`, `SNR = S/σ`, `k = Q⁻¹(Pfa / 2)` (Gaussian noise). Both signs are tested, so each gets
+   half of the false alarms, as on the imager page.
 6. M-of-N confirmation, `P_MN(p) = Σ_{j=M..N} C(N,j) p^j (1−p)^(N−j)`, applied to `Pd₁` for the confirmed Pd and to the
    per-look `Pfa` for false alarms (the same pixel must fire; there is no association gate).
 7. False-alarm rate, `FAR = 3600 · N_pix · (f / N_avg) · P_MN(Pfa)` per hour, with frame rate `f` and `N_avg` frames averaged
@@ -343,8 +350,8 @@ sampled on a grid. False alarms per scan = rate × revisit time.
 
 **Cumulative Pd** is `1 − (1 − Pd)^k` for `k` independent scans of an unmoving source.
 
-**Fluctuation.** With the log-normal option the intensity is multiplied by `x`, `ln x ~ N(−σ²/2, σ²)` (so `E[x] = 1`), one draw per dwell shared
-by its `N` looks and independent between scans: `Pd = E_x[ P_MN(Q(k − x SNR)) ]`, by Gauss–Hermite quadrature (checked against Monte Carlo).
+**Fluctuation.** With the log-normal option the signal (light added and light hidden) is multiplied by `x`, `ln x ~ N(−σ²/2, σ²)` (so `E[x] = 1`), one draw per dwell shared
+by its `N` looks and independent between scans: `Pd = E_x[ P_MN(Q(k − x |SNR|)) ]`, by Gauss–Hermite quadrature (checked against Monte Carlo).
 
 ### Backgrounds
 

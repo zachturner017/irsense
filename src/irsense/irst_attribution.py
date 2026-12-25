@@ -6,7 +6,8 @@ range of :func:`irsense.irst.evaluate` is a function of seven groups of quantiti
 ==============  ======================================================================  ==========================
 stage           quantities                                                              set by
 ==============  ======================================================================  ==========================
-source          spectral intensity eps A B(T); log-normal fluctuation spread            source.*
+source          spectral intensity (emitted and reflected), area of background it       source.*, and the light it
+                hides; log-normal fluctuation spread                                    reflects (atmosphere, site)
 transmission    path transmittance to the source                                        atmosphere, site, geometry
 background      apparent radiance behind the source (sky path radiance, or the          atmosphere, site, geometry,
                 surface or cloud through its own path) and its clutter base             background.*
@@ -44,8 +45,9 @@ from . import scene as sc
 from .attribution import _det_signature
 from .clutter import filtered_fraction
 from .detector import Detector
-from .irst import (_cloud_background, aperture_area_m2, cox_munk_glint_factor, intensity_nu, pd_fluctuating,
-                   band_power_w, point_pixel_fraction, scan_timing, signal_rate_e_s, readout_state, source_intensity_nu, thermal_point_snr, threshold_sigma, to_imager_config)
+from .irst import (_cloud_background, aperture_area_m2, cox_munk_glint_factor, excess_nu, hidden_area_nu, pd_fluctuating,
+                   band_power_w, point_pixel_fraction, radiance_beyond, readout_state, reflected_intensity_nu, scan_timing,
+                   signal_rate_e_s, source_intensity_nu, thermal_point_snr, threshold_sigma, to_imager_config)
 from .irst_config import IrstConfig
 from .optics import Optics
 
@@ -75,9 +77,11 @@ class Parts:
     """Everything the IRST confirmed Pd at each range depends on, grouped by stage."""
     range_km: np.ndarray
     I_nu: np.ndarray           # source
+    A_hid: np.ndarray          # source
     sigma_fl: float            # source
     tau: np.ndarray            # transmission
     La_b: np.ndarray           # background
+    L_beyond: np.ndarray       # background
     bg_base: np.ndarray        # background
     edge_dL: np.ndarray        # background
     F: np.ndarray              # blur
@@ -116,7 +120,7 @@ def parts(icfg: IrstConfig, ranges_km, *, cancel=None) -> Parts:
     timing = scan_timing(icfg, fov_deg, opt.ifov)
     m, n_eff = dcfg.confirm_m, timing["n_eff"]
     sigma_fl = src.fluct_sigma if src.fluctuation == "lognormal" else 0.0
-    I_nu = source_intensity_nu(g.nu, src)
+    I_nu = source_intensity_nu(g.nu, src) + reflected_intensity_nu(src.area_m2, src.emissivity, atmos.illumination(0.0))
     A_ap = aperture_area_m2(cfg.optics.aperture_diameter_m, cfg.optics.obscuration_ratio)
     h_s_km = icfg.geometry.sensor_altitude_m / 1000.0
 
@@ -174,7 +178,8 @@ def parts(icfg: IrstConfig, ranges_km, *, cancel=None) -> Parts:
                                          0.5 * cl.clutter_window_px * opt.ifov)
     n_thr = max(n_eff, m)
     _pfa, k = threshold_sigma(dcfg.false_alarms_per_hour, npix, looks_s, m, n_thr)
-    return Parts(range_km=R, I_nu=I_nu, sigma_fl=sigma_fl, tau=tau, La_b=La_b, bg_base=bg_base, edge_dL=edge_dL, F=F,
+    return Parts(range_km=R, I_nu=I_nu, A_hid=hidden_area_nu(g.nu, src), sigma_fl=sigma_fl, tau=tau, La_b=La_b, L_beyond=radiance_beyond(La_b, paths, g.nu, atmos.T_air),
+                 bg_base=bg_base, edge_dL=edge_dL, F=F,
                  sensor=Sensor(det=det, A_ap=A_ap, tau_opt=cfg.optics.transmission, t_cap=t_cap, nfr=dcfg.frames_integrated),
                  clutter=(cl.clutter_rms_fraction, gfrac, bcfg.cloud_edge_density, edge_on),
                  threshold=(k, m, n_thr, n_eff >= m), grid=g,
@@ -189,13 +194,14 @@ def _smear_time(det: Detector, La_b, t_cap) -> np.ndarray:
 
 
 def snr(p: Parts) -> np.ndarray:
-    """Single-look SNR of the brightest pixel at each range (signal over noise and clutter)."""
+    """Single-look SNR of the brightest pixel at each range (signal over noise and clutter; negative when darker)."""
     s = p.sensor
     rms, gfrac, pe, edge_on = p.clutter
+    dI = excess_nu(p.I_nu, p.tau, p.A_hid, p.L_beyond)
     if s.det.cfg.kind == "thermal":
-        return thermal_point_snr(s.det, p.F, band_power_w(p.grid, s.det.S, p.I_nu, p.tau, p.range_km, s.A_ap), p.La_b,
+        return thermal_point_snr(s.det, p.F, band_power_w(p.grid, s.det.S, dI, p.range_km, s.A_ap), p.La_b,
                                  p.bg_base, p.edge_dL, rms, gfrac, pe, edge_on, s.nfr)["snr"]
-    rate_pt = signal_rate_e_s(p.grid, s.det.S, p.I_nu, p.tau, p.range_km, s.A_ap, s.tau_opt)
+    rate_pt = signal_rate_e_s(p.grid, s.det.S, dI, p.range_km, s.A_ap, s.tau_opt)
     rb = s.det.rate_from_radiance(p.La_b)
     t = np.minimum(s.det.integration_time_s(rb), s.t_cap)
     dN = p.F * rate_pt * t
@@ -213,7 +219,7 @@ def pd(p: Parts) -> np.ndarray:
     return pd_fluctuating(snr(p), k, m, n, p.sigma_fl)
 
 
-_FIELDS = {"source": ("I_nu", "sigma_fl"), "transmission": ("tau",), "background": ("La_b", "bg_base", "edge_dL"),
+_FIELDS = {"source": ("I_nu", "A_hid", "sigma_fl"), "transmission": ("tau",), "background": ("La_b", "L_beyond", "bg_base", "edge_dL"),
            "blur": ("F",), "sensor": ("sensor",), "clutter": ("clutter",), "threshold": ("threshold",)}
 
 
@@ -261,7 +267,7 @@ def attribute(old: IrstConfig, new: IrstConfig, *, ranges_km=None, detail_km: fl
         return engine.range_at_pd(R, pd(p), 0.9)
 
     def snr_db(p):
-        return float(20 * np.log10(max(float(snr(p)[j]), 1e-6) / p.threshold[0]))
+        return float(20 * np.log10(max(abs(float(snr(p)[j])), 1e-6) / p.threshold[0]))
 
     if a.grid_key != b.grid_key:
         h0, h1 = pd90(a), pd90(b)

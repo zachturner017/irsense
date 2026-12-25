@@ -190,7 +190,7 @@ t("a pick whose question was reworded is dropped, even when the choices are the 
   const frost = "Which glow-colour will reach further in the dry, cold Frostmarch?";
   const south = "Which glow-colour will reach further in the warm, wet Steaming South?";
   const now = { kind: "choice", choices: ["MWIR", "LWIR"], prompt: south,
-    reasons: [{ id: "wet-air-drinks-far-glow" }, { id: "frost-winner-everywhere" }, { id: "warm-place-far-glow" }] };
+    reasons: [{ id: "wet-air-drinks-far-glow" }, { id: "same-share-of-both" }, { id: "warm-place-far-glow" }] };
   // the save remembers the question it answered
   const s = run(initial("p", { band: "MWIR" }), { type: "toPredict" }, { type: "predict", value: "LWIR" },
     { type: "reason", text: "dry air" }, { type: "commitPrediction", prompt: frost });
@@ -213,7 +213,7 @@ t("a pick whose question was reworded is dropped, even when the choices are the 
   assert.equal(old.phase, "predict");
   assert.equal(old.prediction, null);
   // an older save with a reason the puzzle still lists resumes as before
-  const kept = run(initial("p"), { type: "resume", draft: { ...legacy, reason: { id: "frost-winner-everywhere", text: "" } }, predict: now });
+  const kept = run(initial("p"), { type: "resume", draft: { ...legacy, reason: { id: "same-share-of-both", text: "" } }, predict: now });
   assert.equal(kept.phase, "design");
   assert.equal(kept.prediction, "LWIR");
 });

@@ -409,16 +409,25 @@ def test_ch2_reason_claims(camp):
     led = reference_ledger(camp, "ch2-p1-thirsty")
     pv = {b: J.preview(camp, led, "ch2-p1-thirsty", candidate={"band": b})["steps"] for b in ("MWIR", "LWIR")}
     r = lambda b, s: pv[b][s]["range_pd90_km"]                                    # noqa: E731
-    assert f"{r('MWIR', 'Steaming South')['value_km']:.1f}" == "26.8" and f"{r('LWIR', 'Steaming South')['value_km']:.1f}" == "19.2"
-    assert f"{r('MWIR', 'Frostmarch')['value_km']:.1f}" == "51.7"
-    assert r("LWIR", "Frostmarch")["status"] == "beyond" and r("LWIR", "Frostmarch")["value_km"] == pytest.approx(55.0)
+    assert f"{r('MWIR', 'Steaming South')['value_km']:.1f}" == "24.6" and f"{r('LWIR', 'Steaming South')['value_km']:.1f}" == "12.4"
+    assert f"{r('LWIR', 'Frostmarch')['value_km']:.1f}" == "47.8"
+    assert r("MWIR", "Frostmarch")["status"] == "beyond" and r("MWIR", "Frostmarch")["value_km"] == pytest.approx(55.0)
+    # "about a quarter of its reach", and the Middle Glow keeps a larger share: its Frostmarch reach on a longer sweep
+    from irsense import irst
+    from irsense.guided import merge
+    p1 = camp.puzzles["ch2-p1-thirsty"]
+    fm = merge(next(s for s in p1.steps if s.label == "Frostmarch").overrides, {"geometry": {"range_start_km": 12.0, "range_stop_km": 120.0}})
+    far = irst.evaluate(page_config("irst", merge(puzzle_config(camp, led, p1, {"band": "MWIR"}), fm)))["headline"]["r90"]
+    kept = {"LWIR": r("LWIR", "Steaming South")["value_km"] / r("LWIR", "Frostmarch")["value_km"],
+            "MWIR": r("MWIR", "Steaming South")["value_km"] / far["value_km"]}
+    assert far["status"] == "within" and 0.23 < kept["LWIR"] < 0.28 and kept["MWIR"] > 1.3 * kept["LWIR"]
     sa = J.step_attribution(camp, led, "ch2-p1-thirsty", {"band": "LWIR"})["comparisons"][0]["stages"]
     assert max(sa, key=lambda s: abs(s["effect"]))["stage"] == "transmission"             # "most of the gain is sky-drink"
     led = reference_ledger(camp, "ch2-p3-climb")
     p = camp.puzzles["ch2-p3-climb"]
     reach = {a: J.preview(camp, led, p.id, candidate={"geometry.sensor_altitude_m": a})["steps"]["humid haze"]["range_pd90_km"]["value_km"]
              for a in (3000.0, 12000.0)}
-    assert f"{reach[3000.0]:.1f}" == "24.1" and f"{reach[12000.0]:.1f}" == "40.6"
+    assert f"{reach[3000.0]:.1f}" == "23.2" and f"{reach[12000.0]:.1f}" == "35.4"
     cfg = lambda a: page_config("irst", puzzle_config(camp, led, p, {"geometry.sensor_altitude_m": a}))   # noqa: E731
     st = attribute(cfg(3000.0), cfg(12000.0))["stages"]
     assert max(st, key=lambda s: abs(s["effect"]))["stage"] == "transmission"
@@ -489,7 +498,7 @@ def test_valley_fog_shows_its_working(camp):
     from irsense.wyrmsight.solve import reference_ledger
     v = J.judge(camp, reference_ledger(camp, "ch2-p2-fog"), "ch2-p2-fog", answers={"surviving-share": 0.19})
     w = v["answers"][0]["working"]
-    assert v["passed"] and len(w["steps"]) == 3 and "27.9 km" in w["steps"][0] and "5.2 km" in w["steps"][1]
+    assert v["passed"] and len(w["steps"]) == 3 and "28.0 km" in w["steps"][0] and "4.9 km" in w["steps"][1]
     assert "pd" not in v["steps"]["fog"]                                          # curves stay out of the verdict
     p = J.preview(camp, reference_ledger(camp, "ch2-p2-fog"), "ch2-p2-fog")
     assert len(p["steps"]["fog"]["pd"]) == len(p["steps"]["fog"]["ranges_km"])

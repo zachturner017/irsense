@@ -136,7 +136,7 @@ def test_placeholders_are_listed(campaign, tmp_path):
             assert isinstance(r.value, float)
     d = _copy(tmp_path)
     _edit(d, CH1, "must_fail: [{band: LWIR}]\n\n", "must_fail: [{band: PLACEHOLDER}]\n\n")
-    _edit(d, CH2, "value: 22.7, steps: [Steaming South]}", "value: PLACEHOLDER, steps: [Steaming South]}")
+    _edit(d, CH2, "value: 17.5, steps: [Steaming South]}", "value: PLACEHOLDER, steps: [Steaming South]}")
     ph = load_campaign(d).placeholders()
     assert ph == {"ch1-p2-brightest": ["test.must_fail[0].band"], "ch2-p1-thirsty": ["requirement[0].value"]}
 
@@ -213,7 +213,7 @@ BROKEN = [
     (CH1, "  - id: ch1-p3-roosting\n", "  - id: ch1-p2-brightest\n", "duplicate puzzle id", None),
     (CH1, "    brief: >\n      A copper drake crosses", "    brief: {story: no-such-text}\n    old_brief: >\n      A copper drake crosses",
      "story text 'no-such-text' not found", None),
-    (CH2, "      - {metric: range_pd90_km, op: \">=\", value: 22.7, steps: [Steaming South]}",
+    (CH2, "      - {metric: range_pd90_km, op: \">=\", value: 17.5, steps: [Steaming South]}",
      "      - {metric: range_pd90_km, op: \">=\", value: twenty, steps: [Steaming South]}", "expected a number or PLACEHOLDER", None),
     (CH2, "steps: [Steaming South]}", "steps: [Glass Sea]}", "steps must list step labels", None),
     (CH1, "metric: crossover_hours", "metric: range_pd90_cum_km", "not available on the imager page", None),

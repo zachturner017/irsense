@@ -198,7 +198,7 @@ puzzles:
             That is the guild's rule: glass weight grows with the width cubed, so twice the width is about eight times
             the weight.
     requirement:
-      - {metric: range_pd90_km, op: ">=", value: 65.7}
+      - {metric: range_pd90_km, op: ">=", value: 64.9}
     # authoring input: the reach is what a 70 mm lens gives; the sweep finds the narrowest lens that matches it, and the
     # nearest lens that meets the reach but is too heavy for the copper drake is a second must-fail
     # thrift stars (Zach, 2026-12-21): spend against Chapter 3's budget (economy.yaml), where weight binds; three stars
@@ -251,7 +251,7 @@ puzzles:
           note: >
             The sector is the same, but the view is not: a narrower view needs more steps to cover it.
     requirement:
-      - {metric: range_pd90_km, op: ">=", value: 64.6}
+      - {metric: range_pd90_km, op: ">=", value: 64.2}
     # authoring input: the reach is what a 200 mm focal length gives with the locked lens; the sweep finds the shortest
     # focal length that still matches it
     # thrift stars (Zach, 2026-12-21): spend against Chapter 3's budget (economy.yaml), where weight binds; three stars
@@ -302,7 +302,7 @@ puzzles:
           note: >
             It could have, but the focal length was chosen with the lens width already locked, against the same reach.
     requirement:
-      - {metric: range_pd90_km, op: ">=", value: 64.0}
+      - {metric: range_pd90_km, op: ">=", value: 63.0}
     # thrift stars (Zach, 2026-12-21): spend against Chapter 3's budget (economy.yaml), where weight binds; three stars
     # at 4.8 kg or less (0.8 of 6 kg), two at 5.4 kg, one up to the carry limit
     stars: {thrift: [1.0, 0.9, 0.8]}

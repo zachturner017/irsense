@@ -12,7 +12,9 @@ value is chosen from the engine's numbers is an authoring rule declared in the p
                reference solution is the lowest (``objective: min``) or highest passing sweep value, and the must-fail
                design the neighbouring sweep value that fails.
 ``reference``  A Proving with no controls of its own. The requirement is the worst-step value of the reference
-               ledger's design, rounded down to 2 significant figures, so the reference design passes.
+               ledger's design, rounded down to 2 significant figures, so the reference design passes. Steps that a
+               change request added before the Proving is played count too: it is judged with them (PLAN.md W79). An authored
+               ``slack`` (a fraction) is taken off first, to leave room for later chapters' locks (PLAN.md W83).
 
 Values come from the reference ledger: every earlier graded puzzle locked at its reference solution, in play order.
 Every requirement-bearing step of the reference and must-fail designs is checked against the validity envelope.
@@ -29,6 +31,7 @@ from .. import __version__
 from . import model as M
 from .judge import JudgeError, _holds, _interval, _metric, evaluate_step, puzzle_config, step_config, swapc_of
 from .ledger import Ledger
+from .requests import added_steps
 from .loader import DATA_DIR, load_campaign, page_config
 from ..guided import merge
 
@@ -82,9 +85,10 @@ def evaluate(campaign: M.Campaign, ledger: Ledger, p: M.Puzzle, candidate: dict)
     """Worst-step value of the puzzle's single requirement metric for one design, with the envelope notices."""
     req = p.requirement[0]
     overrides = puzzle_config(campaign, ledger, p, candidate)
-    labels = req.steps or tuple(s.label for s in p.steps)
+    all_steps = tuple(p.steps) + (added_steps(campaign, ledger, p.id) if p.is_proving else ())
+    labels = req.steps or tuple(s.label for s in all_steps)
     steps, worst, notices = {}, None, []
-    for s in p.steps:
+    for s in all_steps:
         if s.label not in labels:
             continue
         st = evaluate_step(p.page, step_config(campaign, p, overrides, s.overrides))
@@ -99,7 +103,7 @@ def evaluate(campaign: M.Campaign, ledger: Ledger, p: M.Puzzle, candidate: dict)
     # is blocked, like one over the carry limit
     broken = []
     for r in p.requirement[1:]:
-        for s in p.steps:
+        for s in all_steps:
             if r.steps and s.label not in r.steps:
                 continue
             st = evaluate_step(p.page, step_config(campaign, p, overrides, s.overrides))
@@ -168,7 +172,7 @@ def solve(campaign: M.Campaign, pid: str) -> dict:
     else:
         if rows[0]["blocked"]:
             raise SolveError(f"{pid}: the reference ledger's design is over the drake's carry limit")
-        value = sig_round(rows[0]["worst"], 2, "down")
+        value = sig_round(rows[0]["worst"] * (1.0 - p.solve.get("slack", 0.0)), 2, "down")
         ref, must_fail = None, []
     gate = [dict(candidate=r["candidate"], **n) for r in rows
             if r["candidate"] == (ref or {}) or r["candidate"] in must_fail for n in r["notices"]]

@@ -40,7 +40,7 @@ export function CodexView({ id, lens, onBack, backLabel }: { id: string; lens: L
       {f ? (
         <>
           <ul className="ws-codex-facts" data-testid="ws-codex-facts">
-            <li>Scales at about <strong>{f.temperature_k.toFixed(0)} K</strong>, about as warm as a person's skin.</li>
+            <li>Scales at about <strong>{f.temperature_k.toFixed(0)} K</strong> on the wing. At rest they sit at about 305 K, about as warm as a person's skin.</li>
             <li>Emissivity <strong>{f.emissivity}</strong>: it glows at {Math.round(f.emissivity * 100)} % of a perfect glower (a blackbody) at the same heat.</li>
             {f.area_m2 ? <li>About <strong>{f.area_m2} m²</strong> seen nose-on.</li> : null}
             <li>Its glow peaks near <strong>{f.peak_um.toFixed(1)} µm</strong>, far past the red the eye can see.</li>

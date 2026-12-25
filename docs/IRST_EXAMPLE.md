@@ -7,13 +7,13 @@ trapezoid, Gaussian tail and binomial sum. The *program* column is `irsense.irst
 
 Taken from the program as inputs, because other stages validate them (docs/VALIDATION.md) or other tests cover them: the path
 transmittance and sky path radiance at this range, the detector response (filter × QE), the warm-optics electron rate, and the
-point-image fraction F = 0.4512 (its limits are tested in `tests/test_irst.py`). Nothing here is a comparison with
+point-image fraction F = 0.4510 (its limits are tested in `tests/test_irst.py`). Nothing here is a comparison with
 measured data, so it validates the arithmetic of the chain, not the assumed source.
 
 ## Case
 
 - Source: grey body, T = 320 K, A = 0.1 m², ε = 0.8, steady (no fluctuation); generic and illustrative.
-- Geometry: sensor and source both at 8000 m, slant range 120 km, clear sky behind the source.
+- Geometry: sensor and source both at 8000 m, slant range 130 km, clear sky behind the source.
 - Sensor: MWIR 3.4–5 µm, D = 0.15 m, f = 0.3 m, τ_opt = 0.85, 640×512 pixels of 15 µm.
 - Detection: 100 Hz, 1 frame per look, 2-of-3, 1 false alarm per hour, clutter off.
 
@@ -21,18 +21,18 @@ measured data, so it validates the arithmetic of the chain, not the assumed sour
 
 | Step | Formula | Hand | Program | Unit |
 |---|---|---:|---:|---|
-| In-band intensity before the atmosphere | ∫ S(ν) ε A B(ν,T) dν | 0.214726 | 0.214726 | W/sr (response-weighted) |
-| Band irradiance at the aperture | ∫ I(ν) τ(ν) dν / R² | 7.8891e-12 | 7.8891e-12 | W/m² |
+| In-band intensity before the atmosphere | ∫ S(ν) [ε A B(ν,T) + (1 − ε) A (E_sky + E_sun)/π] dν | 0.258807 | 0.258807 | W/sr (response-weighted) |
+| Band irradiance at the aperture | ∫ I(ν) τ(ν) dν / R² | 8.17663e-12 | 8.17663e-12 | W/m² |
 | Collecting area | π D² (1 − ε_obs²) / 4 | 0.0176715 | 0.0176715 | m² |
 | Integration time | min(f_fill W / (r_b + r_opt + r_dark), t_max, 1/f) | 10 | 10 | ms |
-| Signal electrons in the peak pixel | F t A_ap τ_opt ∫ S I τ / (R² h c ν) dν | 6613.23 | 6613.23 | e⁻ |
-| Background electrons | r_b t | 897283 | 897283 | e⁻ |
-| Total noise | √( (σ_shot² + σ_dark² + σ_read² + σ_q²)/N + σ_fpn² ) | 1399.81 | 1399.81 | e⁻ |
-| Single-look SNR | S / σ | 4.72438 | 4.72438 |  |
+| Signal electrons in the peak pixel | F t A_ap τ_opt ∫ S [I τ − A (L_b − L_path)] / (R² h c ν) dν | 6753.71 | 6753.71 | e⁻ |
+| Background electrons | r_b t | 908215 | 908215 | e⁻ |
+| Total noise | √( (σ_shot² + σ_dark² + σ_read² + σ_q²)/N + σ_fpn² ) | 1404.33 | 1404.33 | e⁻ |
+| Single-look SNR | S / σ | 4.80921 | 4.80921 |  |
 | Per-look false-alarm probability | solve P_MN(Pfa) = FAR / (3600 N_pix f/N) | 1.68098e-06 | 1.68098e-06 |  |
-| Threshold | Q⁻¹(Pfa) | 4.64737 | 4.64737 | σ |
-| Single-look probability of detection | Q(k − SNR) | 0.530691 | 0.530691 |  |
-| Confirmed probability of detection (2 of 3) | Σ_{j=2..3} C(3,j) p^j (1−p)^(3−j) | 0.545979 | 0.545979 |  |
+| Threshold | Q⁻¹(Pfa / 2) | 4.78842 | 4.78842 | σ |
+| Single-look probability of detection | Q(k − abs(SNR)) | 0.508291 | 0.508291 |  |
+| Confirmed probability of detection (2 of 3) | Σ_{j=2..3} C(3,j) p^j (1−p)^(3−j) | 0.512436 | 0.512436 |  |
 | False alarms per hour (check) | 3600 N_pix (f/N) P_MN(Pfa) | 1 | 1 | /h |
 
 Largest relative difference between the two columns: below 1e-12. The Pfa and false-alarm rows are held to 1e-4 (bisection tolerance);

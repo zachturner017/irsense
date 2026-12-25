@@ -738,7 +738,7 @@ def _read_solve(ctx, raw, path, ptype, unlocked, reqs) -> dict | None:
     """``solve: {rule: split | at | reference, ..., frozen_with: <model version> | PLACEHOLDER}`` (PLAN.md W32)."""
     if raw is None:
         return None
-    if _mapping(ctx, raw, path, {"rule", "frozen_with"}, {"design", "points", "objective"}) is None:
+    if _mapping(ctx, raw, path, {"rule", "frozen_with"}, {"design", "points", "objective", "slack"}) is None:
         return None
     rule = raw.get("rule")
     if rule not in M.SOLVE_RULES:
@@ -783,6 +783,12 @@ def _read_solve(ctx, raw, path, ptype, unlocked, reqs) -> dict | None:
         out["objective"] = raw.get("objective", "min")
     elif rule == "reference" and unlocked:
         ctx.error(path + ("rule",), "reference is for a puzzle with no unlocked controls (a Proving of earlier decisions)")
+    if "slack" in raw:
+        v = raw["slack"]
+        if rule != "reference" or isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 < v < 0.5:
+            ctx.error(path + ("slack",), "slack is a fraction between 0 and 0.5, for the reference rule only")
+        else:
+            out["slack"] = float(v)
     return out
 
 

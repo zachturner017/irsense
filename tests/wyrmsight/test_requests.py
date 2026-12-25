@@ -4,6 +4,7 @@ from dataclasses import replace
 import pytest
 from fastapi.testclient import TestClient
 
+from irsense.guided import merge
 from irsense.wyrmsight import ledger as L
 from irsense.wyrmsight import model as M
 from irsense.wyrmsight import requests as R
@@ -271,11 +272,24 @@ def test_night_raids_judge_the_third_proving_at_night(camp):
     assert v["passed"] and {r["step"] for r in v["requirements"]} >= set(NIGHT)
 
 
+@pytest.mark.parametrize("height", [6000.0, 8000.0, 12000.0])
+def test_a_second_proving_that_holds_by_day_holds_at_night(camp, height):
+    """The drake on the wing stands out more over the night's cooler ground, so the shipped night raids pass for every
+    patrol height that meets 2.3 (PLAN.md W82)."""
+    led = ledger_to(camp, "ch2-proving", {"ch2-p3-climb": {"geometry.sensor_altitude_m": height}})
+    led = led.lock(camp.puzzles["ch3-p1-blur"], {}, rationale="ref", campaign=camp)
+    assert R.check(camp, led, "ch2-proving").passed
+
+
 def test_night_raids_reopen_the_patrol_glass_when_dusk_breaks_the_second_proving(camp):
-    """LWIR patrol glass flown at 8 km passes the Second Proving by day but falls short at Steaming South dusk. The
-    request names the Chapter 1 band too, but that cannot move this Proving, so it reopens 2.1 and 2.3 (at most two),
-    pre-filled with the old answers; MWIR at the same height recovers it."""
-    over = {"ch2-p1-thirsty": {"band": "LWIR"}, "ch2-p3-climb": {"geometry.sensor_altitude_m": 8000.0}}
+    """The reopening itself, with a hazier dusk (2 km visibility) than the shipped request so that a 6 km patrol falls
+    short. The request names the Chapter 1 band too, but that cannot move this Proving, so it reopens 2.3 and 2.1 (at
+    most two), pre-filled with the old answers; a 12 km patrol recovers it."""
+    cr = camp.requests["cr-night-raids"]
+    hazy = tuple(replace(a, steps=tuple(replace(s, overrides=merge(s.overrides, {"atmosphere": {"visibility_km": 2.0}}))
+                                        if s.label == "Steaming South dusk" else s for s in a.steps)) for a in cr.add_steps)
+    camp = replace(camp, requests={**camp.requests, cr.id: replace(cr, add_steps=hazy)})
+    over = {"ch2-p1-thirsty": MW, "ch2-p3-climb": {"geometry.sensor_altitude_m": 6000.0}}
     led = ledger_to(camp, "ch2-proving", over)
     assert R.check(camp, led, "ch2-proving").passed                 # a fair save: it held before the night raids
     led = led.lock(camp.puzzles["ch3-p1-blur"], {}, rationale="ref", campaign=camp)
@@ -286,12 +300,12 @@ def test_night_raids_reopen_the_patrol_glass_when_dusk_breaks_the_second_proving
     assert r["id"] == "cr-night-raids" and not r["passed"] and r["kind"] == "scripted"
     assert [f["step"] for f in r["failing"]] == ["Steaming South dusk"]
     assert {c["puzzle"] for c in r["reopens"]} == {"ch2-p1-thirsty", "ch2-p3-climb"} and len(r["reopens"]) <= R.MAX_REOPENS
-    assert all(c["best_passes"] for c in r["reopens"])
+    assert {c["puzzle"]: c["best_passes"] for c in r["reopens"]}["ch2-p3-climb"]
     assert {c["puzzle"]: c["design"] for c in r["reopens"]} == over
     assert R.pending(rs) == [dict(id="cr-night-raids", proving="ch2-proving",
                                   reopens=[c["puzzle"] for c in r["reopens"]], offer_reference=None)]
-    fixed = led.lock(camp.puzzles["ch2-p1-thirsty"], MW, reopened_by="cr-night-raids", campaign=camp)
-    assert R.after_lock(camp, fixed, "ch2-p1-thirsty") == []
+    fixed = led.lock(camp.puzzles["ch2-p3-climb"], {"geometry.sensor_altitude_m": 12000.0}, reopened_by="cr-night-raids", campaign=camp)
+    assert R.after_lock(camp, fixed, "ch2-p3-climb") == []
 
 
 # ---- long patrols: the boiler's fuel is weighed (Chapter 4, C4-2; Zach: "Weigh the boiler's fuel")

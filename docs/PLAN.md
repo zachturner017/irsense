@@ -1203,7 +1203,7 @@ Values (model 0.2.0.dev0):
 | First Proving (imager) | split | worst of noon and dusk: LWIR 17.9 km, MWIR 8.6 km | reach ≥ 12.4 km; LWIR passes, MWIR fails |
 | 2.1 The Thirsty Sky | split | Steaming South: MWIR 26.8 km, LWIR 19.2 km | reach ≥ 22.7 km; MWIR passes, LWIR fails |
 | 2.2 Valley Fog | answer | clear 27.9 km, fog 5.15 km at 10 km valley haze | ratio within 25 % |
-| 2.3 Climb Above It | at 6 km | 3 km 24.1 … 6 km 31.4 … 12 km 40.6 km | reach ≥ 31.3 km; 6 km passes, 5 km fails |
+| 2.3 Climb Above It | 31.3 | 28.8 | 6 km |
 | Second Proving | reference | MWIR at 6 km: Frostmarch 52.3 km, Steaming South 31.4 km | reach ≥ 31 km |
 
 `irsense wyrmsight check`: 0 errors, 0 placeholders.
@@ -2403,3 +2403,54 @@ Alchemist's crystal-works" and no drake, since it is indoors (WebP 1680/840 wide
 `web/public/wyrmsight/art/backdrop/`). Desktop crops keep the crystals and the copper still; phones shift right so the
 still stays whole. 4.1 (the Steaming South) and the scout glass (the Aerie's near sky) are set elsewhere and keep the map
 strip. Still placeholders in Chapter 4: the title card, the Ember wyrm, the frost engine prop and the end painting.
+
+### The background a point source hides (2026-12-24)
+
+Zach asked to fix the gap that the textbook check found: the IRST page counted all the light a source sends and never took
+away the light of the background it covers. Published point-target signals are the contrast, `A (L_target − L_background)`
+through the path. `irst.py`, `irst_attribution.py` and the synthetic look now use it (THEORY.md, "IRST page: point-source
+chain", steps 1, 2 and 5; `docs/IRST_EXAMPLE.md` recomputes it by hand). The imager page always did this and is unchanged.
+
+- **W77. The point-source model changed for every IRST result.** Three things go together. The source hides the background
+  beyond it (a plume hides only what its gas absorbs). A grey source reflects the sky and sun it does not emit, as the
+  imager's target does; without that, a source like its surroundings would look dark. A source may now be darker than its
+  background, so both signs are tested and each gets half of the false alarms (threshold `Q⁻¹(Pfa / 2)`, as on the imager
+  page). Limits kept: the reflected light uses level-ground illumination at any height, and an amber notice says so.
+- **W78. A drake on the wing is 320 K on the IRST page (was 305 K).** With the background counted, a 305 K drake over the
+  Steaming South's 310 K afternoon ground is nearly invisible: from the 6 km patrol it is never sighted at 13 km or beyond,
+  where the sweep starts, so Chapters 2 to 4 could not be played by day. Its scales now warm from 305 K at rest (Prologue and Chapter 1, unchanged) to 320 K in flight;
+  2.1's lesson and the codex say so. This is a game assumption, set in one place (`breeds.yaml`), and a story choice Zach
+  can reverse; at 305 K the patrol chapters would need a redesign around night flying.
+- **W79. A Proving's requirement counts the steps a change request has already added.** The Third Proving is judged with the
+  night raids' steps from the start, and the Steaming South's dusk (64.0 km) is now its hardest. `solve` therefore includes
+  them for the reference rule.
+- **W80. The scout glass (4.2) flies at 3 km with the Aerie patrol's sweep (3–55 km).** The warming lattice's reach is now
+  10.6 km in the Steaming South, below the 13 km at which the Darkglass watch's sweep starts.
+- **W81. 2.1's second reason is new (`same-share-of-both`).** The Middle Glow now leads in the Frostmarch too, so "what wins
+  in the Frostmarch wins everywhere" stopped being a mistake. Older drafts that hold the old reason predict again.
+- **W82. The night raids no longer break any Second Proving that holds by day.** A 320 K drake stands out more over the
+  night's cooler ground. The request still fires and still reopens choices when a design fails; the tests use a hazier dusk.
+
+- **W83. The Second Proving keeps 5 % of room (`solve: slack`).** 4.3's reach is now met up to about 90 K,
+  but the Second Proving's old F/12 glass fell 1 % short at 90 K: a crystal that passed
+  its own puzzle would have broken an earlier Proving. Every design that passes 2.3 still passes the Proving.
+
+Every right answer is the same as before except 4.3, which may run 4 K warmer. Reach requirements at Pd 0.9, re-solved in play order (km):
+
+| Puzzle | Before | Now | Right answer |
+|---|---:|---:|---|
+| 2.1 The Thirsty Sky | 22.7 | 17.5 | Middle Glow (24.6 against 12.4) |
+| 2.3 Climb Above It | 31.3 | 28.8 | 6 km |
+| Second Proving | 31.0 | 27.0 | |
+| 3.2 Wider Glass | 65.7 | 64.9 | 70 mm |
+| 3.3 Wide or Narrow | 64.6 | 64.2 | 200 mm |
+| Third Proving | 64.0 | 63.0 | |
+| 4.2 The Frost Engine | 22.8 | 10.6 | warming lattice |
+| 4.3 Cold Enough | 64.6 | 63.9 | 89 K (was 85 K, which still passes) |
+| 4.4 How Should It Be Read? | 58.4 | 58.2 | reading while drinking |
+| 4.5 The Ember Wyrm | 65.6 | 55.3 | Middle Glow |
+| Fourth Proving | 64.0 | 63.0 | |
+
+2.2's answer (reach in fog over reach in clear air) moves from 0.19 to 0.17.
+
+pytest 904 passed, 5 skipped; Playwright 77/77.

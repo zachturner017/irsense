@@ -67,13 +67,16 @@ function LinePlot({ id, x, lines, xLabel, yLabel, logX = false, logY = false, yR
   return <Chart signature={sig} build={build} data={data} height={height} ariaLabel={`${yLabel} versus ${xLabel}`} redrawKey={JSON.stringify(ov)} />;
 }
 
+/** size of a signed series, for the log axes: a source darker than its background has a negative signal */
+const size = (y: (number | null)[]) => y.map((v) => (v === null || v === 0 ? null : Math.abs(v)));
+const isDarker = (y: (number | null)[]) => y.some((v) => v !== null && v < 0);
 const farLabel = (f: number) => `${+f.toPrecision(2)} /h`;
 
 export function IrstPdPlot({ res, themeKey }: { res: IrstResult; themeKey: string }) {
   const h = res.headline;
   const base = res.pd_far.reduce((a, b) => (Math.abs(Math.log(b.far_per_hour / h.far_check_per_hour)) < Math.abs(Math.log(a.far_per_hour / h.far_check_per_hour)) ? b : a), res.pd_far[0]);
   const lines = useMemo<Line[]>(() => res.pd_far.map((p, i) => ({ label: `Pd, ${farLabel(p.far_per_hour)}`, y: p.pd, color: i, width: p === base ? 3 : 1.5 })), [res, base]);
-  const snr = useMemo<Line[]>(() => [{ label: "SNR", y: res.snr, color: 0 }], [res]);
+  const snr = useMemo<Line[]>(() => [{ label: "SNR", y: size(res.snr), color: 0 }], [res]);
   const csv = () => toCsv(["range_km", "snr", ...res.pd_far.map((p) => `pd_${farLabel(p.far_per_hour)}`)], res.ranges_km.map((r, i) => [r, res.snr[i], ...res.pd_far.map((p) => p.pd[i])]));
   return (
     <Panel
@@ -82,8 +85,9 @@ export function IrstPdPlot({ res, themeKey }: { res: IrstResult; themeKey: strin
       csv={csv}
       note={
         <>
-          Pd = P(≥ {res.confirm.m} of {res.confirm.n} looks fire), each look firing with Q(k − SNR). The thick curve is your false-alarm rate: k = {fmt(h.threshold_sigma, 3)} σ (per-look Pfa {fmt(h.pfa_look, 3)}).
+          Pd = P(≥ {res.confirm.m} of {res.confirm.n} looks fire), each look firing with Q(k − |SNR|), since a source darker than its background is found as well as a brighter one. The thick curve is your false-alarm rate: k = {fmt(h.threshold_sigma, 3)} σ (per-look Pfa {fmt(h.pfa_look, 3)}).
           {res.fluctuation_sigma > 0 && <> Intensity fluctuation: log-normal, sd(ln) = {fmt(res.fluctuation_sigma, 2)}, one draw per dwell.</>} Pd 0.9 at <b data-testid="irst-r90">{crossText(h.r90)}</b> · Pd 0.5 at <b data-testid="irst-r50">{crossText(h.r50)}</b>. Gaussian noise tail assumed, so Pd is optimistic.
+          {isDarker(res.snr) && <> <b data-testid="irst-darker">At some ranges the source is darker than its background;</b> the SNR plot shows the size of the difference.</>}
         </>
       }
     >
@@ -102,7 +106,7 @@ export function crossText(c: { value_km: number | null; status: string }): strin
 export function IrstBudgetPlot({ res, themeKey }: { res: IrstResult; themeKey: string }) {
   const lines = useMemo<Line[]>(
     () => [
-      { label: "signal (peak pixel)", y: res.signal_e, color: 0, width: 3 },
+      { label: "signal (peak pixel)", y: size(res.signal_e), color: 0, width: 3 },
       { label: "background shot", y: res.sigma_shot, color: 1 },
       { label: "dark shot", y: res.sigma_dark, color: 2 },
       { label: "read", y: res.sigma_read, color: 3 },
@@ -113,7 +117,7 @@ export function IrstBudgetPlot({ res, themeKey }: { res: IrstResult; themeKey: s
     ],
     [res],
   );
-  const scr = useMemo<Line[]>(() => [{ label: "SCR (signal / clutter)", y: res.scr, color: 5 }], [res]);
+  const scr = useMemo<Line[]>(() => [{ label: "SCR (signal / clutter)", y: size(res.scr), color: 5 }], [res]);
   const hasClutter = res.scr.some((v) => v !== null);
   const csv = () =>
     toCsv(["range_km", "signal_e", "sigma_shot", "sigma_dark", "sigma_read", "sigma_fpn", "sigma_quant", "sigma_clutter", "sigma_noise", "scr", "psf_fraction", "t_int_ms", "elevation_deg"],
@@ -123,7 +127,7 @@ export function IrstBudgetPlot({ res, themeKey }: { res: IrstResult; themeKey: s
       id="irst-budget"
       title="2 · Signal, noise and clutter (electrons per look)"
       csv={csv}
-      note={<>Signal is the point source's electrons in the brightest pixel (after the PSF fraction, about {fmt(res.frac.find((v) => v !== null) ?? null, 2)} here). Noise terms add in quadrature; structured clutter is not reduced by averaging frames. Where the signal line crosses the clutter line the search turns clutter-limited.</>}
+      note={<>Signal is what the point source adds to the brightest pixel: its own electrons less those of the background it hides (after the PSF fraction, about {fmt(res.frac.find((v) => v !== null) ?? null, 2)} here). Noise terms add in quadrature; structured clutter is not reduced by averaging frames. Where the signal line crosses the clutter line the search turns clutter-limited.</>}
     >
       <LinePlot id="irst-budget" x={res.ranges_km} lines={lines} xLabel="Slant range (km)" yLabel="Electrons" logX logY themeKey={themeKey} height={230} />
       {hasClutter && <LinePlot id="irst-scr" x={res.ranges_km} lines={scr} xLabel="Slant range (km)" yLabel="Signal-to-clutter ratio" logX logY themeKey={themeKey} height={150} />}
@@ -163,7 +167,7 @@ export function IrstSpectrumPlot({ res, themeKey }: { res: IrstResult; themeKey:
   const csv = () => toCsv(["wavelength_um", "intensity_w_sr_um", "transmittance", "response"], s.lam_um.map((l, i) => [l, s.intensity_w_sr_per_um[i], s.tau[i], s.response[i]]));
   return (
     <Panel id="irst-spectrum" title={`4 · Source spectrum and atmosphere at ${fmtKm(s.range_km)}`} csv={csv}
-      note="Intensity I = ε A B(T) per µm, the same source seen through the path at this range, and the band the detector actually uses. The signal is the integral of intensity × transmittance × response ÷ (R² · photon energy).">
+      note="Intensity I = ε A B(T) per µm, plus the sky and sun light the source reflects, the same source seen through the path at this range, and the band the detector actually uses. The signal is the integral of intensity × transmittance × response ÷ (R² · photon energy), less the light from the background the source hides.">
       <LinePlot id="irst-int" x={s.lam_um} lines={inten} xLabel="Wavelength (µm)" yLabel="Intensity (W sr⁻¹ µm⁻¹)" logY themeKey={themeKey} height={190} />
       <LinePlot id="irst-tau" x={s.lam_um} lines={tr} xLabel="Wavelength (µm)" yLabel="Transmittance / response" yRange={[0, 1.02]} themeKey={themeKey} height={170} />
     </Panel>
@@ -350,7 +354,7 @@ export function IrstImagePanel({ im, seed, onSeed, error }: { im: IrstImage | nu
       note={
         <>
           One random draw of the statistics the Pd calculation assumes, at the range of the spectrum panel. Left: frame in electrons (background, clutter, noise, source). Right: detection statistic, the local-mean-subtracted
-          frame over the model's total noise; the yellow circle marks the source, red boxes mark pixels above the threshold of {im ? fmt(im.threshold_sigma, 3) : "…"} σ elsewhere.{" "}
+          frame over the model's total noise; the yellow circle marks the source, red boxes mark pixels beyond the threshold of {im ? fmt(im.threshold_sigma, 3) : "…"} σ elsewhere.{" "}
           <button type="button" className="small" data-testid="irst-image-new" onClick={() => onSeed(seed + 1)}>
             New draw
           </button>
@@ -366,7 +370,7 @@ export function IrstImagePanel({ im, seed, onSeed, error }: { im: IrstImage | nu
           </div>
           <p className="note" data-testid="irst-image-stats">
             Source peak statistic {fmt(im.peak_z, 3)} σ in this draw (the model's mean SNR is {fmt(im.model_snr, 3)}
-            {im.fluctuation_factor !== 1 ? `; this draw's intensity factor is ${fmt(im.fluctuation_factor, 3)}` : ""}). Other pixels above threshold: {im.false_pixels.length} (expected {fmt(im.expected_false_pixels, 2)} per look).
+            {im.fluctuation_factor !== 1 ? `; this draw's intensity factor is ${fmt(im.fluctuation_factor, 3)}` : ""}). Other pixels beyond threshold (either sign): {im.false_pixels.length} (expected {fmt(im.expected_false_pixels, 2)} per look).
             Pixel scale {fmt(im.ifov_urad, 3)} µrad; {im.n_looks_note}.
           </p>
           <ul className="amber-list" data-testid="irst-image-notices">
