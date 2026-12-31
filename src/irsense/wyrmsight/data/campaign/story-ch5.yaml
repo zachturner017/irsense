@@ -1,0 +1,62 @@
+# Chapter 5, told as a story: scenes and mentor lines only. No puzzle, number or sensor model (PLAN.md, "Chapters 5 to 7
+# as story chapters"), so nothing here changes the player's design. The loader refuses a digit in the text.
+chapter:
+  id: ch5
+  number: 5
+  title: The Shivering Saddle
+  beat: Mounted on a dragon, the picture shakes with every wingbeat.
+
+scenes:
+  - title: "The Shivering Saddle"
+    mentor: clockwright
+    place: The Aerie
+    story: >
+      On the bench the glass was perfect. In the air it is a smear of light. Old Rider Hask lands,
+      unstraps the instrument and sets it down harder than the guild would like. "It works," he says,
+      "whenever my dragon isn't flying."
+
+
+      Clockwright Tamsin Gear laughs, then stops when nobody joins in. She rests one hand on the drake's
+      shoulder and feels the great muscles still twitching from the climb. "We built it for a table," she
+      says. "Now we build it for him."
+    voices:
+      - mentor: lensgrinder
+        text: >
+          I ground that lens for a month. I won't have a saddle undo it in a morning.
+      - mentor: quartermaster
+        text: >
+          Every clever cradle the Clockwright draws has to be lifted by something with wings.
+      - mentor: clockwright
+        text: >
+          Holding still is easy. Holding still on a dragon is my whole trade.
+      - mentor: old-rider
+        text: >
+          I can fly smoother. I can't fly smooth. Build for the first one.
+  - title: "The Fifth Proving"
+    mentor: wing-marshal
+    place: The Aerie
+    story: >
+      The Marshal has had enough of benches. She straps the glass on herself, takes the reins of the
+      youngest and most restless drake in the Aerie, and orders the guild to watch from the ledge. "If it
+      holds on him," she says, "it holds."
+  - title: "Steady Hands"
+    mentor: clockwright
+    place: The Aerie
+    story: >
+      The young drake comes in badly, all wings and no patience, and the Marshal is grinning when she
+      climbs down. She saw the far ridge, she says, and the herders' fires below it, and none of it
+      danced.
+
+
+      Tamsin Gear says nothing. She winds the little cradle back to rest, listens to it tick, and writes
+      the Marshal's name in the guild's book beside the flight.
+    voices:
+      - mentor: lensgrinder
+        text: >
+          So that is what my lens looks like from up there.
+      - mentor: old-rider
+        text: >
+          You stopped asking the dragon to change. That's when it started to work.
+      - mentor: wing-marshal
+        text: >
+          Good. Now take it to the Stormwall. My riders there have begun to see dragons everywhere.

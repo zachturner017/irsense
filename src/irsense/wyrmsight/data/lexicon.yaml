@@ -39,6 +39,7 @@ lexicon:
   - {term: Flicker, real: Target intensity fluctuation, key: source.fluctuation, page: irst}
   - {term: The crossing hour, real: Thermal crossover, concept: true, note: "the hours when target and background glow alike; not the clock (task 10)"}
   - {term: Hour of the day, real: Local solar time, key: site.local_hour}
+  - {term: Drake's height, real: Source altitude, key: geometry.source_altitude_m, page: irst}
   - {term: Patrol altitude, real: Sensor altitude, key: geometry.sensor_altitude_m, page: irst}
   - {term: Sighting reach, real: Detection range at Pd 0.9, output: range_pd90_km}
   - {term: Glass speed, real: F-number (focal length / aperture), concept: true}

@@ -1,0 +1,70 @@
+# Chapter 7, told as a story: scenes and mentor lines only. No puzzle, number or sensor model (PLAN.md, "Chapters 5 to 7
+# as story chapters"), so nothing here changes the player's design. The loader refuses a digit in the text.
+chapter:
+  id: ch7
+  number: 7
+  title: The Dusk Patrol
+  beat: The finished wyrmsight flies the Stormwall at dusk with Old Rider Hask.
+
+scenes:
+  - title: "The Dusk Patrol"
+    mentor: old-rider
+    place: The Aerie
+    story: >
+      There is nothing left to add. The glass sits on the bench, every choice in the guild's book beside
+      it. Hask reads the book from the first page to the last, slowly, moving his lips.
+
+
+      Then he closes it. "It says here what the glass will do," he says. "Before I take it into the
+      Stormwall, tell me the other thing. How sure are you?"
+    voices:
+      - mentor: artificer
+        text: >
+          A careful answer has two halves: what we found, and what we could not check.
+      - mentor: alchemist
+        text: >
+          I know my crystals. I don't know every sky you'll carry them through.
+      - mentor: weather-scholar
+        text: >
+          The air on the day is never quite the air in the book.
+      - mentor: quartermaster
+        text: >
+          Room to spare is not waste. I have waited a long time to say that.
+      - mentor: old-rider
+        text: >
+          I don't need you to be certain. I need you to tell me where you aren't.
+  - title: "The Seventh Proving: The Dusk Patrol"
+    mentor: wing-marshal
+    place: The Aerie
+    story: >
+      The Marshal asks for two things. The glass must do its work on a poor evening as well as a fine one.
+      And before it flies, the guild must stand in front of the riders and say plainly what it cannot
+      promise.
+  - title: "What We Told the Riders"
+    mentor: artificer
+    place: The Aerie
+    story: >
+      They go at dusk, as the first two riders did when all this began. The Stormwall stands along the
+      edge of the world, lit from behind. The guild waits on the ledge until it is too dark to see one
+      another's faces.
+
+
+      Hask comes back late and in no hurry. He unbuckles the wyrmsight and hands it over with both hands.
+      "It did what you said," he tells them. "And where you said you weren't sure, I flew careful."
+
+
+      The Artificer opens the book to its last page, writes down the evening's flight, and leaves the
+      space beneath it empty.
+    voices:
+      - mentor: wing-marshal
+        text: >
+          I asked whether heat could be seen. You gave me an answer I can put a rider behind.
+      - mentor: clockwright
+        text: >
+          I would like the cradle back. I have thought of something.
+      - mentor: sigil-reader
+        text: >
+          The bell is quiet tonight. I have decided to trust it.
+      - mentor: old-rider
+        text: >
+          Same time tomorrow?

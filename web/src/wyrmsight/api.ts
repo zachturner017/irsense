@@ -4,7 +4,9 @@ export type SaveGame = {
   campaign: { id: string; version: string; content_hash: string };
   engine: Record<string, unknown>;
   player: { lens?: string };
-  position: { chapter?: number; puzzle?: string | null; state?: string; draft?: import("./state").Draft };
+  position: { chapter?: number; puzzle?: string | null; state?: string; draft?: import("./state").Draft;
+    /** the puzzle left mid-way when the player went to a side quest, or back (sideQuest.ts) */
+    parked?: import("./state").Draft };
   pending_requests: PendingRequest[];
   ledger: LedgerEntry[];
 };
@@ -22,6 +24,8 @@ export interface LedgerEntry {
   supersedes?: number | null;
   reopened_by?: string | null;
   answers?: Record<string, unknown> | null;
+  /** the side quest it belongs to, whose instrument is its own */
+  quest?: string | null;
 }
 
 export interface Regrade {
@@ -67,12 +71,25 @@ export interface Campaign {
     sequence: { kind: "lesson" | "puzzle"; id: string; title: string; mentor: string }[];
     /** the closing scene at the chapter's end, where the chapter has one: story only, no numbers */
     outro?: ChapterOutro | null;
+    /** a side quest: the Proving whose lock opens it (null or missing: a main chapter) */
+    quest_after?: string | null;
   }[];
+  /** told after the last Proving: scenes only (story.ts) */
+  story_chapters: StoryChapter[];
   mentors: Record<string, { name: string; role: string }>;
   lexicon: LexiconEntry[];
   /** codex pages (one per breed); each opens once the chapter that meets the breed is done (Chapter 1 UX item 5) */
   codex?: { id: string; name: string; kind: string }[];
   new_save: SaveGame;
+}
+
+/** A chapter told as story only (Chapters 5 to 7): no puzzles, no numbers. */
+export interface StoryChapter {
+  id: string;
+  number: number;
+  title: string;
+  beat: string;
+  scenes: { title: string; mentor: string; place: string; story: string; voices: { mentor: string; text: string }[] }[];
 }
 
 export interface ChapterOutro {
@@ -356,7 +373,10 @@ async function call<T>(url: string, body?: unknown): Promise<T> {
   return (await r.json()) as T;
 }
 
-export const fetchCampaign = () => call<Campaign>("api/wyrmsight/campaign");
+/** The campaign, with its side quests joined to the end of ``chapters`` (each has ``quest_after``; see sideQuest.ts), so a
+ * puzzle or lesson is looked up the same way wherever it belongs. */
+export const fetchCampaign = () => call<Campaign & { side_quests?: Campaign["chapters"] }>("api/wyrmsight/campaign")
+  .then(({ side_quests, ...c }): Campaign => ({ ...c, chapters: [...c.chapters, ...(side_quests ?? [])] }));
 export const fetchPuzzle = (id: string) => call<Puzzle>(`api/wyrmsight/puzzle/${encodeURIComponent(id)}`);
 export const judge = (save: SaveGame, j: Judging) => call<Verdict>("api/wyrmsight/judge", { save, ...j });
 export const lock = (save: SaveGame, j: Judging, rationale: string, reopened_by: string | null = null) =>

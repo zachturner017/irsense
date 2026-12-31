@@ -9,6 +9,7 @@ import { fetchPuzzle, judge } from "./api";
 import type { Campaign, LedgerEntry, Puzzle, SaveGame, Verdict } from "./api";
 import { Debrief } from "./Outcome";
 import { designText, type Lens } from "./lens";
+import { chapterName } from "./sideQuest";
 
 /** The prediction's reason back from the ledger's rationale line (an offered reason's words, the player's own, or both). */
 export function reasonFromRationale(puzzle: Puzzle, rationale: string): { id?: string; text?: string } | null {
@@ -63,7 +64,7 @@ export function Recap({ campaign, save, pid, lens, onBack }: {
   const title = chapter?.puzzles.find((p) => p.id === pid)?.title ?? pid;
   return (
     <article className="ws-card ws-recap" aria-labelledby="ws-recap-h" data-testid="ws-recap">
-      <p className="ws-note">Looking back{chapter ? `: Chapter ${chapter.number}, puzzle ${n} of ${chapter.puzzles.length}` : ""}</p>
+      <p className="ws-note">Looking back{chapter ? `: ${chapterName(chapter)}, puzzle ${n} of ${chapter.puzzles.length}` : ""}</p>
       <h2 id="ws-recap-h" tabIndex={-1} ref={ref}>{title}</h2>
       {!entry ? <p>This puzzle is not locked in yet.</p> : (
         <>

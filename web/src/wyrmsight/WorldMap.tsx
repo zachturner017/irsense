@@ -10,14 +10,14 @@ const ART = "wyrmsight/art/map";
 export const MAP_W = 1344;
 export const MAP_H = 896;
 
-export type PlaceId = "aerie" | "steaming-south" | "frostmarch";
+export type PlaceId = "aerie" | "steaming-south" | "frostmarch" | "high-aeries";
 
 export interface Place {
   id: PlaceId;
   name: string;
   /** one line for the player, shown when the place is picked */
   blurb: string;
-  /** the chapters set (wholly or partly) in this place; Intro.tsx SCREEN_PLACE says which screens are set where, and an
+  /** the chapters set (wholly or partly) in this place, side quests by their number (101 on); Intro.tsx SCREEN_PLACE says which screens are set where, and an
       e2e test checks that every chapter has a place here */
   chapters: number[];
   /** the traced outline, in painting pixels */
@@ -38,9 +38,9 @@ export const PLACES: Place[] = [
     label: [560, 64], pin: [640, 160],
   },
   {
-    id: "aerie", name: "The Aerie", chapters: [0, 1, 3, 4],
+    id: "aerie", name: "The Aerie", chapters: [0, 1, 3, 4, 5, 7],
     blurb: "The guild's brass fortress in the mountains, where the dragon riders train. The Prologue and Chapter 1 are set here, "
-      + "Chapter 3's glass is ground at the Lensgrinder's bench, and Chapter 4's crystal grown at the Alchemist's crystal-works.",
+      + "Chapter 3's glass is ground at the Lensgrinder's bench, and Chapter 4's crystal grown at the Alchemist's crystal-works. The story chapters come home to it.",
     shape: "M682,330 L700,298 L760,278 L812,240 L832,268 L892,298 L952,330 L962,420 L902,424 L842,402 L760,402 L700,382 Z",
     label: [826, 456], pin: [822, 330],
   },
@@ -50,6 +50,14 @@ export const PLACES: Place[] = [
     shape: "M836,542 L920,514 L1000,514 L1062,520 L1102,560 L1112,622 L1092,692 L1062,742 L1002,782 L900,792 L800,772 "
       + "L730,742 L760,718 L900,722 L862,642 L830,582 Z",
     label: [820, 826], pin: [960, 640],
+  },
+  {
+    // the towered cliffs running down the east coast from the Aerie
+    id: "high-aeries", name: "The High Aeries", chapters: [101],
+    blurb: "Mountain fortresses strung along the eastern cliffs, so high that the air is thin, cold and nearly dry. A side quest is set here.",
+    shape: "M972,340 L1040,362 L1104,396 L1160,424 L1184,470 L1160,512 L1168,566 L1192,630 L1164,690 L1122,704 L1098,694 "
+      + "L1118,622 L1108,558 L1066,514 L1004,506 L976,440 Z",
+    label: [1076, 304], pin: [1090, 470]       // the chip stays inside the phone's crop, which drops the right edge,
   },
 ];
 

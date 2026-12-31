@@ -36,7 +36,7 @@ def test_campaign_shape(campaign):
     PLAN.md C4-5); the Prologue's two guided steps are ungraded (PLAN.md W26)."""
     assert [ch.number for ch in campaign.chapters] == [0, 1, 2, 3, 4]
     assert campaign.chapters[0].prologue and not campaign.chapters[0].proving
-    ps = [p for p in campaign.puzzles.values() if p.graded]
+    ps = [p for p in campaign.puzzles.values() if p.graded and p.quest is None]      # side quests: test_side_quest.py
     assert [p.id for p in campaign.puzzles.values() if not p.graded] == ["ch0-p2-peak", "ch0-p3-slices"]
     assert sum(not p.is_proving for p in ps if p.chapter <= 2) == 6
     assert sum(not p.is_proving for p in ps if p.chapter == 3) == 3
@@ -324,6 +324,29 @@ def test_chapter_one_outro_pays_off_the_chapter(campaign):
     assert "south" in o.voices[-1].text.text and "coast" in o.voices[-1].text.text
     assert all(not any(ch.isdigit() for ch in t) for t in [o.story.text, *(v.text.text for v in o.voices)])
     assert all(c.outro is None for c in campaign.chapters if c.number != 1)
+
+
+def test_story_chapters_carry_on_from_the_last_playable_one(campaign):
+    """Chapters 5 to 7 are story only: outside every list that grades or orders play, with known mentors and no numbers."""
+    assert [s.number for s in campaign.story_chapters] == [5, 6, 7]
+    assert not {s.id for s in campaign.story_chapters} & {c.id for c in campaign.all_chapters()}
+    for s in campaign.story_chapters:
+        assert len(s.scenes) == 3 and s.scenes[0].title == s.title
+        for x in s.scenes:
+            assert x.story.text and not any(ch.isdigit() for ch in x.story.text)
+            assert {x.mentor, *(v.mentor for v in x.voices)} <= set(campaign.mentors)
+
+
+@pytest.mark.parametrize("rel,old,new,msg", [
+    ("campaign/story-ch5.yaml", "In the air it is", "At 9 km it is", "a story chapter states no numbers"),
+    ("campaign/story-ch5.yaml", "    mentor: clockwright\n", "    mentor: nobody\n", "unknown mentor 'nobody'"),
+    ("campaign/story-ch6.yaml", "  number: 6", "  number: 8", "carry on from Chapter 4 in order"),
+    ("campaign/story-ch7.yaml", "\nscenes:\n", "\npuzzles: []\nscenes:\n", "unknown key 'puzzles'"),
+])
+def test_broken_story_chapter_is_reported(tmp_path, rel, old, new, msg):
+    d = _copy(tmp_path)
+    _edit(d, rel, old, new)
+    assert any(msg in i.message for i in _errors(d))
 
 
 def test_every_equation_card_has_four_parts(campaign):

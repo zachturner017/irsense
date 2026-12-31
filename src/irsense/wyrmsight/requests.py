@@ -157,7 +157,7 @@ def candidates(campaign: M.Campaign, ledger: Ledger, proving_id: str, request: M
     else:
         names = {proving_id} | set(p.depends_on)
         for e in ledger.active():
-            if e.diff and (e.page == p.page or shared_part(e.diff, p.page)):
+            if e.diff and e.quest == p.quest and (e.page == p.page or shared_part(e.diff, p.page)):
                 names.add(e.puzzle)
     out = []
     for e in ledger.active():
@@ -296,6 +296,8 @@ def build(campaign: M.Campaign, ledger: Ledger, proving_id: str, c: Check, reque
 
 def after_lock(campaign: M.Campaign, ledger: Ledger, puzzle_id: str) -> list[dict]:
     """Steps 1-6 after ``puzzle_id`` was locked into ``ledger``: the change requests to show, scripted first."""
+    if campaign.puzzles[puzzle_id].quest is not None:
+        return []             # a side quest's instrument is its own: its locks cannot move a Proving of the main campaign
     out: list[dict] = []
     done: set[str] = set()
     first_lock = len(ledger.history(puzzle_id)) == 1      # a re-lock after a reopen does not fire it again

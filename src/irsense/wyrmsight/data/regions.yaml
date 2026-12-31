@@ -14,3 +14,11 @@ regions:
     overrides:
       irst: {atmosphere: {model: subarctic_winter, air_temp_c: -10.0, rh_pct: 60.0}}
       imager: {atmosphere: {model: subarctic_winter, air_temp_c: -10.0, rh_pct: 60.0}}
+  - id: high-aeries
+    name: The High Aeries
+    note: >
+      Mountain fortresses in winter: the AFGL midlatitude-winter profile over valleys at freezing point (side quest). The
+      thin, cold air of the heights comes from the profile itself; nothing is set by hand for it.
+    overrides:
+      irst: {atmosphere: {model: midlatitude_winter, air_temp_c: 0.0, rh_pct: 60.0}}
+      imager: {atmosphere: {model: midlatitude_winter, air_temp_c: 0.0, rh_pct: 60.0}}

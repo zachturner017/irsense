@@ -49,7 +49,7 @@ class JudgeError(ValueError):
 
 # ----------------------------------------------------------------------------- the economy (Chapter 3 on)
 def economy_on(campaign: M.Campaign, puzzle: M.Puzzle) -> bool:
-    ch = next((c for c in campaign.chapters if c.number == puzzle.chapter), None)
+    ch = campaign.chapter_numbered(puzzle.chapter)
     return bool(ch is not None and ch.economy)
 
 
@@ -177,7 +177,7 @@ def insight_stars(prediction_correct: bool | None, hints_used: int, learning: bo
 
 def is_learning(campaign: M.Campaign, puzzle: M.Puzzle) -> bool:
     """The Prologue and the chapters marked ``learning``: nothing a learner does to learn costs a star there."""
-    ch = next((c for c in campaign.chapters if c.number == puzzle.chapter), None)
+    ch = campaign.chapter_numbered(puzzle.chapter)
     return ch is not None and (ch.prologue or ch.learning)
 
 
@@ -277,7 +277,7 @@ def prediction_right(puzzle: M.Puzzle, prediction, correct: str) -> bool:
 # ----------------------------------------------------------------------------- the verdict
 def puzzle_config(campaign: M.Campaign, ledger: Ledger, puzzle: M.Puzzle, candidate: dict | None = None) -> dict:
     """Overrides of the design under test: ledger replay, then the puzzle's base, then the candidate."""
-    ov = merge(ledger.overrides(puzzle.page), copy.deepcopy(puzzle.base))
+    ov = merge(ledger.overrides(puzzle.page, puzzle.quest), copy.deepcopy(puzzle.base))
     return merge(ov, candidate_overrides(puzzle, candidate or {}))
 
 
@@ -379,7 +379,7 @@ def judge(campaign: M.Campaign, ledger: Ledger, puzzle_id: str, *, candidate: di
         than = float(getattr(getattr(cfg, sect), name))
         correct_choice = r["below"] if ref[r["answer"]] < than else r["above"]
     elif rk in ("best_at_step", "trend", "verdict", "swapc_scale"):
-        base_ov = merge(ledger.overrides(puzzle.page), copy.deepcopy(puzzle.base))
+        base_ov = merge(ledger.overrides(puzzle.page, puzzle.quest), copy.deepcopy(puzzle.base))
         correct_choice = resolve_by_engine(campaign, ledger, puzzle,
                                            lambda cand: merge(copy.deepcopy(base_ov), candidate_overrides(puzzle, cand)), passed)
     else:
@@ -705,9 +705,9 @@ def warm(campaign: M.Campaign, chapter: int) -> dict:
     from .solve import reference_ledger
     t0 = time.perf_counter()
     done = []
-    for pid in campaign.puzzle_order():
+    for pid in campaign.chapter_numbered(chapter).puzzles:
         p = campaign.puzzles[pid]
-        if p.chapter != chapter or not p.steps:
+        if not p.graded or not p.steps:
             continue
         try:
             preview(campaign, reference_ledger(campaign, pid), pid, candidate=dict(p.test.reference_solution or {}))
