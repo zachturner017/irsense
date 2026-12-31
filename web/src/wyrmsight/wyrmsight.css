@@ -168,11 +168,15 @@ button.primary { background: var(--accent-fill); color: #fff; border-color: var(
 .ws-pos-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-pos-map { flex: none; color: var(--accent-text); white-space: pre; }
 .ws-main-solo { grid-template-columns: minmax(0, 1060px) !important; }
-.ws-map-chapters, .ws-map-puzzles { padding-left: 20px; }
+.ws-map-puzzles { padding-left: 20px; }
+.ws-map-chapters { list-style: none; padding-left: 0; }   /* the headings carry the chapter numbers */
 .ws-map-chapters > li { margin: 10px 0 16px; }
 .ws-map-chapters h3 { margin: 0 0 4px; }
 .ws-map-locked h3 { color: var(--text-secondary); }
 .ws-map-here { font-weight: 600; }
+.ws-map-chapters h4 { margin: 0 0 4px; font-size: 1em; }
+.ws-map-chapters button { min-height: 44px; }
+.ws-quest-offer { border-left: 3px solid var(--accent); padding-left: 10px; }
 .ws-map-unlock { border-left: 3px solid var(--axis); padding-left: 8px; }
 /* white on --error is 4.3:1, under WCAG AA; this darker red is 5.7:1 */
 .ws button.danger { background: #bf2f30; color: #fff; border-color: #bf2f30; }

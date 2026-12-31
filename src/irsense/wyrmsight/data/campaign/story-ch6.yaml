@@ -1,0 +1,63 @@
+# Chapter 6, told as a story: scenes and mentor lines only. No puzzle, number or sensor model (PLAN.md, "Chapters 5 to 7
+# as story chapters"), so nothing here changes the player's design. The loader refuses a digit in the text.
+chapter:
+  id: ch6
+  number: 6
+  title: False Wyrms
+  beat: Over the Stormwall, the instrument cries "dragon" at every cloud edge.
+
+scenes:
+  - title: "False Wyrms"
+    mentor: sigil-reader
+    place: The Aerie
+    story: >
+      The bell at the Stormwall watch rang all night. Riders went up each time, and each time found cloud.
+      By morning they had stopped going up. Then a storm drake came through, and the bell rang for that as
+      well.
+
+
+      Sigil-Reader Corvin Ash lays the watch's log on the table, page after page of marks. "Your glass
+      sees very well," he says. "It does not yet know what it is looking at. A warning nobody believes is
+      worse than no warning."
+    voices:
+      - mentor: sigil-reader
+        text: >
+          Do not ask me whether it is a dragon. Ask me how often I am willing to be wrong.
+      - mentor: weather-scholar
+        text: >
+          The Stormwall has edges, folds and bright places. It was never going to sit quietly behind
+          your drake.
+      - mentor: old-rider
+        text: >
+          Wake me twice for nothing and I'll come. Wake me every hour and I'll take the bell down.
+      - mentor: wing-marshal
+        text: >
+          I need riders who still run when it rings.
+  - title: "The Sixth Proving"
+    mentor: wing-marshal
+    place: The Stormwall
+    story: >
+      A storm drake will cross in front of the cloud bank sometime before dawn. Nobody at the watch is
+      told when. The Marshal sits beside the bell with her boots on and waits to hear what the guild has
+      built.
+  - title: "The Bell at the Stormwall"
+    mentor: sigil-reader
+    place: The Stormwall
+    story: >
+      The night is long, and mostly silent. Cloud rolls past the glass, bright and ragged, and the bell
+      lets it go by. The riders play cards. One of them falls asleep.
+
+
+      Then it rings, once and clearly, and everyone is on their feet before the sound has died. Nobody
+      asks whether it is real.
+    voices:
+      - mentor: weather-scholar
+        text: >
+          My clouds are still out there. You have only learned to let them pass.
+      - mentor: old-rider
+        text: >
+          Slept half the night. Best thing I can say about any bell.
+      - mentor: sigil-reader
+        text: >
+          It will still be wrong sometimes. We chose how often, and we wrote it down. That is honest
+          work.

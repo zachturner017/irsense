@@ -18,10 +18,20 @@ export interface ChapterReset {
 
 /** What restarting chapter ``ch`` does to ``save``. The ledger keeps every entry before the chapter's first lock (a
  * prefix of a valid ledger is still valid: supersedes only point back); change requests go when their Proving's
- * lock is gone or their Proving is in this chapter. */
+ * lock is gone or their Proving is in this chapter. A side quest's decisions stand apart, so only they go: the entries left
+ * are renumbered, since a ledger counts its entries 0, 1, ... */
 export function resetChapter(save: SaveGame, ch: Chapter): ChapterReset {
   const ids = new Set(ch.puzzles.map((p) => p.id));
   const mine = save.ledger.filter((e) => ids.has(e.puzzle));
+  if (ch.quest_after) {
+    const left = save.ledger.filter((e) => !ids.has(e.puzzle));
+    const seq = new Map(left.map((e, i) => [e.seq, i]));
+    return {
+      save: { ...save, position: { chapter: ch.number, puzzle: ch.puzzles[0].id, state: "brief", ...(save.position.parked ? { parked: save.position.parked } : {}) },
+        ledger: left.map((e, i) => ({ ...e, seq: i, ...(e.supersedes != null ? { supersedes: seq.get(e.supersedes)! } : {}) })) },
+      lessons: ch.sequence.filter((x) => x.kind === "lesson").map((x) => x.id), removed: mine.length, later: 0, requests: 0,
+    };
+  }
   const first = mine.find((e) => !e.reopened_by) ?? mine[0];
   const cut = first ? first.seq : Infinity;
   const ledger = save.ledger.filter((e) => e.seq < cut);

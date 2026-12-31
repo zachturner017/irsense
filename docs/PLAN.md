@@ -2454,3 +2454,81 @@ Every right answer is the same as before except 4.3, which may run 4 K warmer. R
 2.2's answer (reach in fog over reach in clear air) moves from 0.19 to 0.17.
 
 pytest 904 passed, 5 skipped; Playwright 77/77.
+
+## Wyrmsight side quest: The High Aeries (2026-12-24, Zach: "build the first side quest that makes sense")
+
+**Why this one.** Of the design doc's four, the High Aeries (high fort, long thin paths) builds on Chapter 2 alone and
+needs no engine change. The Glass Sea needs a sea background and glint, the Wyrmling flock comes after Chapter 5's search
+ideas, and the Near Glow must stay ungraded.
+
+**The unlock (the doc says only "unlocked by chapter").** It opens on the chapter map once the Second Proving is locked,
+and Chapter 2's end offers it. It is optional: the main order skips it. A puzzle left mid-way on either side is kept.
+
+**What it teaches.** Thin air gives reach back, and it gives most to the glow-colour that was losing most.
+
+| Puzzle | Task | Set by the simulator |
+|---|---|---|
+| 1 High Pass, Low Valley | read valley ÷ high-pass reach off the plot | 0.711 (68.6 km ÷ 96.5 km), within 10 % |
+| 2 A Glow-Colour for the Heights | choose the glow-colour | ≥ 71.8 km at noon and 03:00: Middle Glow 96.5 and 96.2, Far Glow 53.7 and 64.8 |
+| 3 The Watch Floor | lowest drake height that keeps the reach | ≥ 89.0 km in clear air and valley haze: 3,000 m holds, 2,500 m fails |
+| Proving: Above the Weather | both choices at noon, 03:00, over haze and fog | ≥ 89 km: 89.0, 90.0, 90.4 |
+
+The fort's glass stands at 10 km in midlatitude-winter air. Raising the drake from 500 m to 4 km adds 27.9 km to the Middle
+Glow's reach, most of it through transmission, and 10.0 km to the Far Glow's, which already got most of its glow through
+and is held back by its bright background and wider blur.
+
+**How it is built.**
+- `data/campaign/sq-high-aeries.yaml`, listed under `side_quests:` in `campaign.yaml`. A side quest is a chapter file
+  with `after:` (the Proving that opens it) and a number from 101, which the player never sees. The loader refuses a
+  quest that uses ideas not taught by its opener's chapter, or depends on a puzzle outside itself.
+- Map section "Side quests", a fourth place on the world map, and `web/src/wyrmsight/sideQuest.ts` for travel between
+  the two. Restarting the quest removes only its own decisions.
+
+**Deviations.**
+- **SQ1. A side quest flies its own instrument.** The doc's "every locked choice carries forward" holds within the quest
+  and within the main campaign, never across. Otherwise the fort's Middle Glow or a skipped quest would change later
+  Provings. Ledger entries gain an optional `quest` field; the save format number is unchanged and older saves load.
+- **SQ2. No change request, coins or carry limit.** The glass is bolted to a fort and flies on no drake, so Chapter 3's
+  economy rules do not apply, and a quest lock re-runs no main Proving.
+- **SQ3. The fort looks down.** Level and upward paths lie outside the validated envelope (depression 2.5° to 68.8°), so
+  they can't be graded. The drakes fly at 0.5 to 4 km below a 10 km fort.
+- **SQ5. Re-solved after W77 and W78 (2026-12-31).** The quest was first frozen before the hidden background was counted and
+  the drake warmed to 320 K. With both, the Middle Glow's reach to a drake at 5 km ran past the 100 km sweep, which can't
+  go further inside the validated envelope. The high pass is now 4,000 m and the watch floor's limit 4,000 m. The text no
+  longer says the Far Glow won the Frostmarch (W81) or that both glow-colours reach the valley equally.
+- **SQ4. Game rules, not physics:** the 10 km fort, the 3,000 m design point behind puzzle 3's reach, and the 10 %
+  tolerance in puzzle 1.
+
+**Placeholders (art needed).** The world-map strip stands in for a title card, a high-fort backdrop and an end painting.
+
+**Engine changes:** none.
+
+**Tests.** `tests/wyrmsight/test_side_quest.py` (separation from the main design, saves, unlock, loader rules, every stated
+number against the simulator, every passing watch floor holds the Proving), `sideQuest.test.ts`, a quest case in
+`chapterReset.test.ts`, and two e2e tests (desktop play-through, phone).
+
+## Chapters 5 to 7 as story chapters, and the campaign's end (2026-12-31, Zach: "finish out the game so it's functionally complete")
+
+After the Fourth Proving the game stopped at "The campaign so far is complete". It now goes on through Chapters 5, 6 and 7
+as chapters to read, then to an end screen.
+
+- **ST1. Story only.** No puzzle, number, lesson or sensor model. The text is the story draft Zach was given on 2026-12-24.
+  The first scene of each says there is nothing to solve and that the design stays as locked. The design doc's puzzles for
+  these chapters are not built.
+- **ST2. Their own type.** `campaign.yaml` `story_chapters:` lists `campaign/story-ch5.yaml` to `story-ch7.yaml`, read as
+  `StoryChapter`, never `Chapter`, so grading, regrading, the trade study and the play order never see them. The loader
+  refuses digits and unknown mentors, and numbers that don't carry on from the last playable chapter.
+- **ST3. Progress sits beside the save** (`wyrmsight.story.v1`), like the lessons read: a story chapter is not a decision.
+  Start over and restarting a main chapter clear it. A save opened in another browser starts the story at Chapter 5.
+- **The end screen** lists stars per chapter, the trade study, any side quest still open, and the way to the map.
+- **Smaller gaps closed:** a puzzle being fetched says "Opening ..." instead of flashing "targets are still being set"; the
+  map's and codex's back buttons name where they lead; the map no longer numbers Chapter 1 as item 2; the Ember wyrm's
+  codex page, which existed but never opened, opens after Chapter 4.
+
+Art still missing: the Stormwall backdrop (Chapter 6 shows none), the Sigil-Reader's portrait, Chapter 4 to 7 title cards
+and end paintings.
+
+**Tests.** `story.test.ts`, loader rules in `test_content.py`, and an e2e test that plays the whole campaign through its
+own buttons from a new player to the end, then the side quest.
+
+pytest 932 passed, 5 skipped; Playwright 80/80.

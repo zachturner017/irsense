@@ -10,6 +10,9 @@ page: the watchtower glass (imager) and the patrol glass (IRST) are two instrume
 detector block, so sharing either would split a preset or make Chapter 2's band choice undo Chapter 1's (PLAN.md W35).
 Geometry stays per page too.
 
+A side quest flies an instrument of its own: its entries carry the quest's id, the main design never reads them, and the
+quest's puzzles read only them (PLAN.md SQ1).
+
 Also here: entry validation, the save-game format (``wyrmsight-save/1``) with a migration hook, and the share link
 (the active decisions, deflate-compressed, base64url).
 """
@@ -109,16 +112,18 @@ class Ledger:
         """Every entry of a puzzle, oldest first (the old versions a reopen keeps)."""
         return [e for e in self.entries if e.puzzle == puzzle]
 
-    def overrides(self, page: str) -> dict:
-        """The page's design as overrides on its defaults (the URL-style diff)."""
+    def overrides(self, page: str, quest: str | None = None) -> dict:
+        """The page's design as overrides on its defaults (the URL-style diff): the main instrument's, or a side quest's."""
         out: dict = {}
         for e in self.active():
+            if e.quest != quest:
+                continue
             out = merge(out, copy.deepcopy(e.diff) if e.page == page else shared_part(e.diff, page))
         return out
 
-    def config(self, page: str):
+    def config(self, page: str, quest: str | None = None):
         """The page's current config (validated)."""
-        return page_config(page, self.overrides(page))
+        return page_config(page, self.overrides(page, quest))
 
     def configs(self) -> dict:
         return {page: self.config(page) for page in M.PAGES}
@@ -144,9 +149,9 @@ class Ledger:
         entry = M.LedgerEntry(seq=len(self.entries), puzzle=puzzle.id, page=puzzle.page, design=copy.deepcopy(design),
                               diff=diff, rationale=rationale, prediction=prediction, result=result, hints_used=hints_used,
                               supersedes=old.seq if old is not None else None, reopened_by=reopened_by,
-                              answers=copy.deepcopy(answers) if answers else None)
+                              answers=copy.deepcopy(answers) if answers else None, quest=puzzle.quest)
         new = Ledger(self.entries + (entry,))
-        cfg = new.config(puzzle.page)          # raises if the merged design is not a valid config
+        cfg = new.config(puzzle.page, puzzle.quest)          # raises if the merged design is not a valid config
         return Ledger(new.entries[:-1] + (replace(entry, provenance=entry_provenance(cfg)),))
 
     def validate(self, campaign: M.Campaign | None = None) -> None:
@@ -177,6 +182,8 @@ class Ledger:
                     raise LedgerError(f"{where}: unknown puzzle {e.puzzle!r}")
                 if p.page != e.page:
                     raise LedgerError(f"{where}: {e.puzzle} is on the {p.page} page, not {e.page}")
+                if p.quest != e.quest:
+                    raise LedgerError(f"{where}: {e.puzzle} belongs to {p.quest or 'the main campaign'}, not {e.quest or 'the main campaign'}")
                 if e.reopened_by is not None and not may_reopen(campaign, e.reopened_by, e.puzzle):
                     raise LedgerError(f"{where}: change request {e.reopened_by!r} does not reopen {e.puzzle}")
                 from .loader import candidate_problems
@@ -185,11 +192,12 @@ class Ledger:
                     raise LedgerError(f"{where}: " + "; ".join(probs))
                 if e.diff != entry_diff(p, e.design):
                     raise LedgerError(f"{where}: diff does not match the design")
-        for page in M.PAGES:
-            try:
-                self.config(page)
-            except (ValueError, TypeError, KeyError) as ex:
-                raise LedgerError(f"the replayed {page} design is not a valid configuration: {ex}") from None
+        for quest in dict.fromkeys([None, *(e.quest for e in self.entries)]):
+            for page in M.PAGES:
+                try:
+                    self.config(page, quest)
+                except (ValueError, TypeError, KeyError) as ex:
+                    raise LedgerError(f"the replayed {page} design is not a valid configuration: {ex}") from None
 
 
 def entry_provenance(cfg) -> dict:

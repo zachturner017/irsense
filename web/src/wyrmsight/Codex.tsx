@@ -8,7 +8,7 @@ import { SpectrumPlot } from "./SpectrumPlot";
 import { choiceLabel, type Lens } from "./lens";
 
 /** Which chapter's Proving opens each codex page: the chapter that is about that breed. */
-const OPENED_BY: Record<string, number> = { "copper-drake": 1 };
+const OPENED_BY: Record<string, number> = { "copper-drake": 1, "ember-wyrm": 4 };
 
 /** The codex pages this save has opened, in campaign order. */
 export function openCodex(campaign: Campaign, save: SaveGame): { id: string; name: string }[] {
@@ -57,6 +57,10 @@ export function CodexView({ id, lens, onBack, backLabel }: { id: string; lens: L
           <p data-testid="ws-codex-why">At {f.temperature_k.toFixed(0)} K the glow peaks near {f.peak_um.toFixed(1)} µm, so
             the {richest} holds more of it. Holding more glow is not the same as seeing further: the air between decides that,
             as the noon patrol showed.</p>
+          {id === "ember-wyrm" ? (
+            <p data-testid="ws-codex-breath">These figures are for its body alone. Its breath is hot gas, which glows only in narrow
+              colours of its own, near 4.3 µm and 2.7 µm. The first of those lies in the Middle Glow, as the last crystal puzzle showed.</p>
+          ) : null}
         </>
       ) : null}
       {page ? <p className="ws-note" data-testid="ws-codex-assumption">{page.assumption}</p> : null}

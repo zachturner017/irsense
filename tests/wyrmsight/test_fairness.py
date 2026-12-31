@@ -9,7 +9,8 @@ from irsense.wyrmsight import solve as S
 from irsense.wyrmsight.loader import load_campaign
 
 CAMPAIGN = load_campaign()
-REQ_PUZZLES = [pid for pid in CAMPAIGN.puzzle_order() if CAMPAIGN.puzzles[pid].requirement]
+GRADED = [pid for ch in CAMPAIGN.all_chapters() for pid in ch.puzzles if CAMPAIGN.puzzles[pid].graded]     # side quests too
+REQ_PUZZLES = [pid for pid in GRADED if CAMPAIGN.puzzles[pid].requirement]
 
 
 def _prediction(p: M.Puzzle):
@@ -102,7 +103,7 @@ def test_split_refuses_a_tie(monkeypatch):
         S.solve(CAMPAIGN, p.id)
 
 
-ANS_PUZZLES = [pid for pid in CAMPAIGN.puzzle_order() if CAMPAIGN.puzzles[pid].answer]
+ANS_PUZZLES = [pid for pid in GRADED if CAMPAIGN.puzzles[pid].answer]
 
 
 @pytest.mark.parametrize("pid", ANS_PUZZLES)
